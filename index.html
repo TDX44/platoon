@@ -385,6 +385,13 @@
   /* In the app a tap should feel native: no grey flash over what was tapped,
      and text stays the size the app set however the phone is turned. */
   html.native-app { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* iOS zooms the page in on any focused field whose text is under 16px, and
+     in the app (no pinch-out habit, no address bar) it stays zoomed, so the
+     whole app scrolls sideways. Fields on a touch phone are 16px, never less. */
+  @media (max-width: 900px) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    select, textarea { font-size: 16px !important; }
+  }
   .billing-banner {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px;
     padding: 8px 16px; margin-bottom: 12px; font-size: 0.92em; text-align: center;
@@ -3777,6 +3784,15 @@
   .dash-filters-details > summary::after { content: '\25BE'; font-size: 0.85em; color: var(--dash-muted); transition: transform 0.15s; }
   .dash-filters-details[open] > summary { margin-bottom: 12px; }
   .dash-filters-details[open] > summary::after { transform: rotate(180deg); }
+  /* The icon, count and Report button are the phone's compact bar (below). */
+  .dash-filters-icon, .dash-filters-report { display: none; }
+  .dash-filters-word { margin-right: auto; }
+  .dash-filters-count {
+    min-width: 1.5em; padding: 1px 6px; border-radius: 999px; text-align: center;
+    background: var(--cp-accent); color: var(--cp-accent-text);
+    font-size: 0.72em; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+  .dash-filters-count[hidden] { display: none; }
   .dash-filters .search-input {
     width: 100%; padding: 9px 11px; border: 1px solid var(--dash-border); border-radius: 8px;
     background: var(--dash-input); color: var(--dash-text); font-size: 0.88em; font-family: inherit;
@@ -3910,7 +3926,37 @@
     .dash-main { display: contents; }
     .dash-rail { display: contents; }
     .dash-metrics { order: 1; margin: 6px 14px 0; }
-    #dashFiltersCard { order: 2; margin: 8px 14px 0; }
+    /* One slim row: a square filter button on the left, Report on the right.
+       The filter controls drop down over the roster rather than push it. */
+    #dashFiltersCard {
+      order: 2; margin: 8px 14px 0; padding: 0; background: none; border: none;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      position: relative;
+    }
+    #dashFiltersCard .dash-filters-details { position: static; }
+    #dashFiltersCard .dash-filters-details > summary {
+      position: relative; margin: 0; width: 44px; height: 44px; padding: 0; justify-content: center;
+      border: 1px solid var(--dash-border); border-radius: var(--cp-radius-lg);
+      background: var(--dash-card); color: var(--dash-muted);
+    }
+    #dashFiltersCard .dash-filters-details[open] > summary,
+    #dashFiltersCard .dash-filters-details > summary:has(.dash-filters-count:not([hidden])) {
+      color: var(--cp-accent); border-color: var(--cp-accent);
+    }
+    #dashFiltersCard .dash-filters-details > summary::after,
+    #dashFiltersCard .dash-filters-word { display: none; }
+    #dashFiltersCard .dash-filters-icon { display: block; width: 20px; height: 20px; }
+    #dashFiltersCard .dash-filters-count { position: absolute; top: -6px; right: -6px; }
+    #dashFiltersCard .dash-filters-panel {
+      position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 50;
+      background: var(--dash-card); border: 1px solid var(--dash-border);
+      border-radius: var(--cp-radius-lg); box-shadow: var(--dash-shadow-lg); padding: 12px 14px;
+    }
+    #dashFiltersCard .dash-filters-panel > .dash-filter-label:first-of-type { margin-top: 8px; }
+    .dash-filters-report {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 9px 16px; font-size: 0.82em;
+    }
     .dash-layout .bulk-bar { order: 3; margin: 12px 14px 0; }
     .dash-sections { order: 4; margin: 8px 14px 0; }
     /* Reports remains a fixed destination in the bottom navigation. */
@@ -4353,7 +4399,8 @@
   </div>
   <div class="dash-card dash-filters" id="dashFiltersCard">
     <details class="dash-filters-details" id="dashFiltersDetails">
-    <summary class="dash-card-title">Filters</summary>
+    <summary class="dash-card-title" aria-label="Filters"><svg class="dash-filters-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="dash-filters-word">Filters</span><span class="dash-filters-count" id="dashFiltersCount" hidden></span></summary>
+    <div class="dash-filters-panel">
     <div class="search-wrap">
       <input type="text" class="search-input" id="searchInput" placeholder="Search by name, rank, or notes…" oninput="onSearch()">
       <button class="btn-small btn-danger" id="clearSearchBtn" onclick="clearSearch()" style="display:none">&#10005;</button>
@@ -4378,7 +4425,10 @@
     </select>
     <label class="dash-check"><input type="checkbox" id="hideAccountedChk" onchange="toggleHideAccounted(this.checked)"> Hide accounted for</label>
     <button class="dash-btn dash-btn-ghost dash-btn-sm" onclick="clearDashFilters()">Clear filters</button>
+    </div>
     </details>
+    <!-- Phone only: the rail's Report Preview card is hidden there. -->
+    <button type="button" class="dash-btn dash-btn-primary dash-filters-report" onclick="generateReport()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Report</button>
   </div>
 </aside>
 
@@ -4780,7 +4830,13 @@ let clerk = null;
 // The iOS app is this same page in a WKWebView; capacitor.config.json appends
 // this token to its user agent. Read once, before anything renders.
 const NATIVE_APP = /\bPlatoonManagerApp\//.test(navigator.userAgent);
-if (NATIVE_APP) document.documentElement.classList.add('native-app');
+if (NATIVE_APP) {
+  document.documentElement.classList.add('native-app');
+  // An app does not zoom. Backstop for the 16px field rule: if iOS ever zooms
+  // anyway, the page cannot be left wider than the screen.
+  const vp = document.querySelector('meta[name="viewport"]');
+  if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover');
+}
 let authConfig = null;
 let clerkReadyPromise = null;
 
@@ -5089,6 +5145,12 @@ async function api(method, path, body) {
   let res;
   try {
     res = await fetch(API + path, opts);
+    // A 401 with Clerk still holding a session is a stale __session cookie,
+    // not a signed-out user: the token lives 60 s and Clerk's refresh timer
+    // does not run while the iOS app (or a tab) is in the background. Refresh
+    // it and ask once more before showing a sign-in form to someone who is
+    // signed in — that form can only answer "you're already signed in".
+    if (res.status === 401 && await refreshClerkSession()) res = await fetch(API + path, opts);
   } catch (e) {
     apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
     return null;
@@ -5375,6 +5437,16 @@ function renderQuickFilters(counts, total) {
   if (sortSel) sortSel.value = sortCol;
   const chk = document.getElementById('hideAccountedChk');
   if (chk) chk.checked = hideAccounted;
+  // On a phone the filters collapse to an icon, so it carries how many are on.
+  const countEl = document.getElementById('dashFiltersCount');
+  if (countEl) {
+    const inp = document.getElementById('searchInput');
+    const on = (activeQuickFilter !== 'all') + (sortCol !== 'rank') + !!hideAccounted + !!(inp && inp.value.trim());
+    countEl.textContent = on || '';
+    countEl.hidden = !on;
+    const summary = countEl.parentElement;
+    if (summary) summary.setAttribute('aria-label', on ? `Filters, ${on} on` : 'Filters');
+  }
 }
 
 function renderMetrics(counts, total, todayStr) {
@@ -12184,6 +12256,40 @@ async function ensureClerk() {
   return clerkReadyPromise;
 }
 
+// Mints a fresh session token, which Clerk also writes to the __session
+// cookie the server reads. True when there is a session and it worked.
+async function refreshClerkSession() {
+  try {
+    if (!clerk || !clerk.session) return false;
+    return !!(await clerk.session.getToken({ skipCache: true }));
+  } catch (e) {
+    return false;
+  }
+}
+
+// Back from the background (the iOS app, a sleeping laptop): the cookie has
+// almost certainly expired, so renew it before the first request does.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentUser) refreshClerkSession();
+});
+
+// The login screen is up but Clerk still has a session: a sign-in from here
+// can only fail with "You're already signed in". Pick the session back up.
+async function resumeClerkSession() {
+  await refreshClerkSession();
+  currentUser = await syncClerkUser();
+  if (!currentUser || accountInactive) return;
+  if (currentUser.timezone) APP_TZ = currentUser.timezone;
+  await loadUnits();
+  routeAfterLogin();
+}
+
+// Clerk's answer to a sign-in attempt made while a session already exists.
+function isSessionExistsError(err) {
+  const first = err && err.errors && err.errors[0];
+  return !!(first && first.code === 'session_exists');
+}
+
 // ─── Native auth flow (replaces the prebuilt Clerk widget) ───
 let authView = 'signin';
 let authBusy = false;
@@ -12234,6 +12340,8 @@ function withBusy(button, busyLabel, fn) {
     try {
       await fn();
     } catch (err) {
+      // Already signed in: carry on into the app rather than report it.
+      if (isSessionExistsError(err)) { authView = 'signin'; renderAuthForm(); return; }
       setAuthError(clerkErrorMessage(err, 'Something went wrong. Please try again.'));
     } finally {
       authBusy = false;
@@ -12354,6 +12462,10 @@ async function nativeSigninReturned(link) {
     if (si.status !== 'complete') throw new Error(`Sign-in could not be completed (${si.status}).`);
     await finalizeAuth(si.createdSessionId);
   } catch (err) {
+    // The app's web view was signed in all along: just go in.
+    if (isSessionExistsError(err)) {
+      try { await resumeClerkSession(); return; } catch (e) {}
+    }
     showLoginScreen();
     setAuthError(clerkErrorMessage(err, 'Sign-in could not be completed. Please try again.'));
   }
@@ -12579,6 +12691,25 @@ function renderAuthForm() {
     document.getElementById('inactiveRetry').addEventListener('click', withBusy(document.getElementById('inactiveRetry'), 'Checking…', retryInactiveAccount));
     document.getElementById('inactiveBilling').addEventListener('click', withBusy(document.getElementById('inactiveBilling'), 'Opening…', () => openBillingPortal('cancel')));
     document.getElementById('inactiveSignout').addEventListener('click', withBusy(document.getElementById('inactiveSignout'), 'Signing out…', doLogout));
+    return;
+  }
+
+  // Clerk still holds a session (the app's cookie went stale, or a sync
+  // failed): signing in again can only fail with "already signed in", so offer
+  // the way in and the way out instead of the form.
+  if ((authView === 'signin' || authView === 'signup') && clerk && clerk.user) {
+    const who = (clerk.user.primaryEmailAddress && clerk.user.primaryEmailAddress.emailAddress) || clerk.user.username || '';
+    if (subtitle) subtitle.textContent = 'You are already signed in';
+    mount.innerHTML = `<div class="auth-form">
+      <p class="auth-hint">Signed in${who ? ' as <strong id="signedInWho"></strong>' : ''}.</p>
+      <button type="button" class="btn-login" id="resumeSession">Continue</button>
+      <button type="button" class="auth-link" id="switchAccount">Sign out and use another account</button>
+    </div>`;
+    if (who) document.getElementById('signedInWho').textContent = who;
+    const resume = document.getElementById('resumeSession');
+    resume.addEventListener('click', withBusy(resume, 'Opening…', resumeClerkSession));
+    document.getElementById('switchAccount').addEventListener('click',
+      withBusy(document.getElementById('switchAccount'), 'Signing out…', doLogout));
     return;
   }
 
@@ -12826,6 +12957,8 @@ async function syncClerkUser() {
   // 503 = the server could not reach Clerk to verify the session (usually a DNS
   // blip). The session is fine, so retry once rather than bouncing to sign-in.
   let res = await post();
+  // A stale session cookie (see refreshClerkSession()): refresh and resend.
+  if (res.status === 401 && await refreshClerkSession()) res = await post();
   if (res.status === 503) {
     await new Promise(r => setTimeout(r, 1500));
     res = await post();
@@ -13739,6 +13872,11 @@ document.addEventListener('click', e => {
   if (!e.target.closest('details.dash-row-menu')) {
     document.querySelectorAll('#platoonScreen details.dash-row-menu[open]').forEach(d => d.removeAttribute('open'));
   }
+  // On a phone the filters are a dropdown over the roster, so a tap outside
+  // closes them like any other menu. Above that they are a card in the rail.
+  const filters = document.getElementById('dashFiltersDetails');
+  if (filters && filters.open && !e.target.closest('#dashFiltersDetails')
+      && window.matchMedia('(max-width: 900px)').matches) filters.removeAttribute('open');
 });
 document.addEventListener('DOMContentLoaded', () => {
   // These modals are defined after this script tag, so wait for the DOM.
