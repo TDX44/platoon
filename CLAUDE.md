@@ -726,6 +726,14 @@ every request and sign everyone out with a raw `urlopen error` in the UI.
 reuses it (matching by exact `kid`) when Clerk is unreachable, and an unreachable
 Clerk maps to **503**, never 401 — a 401 makes the client sign the user out over
 a transient blip. The client retries `/api/auth/sync` once on a 503.
+The `__session` cookie the server reads is a 60-second token that Clerk's timer
+renews, and that timer does not run while the iOS app is in the background, so
+a 401 while Clerk still holds a session is a stale cookie: `api()` and
+`syncClerkUser()` call `refreshClerkSession()` and retry once before showing
+sign-in, and the cookie is renewed whenever the page becomes visible. If the
+login screen is shown with a Clerk session anyway, it offers **Continue** /
+**Sign out** instead of a form that could only answer "already signed in"
+(Clerk's `session_exists`, which every sign-in path now treats as resume).
 
 A Clerk account that has never synced here either redeems a live
 `invite_token` (attaches at the invite's unit and role) or matches a
