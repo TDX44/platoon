@@ -5244,11 +5244,14 @@ function showToast(msg, type = 'error') {
   el.textContent = msg;
   el.style.display = 'block';
   clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => { el.style.display = 'none'; }, 5000);
+  // Five seconds, or long enough to read a longer reason.
+  _toastTimer = setTimeout(() => { el.style.display = 'none'; }, Math.max(5000, String(msg).length * 60));
 }
 
 let _resyncing = false;
+let lastApiError = '';   // for a bulk save, whose own summary replaces the toast
 function apiError(msg, method) {
+  lastApiError = msg;
   showToast(msg);
   // A failed write leaves optimistic local state out of sync — re-pull server
   // truth. The flag stops a failing load() from re-triggering itself.
@@ -5296,6 +5299,9 @@ async function load() {
     // showing an entry the server rejected.
     if (document.body.classList.contains('lists-active')) renderTdyLists();
     render();
+    // A refused save reloads the roster: the card must show what it was refused
+    // for. Not over a reason or a date being typed.
+    if (document.body.classList.contains('formation-active') && !formation.reasonFor && !formation.untilFor) renderFormation();
     updateAsOf();
     rosterLoadedAt = Date.now();
     rosterLoadedUnitId = unitId;
@@ -5368,7 +5374,11 @@ async function saveHeaderRename() {
   showToast('Unit renamed.', 'success');
 }
 
-async function apiUpdate(p, { markPresent = true } = {}) {
+// `seen` is the soldier as the leader saw them before the tap (every caller has
+// already changed p by now). The server ends whatever absence is running when a
+// soldier is marked present, so it is told which one was on screen and answers
+// 409 if another leader has booked or changed one since.
+async function apiUpdate(p, { markPresent = true, seen = null } = {}) {
   // ponytail: an absence is owned by the server (_sync_person_status); only a
   // 'present' mark is ours to send. Resending a stale absence status 400s.
   const body = { rank: p.rank, last: p.last, first: p.first, unit_id: p.unit_id,
@@ -5384,6 +5394,9 @@ async function apiUpdate(p, { markPresent = true } = {}) {
   if (p.status === 'present') Object.assign(body, markPresent
     ? { status: 'present', notes: p.notes, from_date: p.from, to_date: p.to }
     : { notes: p.notes });
+  if (seen && body.status) Object.assign(body, seen.status === 'present'
+    ? { seen_status: 'present' }
+    : { seen_status: seen.status, seen_from_date: seen.from || '', seen_to_date: seen.to || '' });
   const res = await api('PUT', `/personnel/${p.id}`, body);
   // An absence that began today wins over a mark sent from a tab that had
   // not seen it yet: the server answers 200 with the absence, so take that
@@ -7186,7 +7199,7 @@ async function formationMark(status, notes = '', toDate = '') {
     const before = { status: p.status, notes: p.notes, from: p.from, to: p.to,
                      present_date: p.present_date };
     Object.assign(p, { status: 'present', notes: '', from: '', to: '', present_date: getTodayStr() });
-    const res = await apiUpdate(p);
+    const res = await apiUpdate(p, { seen: before });
     if (!res || res.error) { Object.assign(p, before); return formationFailed(); }
   } else {
     // From today; to today unless the "until when" step gave a later end
@@ -7224,7 +7237,7 @@ async function formationKnownPresent(id) {
                    present_date: p.present_date };
   // The server ends whatever absence was running on this transition.
   Object.assign(p, { status: 'present', notes: '', from: '', to: '', present_date: getTodayStr() });
-  const res = await apiUpdate(p);
+  const res = await apiUpdate(p, { seen: before });
   if (!res || res.error) Object.assign(p, before);
   formation.busy = false;
   renderFormation();
@@ -7296,6 +7309,14 @@ function formationUntilHTML(status) {
       </div>`;
 }
 
+// Present ends an absence for good, so a soldier who has one (booked by another
+// leader since the queue was made, or answered here and gone back to) says so.
+function formationNow(p) {
+  if (p.status === 'present') return '';
+  const range = isSameDayState(p) ? '' : [p.from, p.to].filter(Boolean).map(formatDateShort).join(' – ');
+  return `<div class="fm-sub">Now: ${STATUS_LABELS[p.status] || escapeHtml(p.status)}${range ? `, ${range}` : ''}</div>`;
+}
+
 function renderFormation() {
   const el = document.getElementById('formationOverlay');
   if (!el) return;
@@ -7320,6 +7341,7 @@ function renderFormation() {
     <div class="fm-body">
       <div class="fm-head">
         ${formationCard(p)}
+        ${formationNow(p)}
         ${formation.asking && !formation.reasonFor && !formation.untilFor ? '<div class="fm-sub">Why are they not here?</div>' : ''}
         ${formation.untilFor ? `<div class="fm-sub">${STATUS_LABELS[formation.untilFor]} until when?</div>` : ''}
       </div>
@@ -8911,7 +8933,7 @@ async function savePersonChange(i, change) {
                    present_date: p.present_date };
   Object.assign(p, change);
   render();
-  const res = await apiUpdate(p);
+  const res = await apiUpdate(p, { seen: before });
   if (!res || res.error) Object.assign(p, before);
   render();
 }
@@ -9514,7 +9536,7 @@ async function saveBulkTdyLeave() {
     })
   ));
   const failed = results.filter(r => !r || r.error).length;
-  if (failed) showToast(`${failed} of ${ids.length} could not be saved.`);
+  if (failed) showToast(`${failed} of ${ids.length} could not be saved. ${lastApiError}`);
   if (failed === ids.length) return;   // keep the form so the leader can fix it
   await load();   // server reconciled; pull the truth
   clearBulkSelect();

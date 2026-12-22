@@ -225,6 +225,43 @@ def main():
         assert c.put(f"/api/schedules/{first.get_json()['id']}",
                      json={**body, 'status': junk}).status_code == 400, junk
 
+    # 13b. An absence that covers today but starts before the one running would
+    #      be filed as history the moment it was saved (9 above): refused, on
+    #      both routes, and nothing is written.
+    clear()
+    running = add_event('active', -2, 6)
+    c.get(ROSTER)
+    r = c.post(f'/api/personnel/{PID}/schedule',
+               json={'status': 'leave', 'from_date': day(-5), 'to_date': day(9)})
+    assert r.status_code == 409 and r.get_json()['code'] == 'starts_before_current', r.get_json()
+    assert 'SGT Alvarez' in r.get_json()['error'] and 'TDY' in r.get_json()['error'], r.get_json()
+    assert states() == [(running, 'active')], states()
+    ahead = add_event('scheduled', 10, 12, status='leave')
+    r = c.put(f'/api/schedules/{ahead}', json={'status': 'leave', 'from_date': day(-3), 'to_date': day(12)})
+    assert r.status_code == 409 and r.get_json()['code'] == 'starts_before_current', r.get_json()
+    assert states() == [(running, 'active'), (ahead, 'scheduled')], states()
+    # Its own row can start earlier, and one that is already over is history anyway.
+    assert c.put(f'/api/schedules/{running}',
+                 json={'status': 'tdy', 'from_date': day(-4), 'to_date': day(6)}).status_code == 200
+    r = c.post(f'/api/personnel/{PID}/schedule',
+               json={'status': 'pass', 'from_date': day(-9), 'to_date': day(-6)})
+    assert r.status_code == 201 and r.get_json()['state'] == 'completed', r.get_json()
+    # The same start: the newer booking is the current one.
+    r = c.post(f'/api/personnel/{PID}/schedule',
+               json={'status': 'leave', 'from_date': day(-4), 'to_date': day(3)})
+    assert r.status_code == 201 and r.get_json()['state'] == 'active', r.get_json()
+    # A repeat is checked by its occurrences, not by the date it was given.
+    clear()
+    running = add_event('active', -2, 6)
+    rule = {'type': 'interval', 'every': 7, 'until': day(20)}
+    r = c.post(f'/api/personnel/{PID}/schedule',
+               json={'status': 'pass', 'from_date': day(-3), 'to_date': day(0), 'recurrence': rule})
+    assert r.status_code == 409, r.get_json()
+    assert states() == [(running, 'active')], states()
+    r = c.post(f'/api/personnel/{PID}/schedule',
+               json={'status': 'pass', 'from_date': day(-3), 'to_date': day(-3), 'recurrence': rule})
+    assert r.status_code == 201, r.get_json()
+
     # 14. Marking a soldier present ends the absence they were on, instead of
     #     leaving it running underneath a 'present' roster line.
     clear()

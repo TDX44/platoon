@@ -3261,6 +3261,36 @@ def add_person():
     return jsonify(dict(row)), 201
 
 
+# What a leader's screen showed when they marked somebody present: see
+# _ends_unseen_absence().
+SEEN_KEYS = ('seen_status', 'seen_from_date', 'seen_to_date')
+
+
+def _ends_unseen_absence(conn, person_id, data):
+    """The error for a present mark that would end an absence its sender was
+    not looking at, or None.
+
+    Marking somebody present ends whatever absence is running, and that cannot
+    be undone. A screen opened before another leader booked two weeks of leave
+    still shows "unaccounted" or "late", so the client says which status it
+    was showing (seen_status, with its dates for an absence) and this compares
+    it with the roster under the person's row lock. A request without
+    seen_status, from a client older than this, is not checked.
+    """
+    if 'seen_status' not in data:
+        return None
+    now = conn.execute('SELECT rank, last, first, status, from_date, to_date FROM personnel WHERE id = %s',
+                       (person_id,)).fetchone()
+    if now['status'] not in ABSENCE_STATUSES:
+        return None
+    seen = tuple(data.get(k) or '' for k in SEEN_KEYS)
+    if seen == (now['status'], now['from_date'] or '', now['to_date'] or ''):
+        return None
+    return {'error': f'{_who(now)} is now on the roster as {_absence_label(now)}. '
+                     'Nothing was changed. Check their status, then try again.',
+            'code': 'absence_changed'}
+
+
 @app.route('/api/personnel/<int:person_id>', methods=['PUT'])
 @attached_required
 def update_person(person_id):
@@ -3268,7 +3298,7 @@ def update_person(person_id):
     err = _name_errors(data) or _no_formation_error(data)
     if err:
         return jsonify(err), 400
-    for col in ('status', 'notes', 'from_date', 'to_date', 'present_date'):
+    for col in ('status', 'notes', 'from_date', 'to_date', 'present_date', *SEEN_KEYS):
         if col in data and not isinstance(data[col], str):
             return jsonify({'error': f'{col} must be text.', 'field': col}), 400
     if 'only_if_unaccounted' in data and not isinstance(data['only_if_unaccounted'], bool):
@@ -3310,6 +3340,10 @@ def update_person(person_id):
         if reason:
             row = conn.execute('SELECT * FROM personnel WHERE id = %s', (person_id,)).fetchone()
             return jsonify({**dict(row), 'skipped': True, 'skip_reason': reason})
+    if data.get('status') == 'present' and person['status'] != 'present':
+        err = _ends_unseen_absence(conn, person_id, data)
+        if err:
+            return jsonify(err), 409
     # This route only ever marks a soldier present. apiUpdate() resends the
     # current status on every save, so that one is a no-op; anything else is
     # an absence, and an absence is a scheduled_events row, not a string here.
@@ -3636,6 +3670,32 @@ def _absence_window(data, status, today):
     return from_date, to_date, None
 
 
+def _filed_at_once(conn, person_id, from_date, to_date, today, event_id=None):
+    """The error for a window that would become history the moment it is saved,
+    or None.
+
+    Only one absence is current: _sync_person_status() keeps the one that
+    starts last (then the highest id) and files the others as completed. So an
+    absence that covers today but starts before the one already running would
+    be saved, answered with a success, and never appear on the roster. The
+    caller holds the person's row lock. event_id is the row being edited; a new
+    booking gets the highest id.
+    """
+    if _derive_state({'from_date': from_date, 'to_date': to_date}, today) != 'active':
+        return None
+    live = conn.execute(
+        "SELECT * FROM scheduled_events WHERE person_id = %s AND state != 'completed' "
+        'ORDER BY from_date DESC, id DESC', (person_id,)).fetchall()
+    running = next((r for r in live if r['id'] != event_id and _derive_state(r, today) == 'active'), None)
+    if running is None or (from_date, event_id or float('inf')) > (running['from_date'] or '', running['id']):
+        return None
+    who = conn.execute('SELECT rank, last, first FROM personnel WHERE id = %s', (person_id,)).fetchone()
+    return {'error': f'{_who(who)} already has {_absence_label(running)}, which starts later than this. '
+                     'This one would go straight to their history. '
+                     'Edit or end that one first, or choose a later start.',
+            'code': 'starts_before_current'}
+
+
 @app.route('/api/personnel/<int:person_id>/schedule', methods=['POST'])
 @attached_required
 def add_scheduled_event(person_id):
@@ -3656,6 +3716,9 @@ def add_scheduled_event(person_id):
         return jsonify({'error': err}), 400
     if data.get('recurrence'):
         return _add_absence_series(conn, person, status, from_date, to_date, data)
+    err = _filed_at_once(conn, person_id, from_date, to_date, app_today())
+    if err:
+        return jsonify(err), 409
 
     # created_at comes from app_stamp(), not the column DEFAULT: the DEFAULT's
     # now() runs in the db container, whose timezone is UTC, which would stamp
@@ -3752,6 +3815,11 @@ def _add_absence_series(conn, person, status, from_date, to_date, data):
     windows, err = expand_recurrence(data.get('recurrence'), from_date, to_date, app_today())
     if err:
         return jsonify({'error': err}), 400
+    # Occurrences never overlap, so at most one covers today.
+    for f, t in windows:
+        err = _filed_at_once(conn, person['id'], f, t, app_today())
+        if err:
+            return jsonify(err), 409
     series_id = secrets.token_hex(16)
     created = []
     # Same double-tap guard as a single booking, row by row: a repeat of this
@@ -4094,6 +4162,9 @@ def update_scheduled_event(event_id):
     ).fetchone()
     if clash:
         return jsonify({'error': 'That absence is already booked.'}), 409
+    err = _filed_at_once(conn, row['person_id'], from_date, to_date, today, event_id)
+    if err:
+        return jsonify(err), 409
 
     conn.execute(
         'UPDATE scheduled_events SET status = %s, from_date = %s, to_date = %s, notes = %s, location = %s '
@@ -4266,8 +4337,8 @@ def _short_date(value):
     return f'{d.day}{_MONTHS_UPPER[d.month - 1]}'
 
 
-def _conflict_from(row):
-    """Describe an absence row as a duty conflict, e.g. 'on leave 7SEP-20SEP'."""
+def _absence_label(row):
+    """An absence row in words, e.g. 'leave 7SEP-20SEP'."""
     start, end = _short_date(row['from_date']), _short_date(row['to_date'])
     if start and end:
         span = f'{start}-{end}'
@@ -4277,11 +4348,16 @@ def _conflict_from(row):
         span = f'until {end}'
     else:
         span = 'dates open'
+    return f'{ABSENCE_LABELS.get(row["status"], row["status"])} {span}'
+
+
+def _conflict_from(row):
+    """Describe an absence row as a duty conflict, e.g. 'on leave 7SEP-20SEP'."""
     return {
         'status': row['status'],
         'from_date': row['from_date'],
         'to_date': row['to_date'],
-        'label': f'on {ABSENCE_LABELS.get(row["status"], row["status"])} {span}',
+        'label': f'on {_absence_label(row)}',
     }
 
 

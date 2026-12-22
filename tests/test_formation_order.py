@@ -137,7 +137,7 @@ def main():
     src = open(INDEX, encoding='utf-8').read()
     mark = extract(src, r"async function formationMark\(status, notes = '', toDate = ''\) \{.*?\n\}", 'formationMark()')
     assert "/schedule`" in mark, 'formation must book absences through POST /personnel/<id>/schedule'
-    assert "apiUpdate(p)" in mark, 'marking present must go through PUT /api/personnel/<id>'
+    assert "apiUpdate(p, { seen: before })" in mark, 'marking present must go through PUT /api/personnel/<id>'
     assert 'notes }' in mark, 'the optional reason must travel as notes on the schedule POST'
     assert 'to_date: toDate || today' in mark, 'the until-when answer is the to_date; none means today'
 
