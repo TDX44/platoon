@@ -238,6 +238,19 @@ final class MarkPresentTests: DemoTestCase {
         XCTAssertEqual(shown("Juniper").status, "leave")
     }
 
+    func testASaveFromOneRosterMakesTheOthersReload() async {
+        // Juniper is in 1st Squad, so on the company's roster and the squad's.
+        let squad = session.roster(for: 3)
+        await squad.refresh()
+        XCTAssertFalse(squad.needsRefresh)
+        await mark("Juniper")
+        XCTAssertFalse(store.needsRefresh, "the roster that saved it has the server's answer")
+        XCTAssertTrue(squad.needsRefresh)
+        await squad.refresh()
+        XCTAssertFalse(squad.needsRefresh)
+        XCTAssertEqual(squad.person(id("Juniper")).map { isPresentToday($0, today: squad.today) }, true)
+    }
+
     func testAPresentMarkEndsAtMidnight() async {
         await mark("Juniper")
         clock.now = clock.now.addingTimeInterval(24 * 3600)

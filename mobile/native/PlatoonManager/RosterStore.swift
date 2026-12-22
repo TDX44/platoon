@@ -39,6 +39,9 @@ final class RosterStore {
     @ObservationIgnored private var sequence = 0
     @ObservationIgnored private var appliedRefresh = 0
     @ObservationIgnored private var changedAt: [Int: Int] = [:]
+    /// The session's saves this roster knows about. A soldier is on the roster
+    /// of every unit above them, and each of those is its own copy.
+    @ObservationIgnored private var savesSeen = 0
 
     init(unitId: Int, session: SessionModel) {
         self.unitId = unitId
@@ -51,6 +54,14 @@ final class RosterStore {
 
     // MARK: - Loading
 
+    /// Whether opening this roster has to load it: never loaded, not in the last
+    /// 20 seconds (coming back from a soldier's page is no reason to load it all
+    /// again), or somebody was saved from another unit's roster since.
+    var needsRefresh: Bool {
+        guard let loadedAt, savesSeen == session.savesSettled else { return true }
+        return Date().timeIntervalSince(loadedAt) > 20
+    }
+
     /// Loads the roster. False when it failed; what was on screen stays.
     /// It runs in its own task: pull-to-refresh cancels its caller as soon as
     /// the list redraws, and a half-done refresh must still finish.
@@ -62,6 +73,7 @@ final class RosterStore {
     private func performRefresh() async -> Bool {
         sequence += 1
         let started = sequence
+        let saves = session.savesSettled
         refreshesInFlight += 1
         defer { refreshesInFlight -= 1 }
         session.tick()
@@ -72,6 +84,7 @@ final class RosterStore {
             // A slower, older answer says nothing a newer one didn't.
             guard started > appliedRefresh else { return true }
             appliedRefresh = started
+            savesSeen = saves
             rows = fresh.map { row in
                 guard (changedAt[row.id] ?? 0) > started, let ours = rows.first(where: { $0.id == row.id }) else { return row }
                 return ours
@@ -286,7 +299,9 @@ final class RosterStore {
         changedAt[id] = sequence
         generation += 1
         session.notices.resolve(id)
+        let wasCurrent = savesSeen == session.savesSettled
         session.countsChanged()
+        if wasCurrent { savesSeen = session.savesSettled }
     }
 
     // MARK: - Hooks for RosterStore+Absences

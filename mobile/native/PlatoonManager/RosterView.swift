@@ -46,9 +46,7 @@ struct RosterView: View {
         .refreshable { await store.refresh() }
         .soldierActions(actions, store: store)
         .task {
-            // Coming back from a soldier's page a moment later is not a reason
-            // to load everything again.
-            if store.loadedAt.map({ Date().timeIntervalSince($0) > 20 }) ?? true { await store.refresh() }
+            if store.needsRefresh { await store.refresh() }
         }
     }
 
