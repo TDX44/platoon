@@ -27,12 +27,37 @@ public struct DutyDay: Sendable {
     /// Today's duty day, YYYY-MM-DD.
     public func today() -> String { string(for: clock()) }
 
-    /// The duty day an instant falls on.
-    public func string(for date: Date) -> String {
+    /// The organization's calendar: what a date picker has to run on, or a
+    /// phone in another zone picks the day before.
+    public var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
-        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return cal
+    }
+
+    /// The duty day an instant falls on.
+    public func string(for date: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Noon on a YYYY-MM-DD duty day (noon, so no DST change can move the
+    /// day), or nil when it is not a real date.
+    public func date(from day: String) -> Date? {
+        guard isRealDate(day) else { return nil }
+        let p = day.split(separator: "-").compactMap { Int($0) }
+        return calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12))
+    }
+
+    /// "Tuesday 22 Dec": `homeDayLabel()`, for a heading.
+    public func label(for day: String) -> String {
+        guard let date = date(from: day) else { return "" }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = calendar
+        f.timeZone = timeZone
+        f.dateFormat = "EEEE d MMM"
+        return f.string(from: date)
     }
 
     /// Convenience: today in `timeZoneIdentifier` at `now`.

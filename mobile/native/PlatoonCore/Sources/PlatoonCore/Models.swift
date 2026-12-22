@@ -405,6 +405,53 @@ public struct Person: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// The reply to `PUT /api/personnel/<id>`: the soldier's row (without
+/// `scheduled_events`), and for a guarded mark that was not applied,
+/// `skipped` with the reason.
+public struct PersonReply: Decodable, Sendable, Hashable {
+    public var person: Person
+    public var skipped: Bool
+    /// "away" | "already_accounted"
+    public var skipReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case skipped
+        case skipReason = "skip_reason"
+    }
+
+    public init(from decoder: Decoder) throws {
+        person = try Person(from: decoder)
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        skipped = c.lenient(Bool.self, .skipped) ?? false
+        skipReason = c.lenient(String.self, .skipReason)
+    }
+}
+
+/// GET /api/settings?unit=<id>, the parts the app reads. The TDY lists are in
+/// the order the unit put them in, which is the order to show them in.
+public struct UnitSettings: Codable, Sendable, Hashable {
+    public var tdySchools: [String]
+    public var tdyLocations: [String]
+    public var timezone: String?
+
+    enum CodingKeys: String, CodingKey {
+        case timezone
+        case tdySchools = "tdy_schools"
+        case tdyLocations = "tdy_locations"
+    }
+
+    public init(tdySchools: [String] = [], tdyLocations: [String] = [], timezone: String? = nil) {
+        self.tdySchools = tdySchools; self.tdyLocations = tdyLocations; self.timezone = timezone
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tdySchools = c.lenient([String].self, .tdySchools) ?? []
+        tdyLocations = c.lenient([String].self, .tdyLocations) ?? []
+        timezone = c.lenient(String.self, .timezone)
+    }
+}
+
 // MARK: - Errors
 
 /// The body of an error response: `{"error": "...", "field"?: "...", "code"?: "..."}`.
