@@ -292,6 +292,46 @@ def test_sync_does_not_undo_a_rename():
     assert (row['email'], row['full_name']) == ('new@example.com', 'New Name'), row
 
 
+def route_sync(clerk_id, email, invite_token=None):
+    """POST /api/auth/sync itself, with the Clerk session faked."""
+    real = server._verify_clerk_session_token
+    server._verify_clerk_session_token = lambda: ({'sub': clerk_id}, None)
+    try:
+        body = {'username': email, 'email': email}
+        if invite_token is not None:
+            body['invite_token'] = invite_token
+        return server.app.test_client().post('/api/auth/sync', json=body)
+    finally:
+        server._verify_clerk_session_token = real
+
+
+def test_a_dead_invite_says_why():
+    """An invite that cannot be redeemed used to drop the person silently into
+    "create your own organization". The sync now says why: expired, used or
+    invalid -- and says nothing when there was no token or it worked."""
+    t = dbharness.make_tree('Tango Co')
+    make_invite(t, 'tok-dead-expired', days=-1)
+    make_invite(t, 'tok-dead-used')
+    make_invite(t, 'tok-dead-ok')
+    assert sync('clerk_dead_first', 'deadfirst@example.com', 'tok-dead-used')[0]['unit_id'] == t['child']
+    for n, (token, status) in enumerate((('tok-dead-expired', 'expired'), ('tok-dead-used', 'used'),
+                                         ('no-such-token', 'invalid'))):
+        r = route_sync(f'clerk_dead_{n}', f'dead{n}@example.com', token)
+        assert r.status_code == 200, r.get_json()
+        body = r.get_json()
+        assert body.get('invite_status') == status, (token, body.get('invite_status'))
+        assert body['needs_unit'] is True, body
+        # ...and the same for an account that already exists unattached.
+        r = route_sync(f'clerk_dead_{n}', f'dead{n}@example.com', token)
+        assert r.get_json().get('invite_status') == status, (token, r.get_json().get('invite_status'))
+    r = route_sync('clerk_dead_none', 'deadnone@example.com')
+    assert 'invite_status' not in r.get_json(), r.get_json()
+    r = route_sync('clerk_dead_ok', 'deadok@example.com', 'tok-dead-ok')
+    assert 'invite_status' not in r.get_json() and r.get_json()['needs_unit'] is False, r.get_json()
+    # A token that is not text is no token, not a 500.
+    assert route_sync('clerk_dead_junk', 'deadjunk@example.com', 5).status_code == 200
+
+
 def main():
     try:
         test_stranger_gets_an_unattached_account()
@@ -308,6 +348,7 @@ def main():
         test_an_unattached_account_redeems_an_invite_later()
         test_an_invite_is_single_use_under_a_race()
         test_sync_does_not_undo_a_rename()
+        test_a_dead_invite_says_why()
         print('ok')
     finally:
         dbharness.teardown(_SCHEMA)

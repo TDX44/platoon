@@ -309,8 +309,8 @@ def test_phone_save_footer_stays_reachable(page):
 
 
 def test_add_absence_opens_blank_for_soldier_already_away(page):
-    """"+ Add Absence" books another absence (a future TDY), so it must not
-    open pre-filled with the soldier's current one; "Update status" still does."""
+    """"+ Add absence" books another absence (a future TDY), so it must not
+    open pre-filled with the soldier's current one; "Edit status" still does."""
     result = page.evaluate("""() => {
       const i = personnel.findIndex(p => p.id === 2);
       Object.assign(personnel[i], {status: 'tdy', from: '2026-10-31', to: '2026-11-09', notes: 'Progression'});

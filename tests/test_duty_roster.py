@@ -269,6 +269,37 @@ def check_list_is_batched(client):
     assert got == expected
 
 
+def check_inputs_are_validated(client):
+    """POST /api/duty takes the bulk route's rules -- canonical date, a named
+    duty, short text notes -- and the date filters on GET /api/duty and
+    /api/duty/conflicts are canonical too: 400, never junk stored or a 500."""
+    pid = add_person('SPC', 'Valid', 'Ator')
+    before = server_count()
+    for bad in ({'date': '20260910'}, {'date': 'tomorrow'}, {'date': ''}, {'date': 5},
+                {'duty_type': ''}, {'duty_type': 'x' * 41}, {'duty_type': 7},
+                {'notes': {'a': 1}}, {'notes': 3}):
+        extra = dict(bad)
+        date_str = extra.pop('date', day(0))
+        r = post_duty(client, pid, date_str, **extra)
+        assert r.status_code == 400, (bad, r.status_code, r.get_json())
+    assert server_count() == before, 'a refused duty entry was stored anyway'
+    r = post_duty(client, pid, day(0), notes='  ' + 'n' * 500)
+    assert r.status_code == 201 and len(r.get_json()['notes']) == 200, r.get_json()
+    for url in (f"/api/duty?unit={T['child']}&date=20260910",
+                f"/api/duty/conflicts?unit={T['child']}&date=20260910",
+                f"/api/duty/conflicts?unit={T['child']}&date=garbage"):
+        assert client.get(url).status_code == 400, url
+    assert client.get(f"/api/duty/conflicts?unit={T['child']}&date={day(0)}").status_code == 200
+
+
+def server_count():
+    conn = dbharness.owner_conn()
+    try:
+        return conn.execute('SELECT COUNT(*) AS n FROM duty_roster').fetchone()['n']
+    finally:
+        conn.close()
+
+
 def main():
     try:
         client = setup()
@@ -281,6 +312,7 @@ def main():
         check_matches_lifecycle()
         check_label()
         check_list_is_batched(client)
+        check_inputs_are_validated(client)
         print('ok')
     finally:
         dbharness.teardown(_schema)

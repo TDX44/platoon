@@ -29,6 +29,19 @@ RETURNS SETOF invites LANGUAGE sql SECURITY DEFINER SET search_path FROM CURRENT
   LIMIT 1;
 $$;
 
+-- Why a presented invite could not be redeemed, so the sign-in can say so
+-- instead of dropping the person into "create your own organization". Only
+-- a status word ever leaves: 'used', 'expired', 'invalid', or 'live'. The
+-- token is the secret, so its holder learns nothing they could not already.
+CREATE OR REPLACE FUNCTION auth_invite_status(p_token text, p_now text)
+RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path FROM CURRENT AS $$
+  SELECT COALESCE((
+    SELECT CASE WHEN accepted_at <> '' THEN 'used'
+                WHEN expires_at <= p_now THEN 'expired'
+                ELSE 'live' END
+    FROM invites WHERE token = p_token LIMIT 1), 'invalid');
+$$;
+
 CREATE OR REPLACE FUNCTION auth_create_user(
   p_clerk_user_id text, p_username text, p_email text, p_full_name text,
   p_unit_id int, p_role text, p_root_id int)
@@ -95,6 +108,7 @@ DECLARE f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY[
     'auth_user_by_clerk_id(text)', 'auth_user_by_identity(text, text)', 'auth_invite(text, text)',
+    'auth_invite_status(text, text)',
     'auth_create_user(text, text, text, text, int, text, int)',
     'auth_claim_legacy_user(int, text, text, text, text, int, text, int)',
     'auth_attach_invited_user(int, text, text)',

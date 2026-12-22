@@ -390,9 +390,12 @@ def test_dependents_of_a_skipped_person_are_skipped_too():
                                 (stranger,)).fetchone()
     finally:
         conn.close()
-    assert people == [{'id': kept_id, 'last': 'Kept'}], people
-    assert profiles == [{'person_id': kept_id, 'phone': 'kept'}], profiles
-    assert events == [{'person_id': kept_id}], events
+    # 90001 is past the sequence, so Kept takes a fresh id (see
+    # test_a_file_id_past_the_sequence_never_winds_it); its dependents follow.
+    assert [p['last'] for p in people] == ['Kept'], people
+    new_id = people[0]['id']
+    assert profiles == [{'person_id': new_id, 'phone': 'kept'}], profiles
+    assert events == [{'person_id': new_id}], events
     assert duty == [{'person_id': None, 'last': 'Snapshot'}], duty
     assert trespass is None, "a profile must never land on another organization's soldier"
 
@@ -553,6 +556,129 @@ def test_a_restore_refuses_values_the_app_itself_would_refuse():
     assert roles.get('okleader') == 'leader' and 'wizard' not in roles and 'lowowner' not in roles, roles
 
 
+INT_MAX = 2147483647
+
+
+def sequence_value(table):
+    conn = dbharness.owner_conn()
+    try:
+        name = conn.execute("SELECT pg_get_serial_sequence(%s, 'id') AS s", (table,)).fetchone()['s']
+        return conn.execute(f'SELECT last_value FROM {name}').fetchone()['last_value']
+    finally:
+        conn.close()
+
+
+def test_a_file_id_past_the_sequence_never_winds_it():
+    """Explicit ids do not advance the shared sequence, and the restore used to
+    wind it past the file's largest id first. One hand-edited id of INT max
+    pinned every tenant's next insert at INT max + 1: an integer-out-of-range
+    500 for everybody, from one owner's upload. An id the sequence has not
+    reached takes a fresh one instead, and its dependents follow it."""
+    t = dbharness.make_tree('Wind Co')
+    dbharness.as_user(dbharness.make_user(t['root'], 'owner'))
+    c = server.app.test_client()
+    r = c.post('/api/backup/restore', json={
+        'version': 3, 'units': [],
+        'personnel': [{'id': INT_MAX, 'rank': 'SGT', 'last': 'Maxid', 'first': 'A', 'unit': t['child_slug']}],
+        'personnel_profile': [{'person_id': INT_MAX, 'phone': 'DSN 555'}],
+        'scheduled_events': [{'id': INT_MAX, 'person_id': INT_MAX, 'status': 'leave', 'from_date': '2026-03-01',
+                              'to_date': '2026-03-02', 'state': 'scheduled', 'unit': t['child_slug']}],
+        'duty_roster': [{'id': INT_MAX, 'date': '2026-03-03', 'duty_type': 'CQ', 'person_id': INT_MAX,
+                         'last': 'Maxid', 'unit': t['child_slug']}],
+        'report_history': [{'id': INT_MAX, 'unit_name': 'x', 'text': 'y', 'unit': t['child_slug']}],
+    })
+    assert r.status_code == 200, r.get_json()
+    assert r.get_json()['personnel'] == 1 and r.get_json()['skipped_rows'] == 0, r.get_json()
+    for table in ('personnel', 'scheduled_events', 'duty_roster', 'report_history'):
+        assert sequence_value(table) < 1_000_000, f'{table}: the sequence was wound to {sequence_value(table)}'
+    conn = dbharness.owner_conn()
+    try:
+        pid = conn.execute("SELECT id FROM personnel WHERE last = 'Maxid'").fetchone()['id']
+        linked = {tb: conn.execute(f'SELECT person_id FROM {tb} WHERE root_id = %s', (t['root'],)).fetchone()
+                  for tb in ('personnel_profile', 'scheduled_events', 'duty_roster')}
+    finally:
+        conn.close()
+    assert pid != INT_MAX, pid
+    for tb, row in linked.items():
+        assert row and row['person_id'] == pid, f'{tb} did not follow its soldier to the fresh id: {row}'
+    # ...and an ordinary insert afterwards still works.
+    r = c.post('/api/personnel', json={'rank': 'PVT', 'last': 'After', 'first': 'Wind', 'unit_id': t['child']})
+    assert r.status_code == 201, (r.status_code, r.get_json())
+
+
+def test_a_hand_edited_file_never_500s():
+    """The file is user input. Every junk row below is dropped into
+    skipped_rows (or defaulted, for a unit kind) — none of it 500s the restore."""
+    t = dbharness.make_tree('Junk Co')
+    dbharness.as_user(dbharness.make_user(t['root'], 'owner'))
+    c = server.app.test_client()
+    child = t['child_slug']
+    ev = {'person_id': INT_MAX, 'status': 'leave', 'from_date': '2026-03-01', 'to_date': '2026-03-02',
+          'state': 'scheduled', 'unit': child}
+    r = c.post('/api/backup/restore', json={
+        'version': 3,
+        'units': [
+            'not a unit',                                                    # skipped
+            {'name': 'No Slug'},                                             # skipped
+            {'slug': 'numname', 'name': 42},                                 # skipped
+            {'slug': 'badkind', 'name': 'Bad Kind', 'kind': 'battalion'},    # kind -> platoon
+            {'slug': 'longname', 'name': 'x' * 500, 'kind': 'squad'},        # name -> 80 chars
+        ],
+        'personnel': [
+            {'id': 'abc', 'rank': 'SGT', 'last': 'Stringid', 'first': 'A', 'unit': child},
+            {'id': None, 'rank': 'SGT', 'last': 'Nullid', 'first': 'A', 'unit': child},
+            {'id': INT_MAX, 'rank': 'SGT', 'last': 'Maxid', 'first': 'A', 'unit': child},
+            {'rank': 'SGT', 'last': {'x': 1}, 'first': 'A', 'unit': child},    # skipped (db refuses)
+            {'rank': 'SGT', 'last': 'Listunit', 'first': 'A', 'unit': ['x']},  # skipped
+            'not a soldier',                                                 # skipped
+        ],
+        'personnel_profile': [
+            # Fails today's rule but round-trips as stored; a non-text value
+            # is dropped, not the soldier's whole profile.
+            {'person_id': INT_MAX, 'dod_id': '123', 'phone': 5},
+            {'person_id': [1], 'phone': '1'},                                # skipped
+        ],
+        'scheduled_events': [
+            ev,
+            dict(ev, from_date='2026-04-01', to_date=''),                    # open end is fine
+            dict(ev, status='vacation'),                                     # skipped
+            dict(ev, state='weird'),                                         # skipped
+            dict(ev, from_date='20260301'),                                  # skipped
+            dict(ev, to_date='tomorrow'),                                    # skipped
+        ],
+        'settings': [
+            {'unit': None, 'value': 'x'},                                    # skipped
+            {'unit': child, 'key': 'tdy_schools_x', 'value': 5},             # skipped
+            {'unit': ['a'], 'key': 'k', 'value': 'v'},                       # skipped
+            'not a setting',                                                 # skipped
+        ],
+        'users': ['not a user'],                                             # skipped
+    })
+    assert r.status_code == 200, (r.status_code, r.get_data(as_text=True)[:500])
+    body = r.get_json()
+    assert body['units_created'] == 2 and body['personnel'] == 3, body
+    assert body['skipped_rows'] == 16, body
+    units = {u['slug']: u for u in units_of(t['root']).values()}
+    conn = dbharness.owner_conn()
+    try:
+        stored = {r['slug']: r for r in conn.execute(
+            'SELECT slug, kind, name FROM units WHERE root_id = %s', (t['root'],)).fetchall()}
+        events = conn.execute('SELECT to_date FROM scheduled_events WHERE root_id = %s ORDER BY from_date',
+                              (t['root'],)).fetchall()
+        profiles = conn.execute('SELECT dod_id, phone FROM personnel_profile WHERE root_id = %s',
+                                (t['root'],)).fetchall()
+    finally:
+        conn.close()
+    assert stored['badkind']['kind'] == 'platoon', stored['badkind']
+    assert len(stored['longname']['name']) == 80, stored['longname']
+    assert 'numname' not in units, units
+    assert [e['to_date'] for e in events] == ['2026-03-02', ''], events
+    assert [(p['dod_id'], p['phone'] or '') for p in profiles] == [('123', '')], profiles
+
+    # A body that is not an object at all is a 400, not a 500.
+    assert c.post('/api/backup/restore', json=['version', 3]).status_code == 400
+
+
 def main():
     try:
         test_export_is_scoped_to_the_callers_subtree()
@@ -567,6 +693,8 @@ def main():
         test_another_organizations_export_restores_while_it_still_exists()
         test_a_fresh_id_never_lands_on_an_id_this_restore_just_used()
         test_a_restore_refuses_values_the_app_itself_would_refuse()
+        test_a_file_id_past_the_sequence_never_winds_it()
+        test_a_hand_edited_file_never_500s()
         print('ok')
     finally:
         dbharness.teardown(_SCHEMA)

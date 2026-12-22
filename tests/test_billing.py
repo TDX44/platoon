@@ -70,6 +70,8 @@ BILLING_FUNCTIONS = [
     'billing_apply_stripe(text, text, text, text, timestamptz, boolean)',
     'billing_record_event(text)',
     'billing_set_mode(int, text, text)',
+    'billing_trial_get(text)',
+    'billing_trial_record(text, timestamptz, timestamptz, timestamptz)',
 ]
 
 
@@ -256,12 +258,19 @@ def sub_row(user_id):
 
 
 def set_sub(user_id, **cols):
-    """Owner-side edit of an account's billing row (a fixture, so it bypasses RLS)."""
+    """Owner-side edit of an account's billing row (a fixture, so it bypasses RLS).
+
+    Setting a trial stamp rewrites the account's history, so its login's
+    trial_ledger entry goes too; the next request records the row afresh.
+    Without that the ledger (rightly) pulls the row straight back."""
     conn = dbharness.owner_conn()
     try:
         sets = ', '.join(f'{k} = %s' for k in cols)
         conn.execute(f'UPDATE subscriptions SET {sets}, updated_at = now() WHERE user_id = %s',
                      (*cols.values(), user_id))
+        if set(cols) & set(billing_rules.TRIAL_STAMPS):
+            conn.execute('DELETE FROM trial_ledger WHERE clerk_user_id = '
+                         '(SELECT clerk_user_id FROM users WHERE id = %s)', (user_id,))
         conn.commit()
     finally:
         conn.close()
@@ -882,6 +891,16 @@ def test_a_failed_invoice_cannot_reopen_a_cancelled_account(fx):
     assert audit_count('BILLING_PAST_DUE', fx['a']['root']) == locked_audits
     r = client_as(leader).get('/api/units')
     assert r.status_code == 402, r.status_code
+    # Nor can a late `active`/`trialing` event for that same, ended
+    # subscription: canceled is terminal at Stripe, deliveries are unordered.
+    with quiet():
+        for late in ('customer.subscription.updated', 'customer.subscription.created'):
+            for status in ('active', 'trialing'):
+                assert post_webhook(event(late, subscription_obj('cus_A', 'sub_A2', status))).status_code == 200
+                row = sub_row(leader['id'])
+                assert row['stripe_status'] == 'canceled' and row['stripe_subscription_id'] == 'sub_A2', \
+                    f'a late {late} ({status}) re-opened a cancelled subscription: {row}'
+    assert client_as(leader).get('/api/units').status_code == 402
     # A new subscription re-opens it, and a failed payment on THAT one counts:
     # it is live, so past_due is the truth and the account stays open.
     post_webhook(event('customer.subscription.created', subscription_obj('cus_A', 'sub_A3', 'active')))
@@ -1126,6 +1145,275 @@ def test_a_restored_row_always_has_a_trial_end(fx):
     set_sub(leader['id'], billing_mode='default', trial_ends_at=utcnow() + 5 * DAY, extended_at=None)
 
 
+# ── The trial follows the login (trial_ledger) ──
+
+def ledger_row(clerk_id):
+    conn = dbharness.owner_conn()
+    try:
+        r = conn.execute('SELECT * FROM trial_ledger WHERE clerk_user_id = %s', (clerk_id,)).fetchone()
+        return dict(r) if r else None
+    finally:
+        conn.close()
+
+
+def same_login(unit_id, username, clerk_id, role='leader'):
+    """A brand-new users row for a login that has been here before: what a
+    re-invite (auth_create_user) or another organization's invite makes."""
+    user = dbharness.make_user(unit_id, role, username)
+    conn = dbharness.owner_conn()
+    try:
+        conn.execute('UPDATE users SET clerk_user_id = %s WHERE id = %s', (clerk_id, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    return {**user, 'clerk_user_id': clerk_id}
+
+
+def stamps(row):
+    return {k: row[k] for k in billing_rules.TRIAL_STAMPS}
+
+
+def drop_accounts(*usernames):
+    """Take a test's extra accounts away again so the admin counts below see
+    the seed() fixture only. Their ledger entries stay, as they would."""
+    conn = dbharness.owner_conn()
+    try:
+        conn.execute('DELETE FROM users WHERE username = ANY(%s)', (list(usernames),))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_the_ledger_is_reachable_only_through_its_functions():
+    """trial_ledger is read across tenants, so it cannot be an RLS table; the
+    app role must have no privilege on it at all, only the two functions."""
+    conn = psycopg.connect(os.environ['DATABASE_URL'])
+    try:
+        for sql in ('SELECT * FROM trial_ledger',
+                    "INSERT INTO trial_ledger (clerk_user_id, trial_started_at) VALUES ('x', now())",
+                    'DELETE FROM trial_ledger'):
+            try:
+                conn.execute(sql)
+            except psycopg.errors.InsufficientPrivilege:
+                conn.rollback()
+            else:
+                raise AssertionError(f'platoon_app ran {sql!r} on trial_ledger directly')
+    finally:
+        conn.close()
+    # ...and server.py only ever keys it on the caller's own Clerk id.
+    src = open(os.path.join(_ROOT, 'server.py'), encoding='utf-8').read()
+    code = re.sub(r'#[^\n]*|"""[\s\S]*?"""', '', src)
+    sites = [m.end() for m in re.finditer(r'\bbilling_trial_(?:get|record)\s*\(', code)]
+    assert len(sites) == 2, f'{len(sites)} callers of the ledger functions: each must key on _own_clerk_id()'
+    for at in sites:
+        key = re.search(r"%s\)?'?,\s*\(\s*([\w.()\[\]']+?)\s*,", code[at:at + 200])
+        assert key and key.group(1) in ('clerk_id', '_own_clerk_id(user)'), \
+            f'the ledger is keyed on {key and key.group(1)!r}'
+    assert 'clerk_id = _own_clerk_id(user)' in code
+
+
+def test_a_deleted_and_reinvited_login_does_not_get_a_fresh_trial(fx):
+    Stripe().install()
+    first = dbharness.make_user(fx['a']['child'], 'leader', 'alpha-again')
+    clerk_id = first['clerk_user_id']
+    client_as(first).get('/api/me')
+    # Their trial ran out yesterday, and they took the extension too.
+    set_sub(first['id'], trial_started_at=utcnow() - 22 * DAY, trial_ends_at=utcnow() - DAY,
+            extended_at=utcnow() - 10 * DAY)
+    b = client_as(first).get('/api/me').get_json()['billing']
+    assert b['state'] == 'GRACE' and b['extension_available'] is False, b
+    history = stamps(sub_row(first['id']))
+    assert stamps(ledger_row(clerk_id)) == history, 'the trial was not recorded against the login'
+
+    assert client_as(fx['a_owner']).delete(f'/api/users/{first["id"]}').status_code == 200
+    assert sub_row(first['id']) is None
+    assert stamps(ledger_row(clerk_id)) == history, 'deleting the account forgot the login'
+
+    # Re-invited to the same organization: a new users row, a new subscriptions row...
+    again = same_login(fx['a']['child'], 'alpha-again-2', clerk_id)
+    c = client_as(again)
+    b = c.get('/api/me').get_json()['billing']
+    assert b['state'] == 'GRACE' and b['days_left'] == 2, f'the re-invite started a fresh trial: {b}'
+    assert b['extension_available'] is False, 'the extension was offered a second time'
+    assert stamps(sub_row(again['id'])) == history, sub_row(again['id'])
+    assert c.post('/api/billing/extend').status_code == 409, 'the extension was granted a second time'
+
+    # ...and deleted again, now joining a different organization: still the same trial.
+    assert client_as(fx['a_owner']).delete(f'/api/users/{again["id"]}').status_code == 200
+    elsewhere = same_login(fx['b']['root'], 'bravo-again', clerk_id)
+    b = client_as(elsewhere).get('/api/me').get_json()['billing']
+    assert b['state'] == 'GRACE' and b['extension_available'] is False, \
+        f'another organization handed the same login a fresh trial: {b}'
+    # Long over: locked, not a new trial.
+    conn = dbharness.owner_conn()
+    try:
+        conn.execute('UPDATE trial_ledger SET trial_ends_at = %s WHERE clerk_user_id = %s',
+                     (utcnow() - 30 * DAY, clerk_id))
+        conn.execute('DELETE FROM subscriptions WHERE user_id = %s', (elsewhere['id'],))
+        conn.commit()
+    finally:
+        conn.close()
+    c = client_as(elsewhere)
+    b = c.get('/api/me').get_json()['billing']
+    assert b['state'] == 'LOCKED' and b['reason'] == 'trial_expired', b
+    assert c.get('/api/units').status_code == 402
+    # Only the stamps follow the login: the row's mode is its own.
+    assert sub_row(elsewhere['id'])['billing_mode'] == 'default'
+    drop_accounts('bravo-again')
+
+
+def test_an_unused_extension_follows_the_login_too(fx):
+    """Deleted while still in trial, extension unused: the re-invite keeps the
+    same end date and the one extension, which works exactly once."""
+    Stripe().install()
+    first = dbharness.make_user(fx['a']['child'], 'leader', 'alpha-ext')
+    client_as(first).get('/api/me')
+    set_sub(first['id'], trial_started_at=utcnow() - 10 * DAY, trial_ends_at=utcnow() + 4 * DAY, extended_at=None)
+    client_as(first).get('/api/me')
+    assert client_as(fx['a_owner']).delete(f'/api/users/{first["id"]}').status_code == 200
+    again = same_login(fx['a']['child'], 'alpha-ext-2', first['clerk_user_id'])
+    c = client_as(again)
+    b = c.get('/api/me').get_json()['billing']
+    assert b['state'] == 'TRIAL' and b['days_left'] == 4 and b['extension_available'] is True, b
+    assert c.post('/api/billing/extend').status_code == 200
+    led = ledger_row(first['clerk_user_id'])
+    assert led['extended_at'] is not None, 'the extension was not recorded against the login'
+    assert abs((led['trial_ends_at'] - (utcnow() + 11 * DAY)).total_seconds()) < 5, led
+    assert client_as(fx['a_owner']).delete(f'/api/users/{again["id"]}').status_code == 200
+    third = same_login(fx['a']['child'], 'alpha-ext-3', first['clerk_user_id'])
+    c = client_as(third)
+    b = c.get('/api/me').get_json()['billing']
+    assert b['state'] == 'TRIAL' and b['days_left'] == 11 and b['extension_available'] is False, b
+    assert c.post('/api/billing/extend').status_code == 409
+    drop_accounts('alpha-ext-3')
+
+
+def test_a_different_login_still_gets_a_full_trial(fx):
+    Stripe().install()
+    newcomer = dbharness.make_user(fx['a']['child'], 'leader', 'alpha-newcomer')
+    assert ledger_row(newcomer['clerk_user_id']) is None
+    b = client_as(newcomer).get('/api/me').get_json()['billing']
+    assert b['state'] == 'TRIAL' and b['days_left'] == billing_rules.TRIAL_DAYS and b['extension_available'], b
+    row = sub_row(newcomer['id'])
+    assert stamps(ledger_row(newcomer['clerk_user_id'])) == stamps(row), 'a fresh trial was not recorded'
+    drop_accounts('alpha-newcomer')
+
+
+def test_a_restore_cannot_hand_a_known_login_a_new_trial(fx):
+    """Delete a leader, then restore a backup that lists them with a fresh
+    trial: the row restore creates still carries the file's (clamped) dates,
+    but the ledger wins at that login's first request — the ledger is read by
+    the caller's own Clerk id, never by one out of the file."""
+    Stripe().install()
+    first = dbharness.make_user(fx['a']['child'], 'leader', 'alpha-restored')
+    client_as(first).get('/api/me')
+    set_sub(first['id'], trial_started_at=utcnow() - 40 * DAY, trial_ends_at=utcnow() - 19 * DAY,
+            extended_at=utcnow() - 30 * DAY)
+    client_as(first).get('/api/me')
+    history = stamps(ledger_row(first['clerk_user_id']))
+    dump = client_as(fx['a_owner']).get('/api/backup').get_json()
+    assert client_as(fx['a_owner']).delete(f'/api/users/{first["id"]}').status_code == 200
+    u = next(x for x in dump['users'] if x['username'] == 'alpha-restored')
+    u.update(billing_mode='default', trial_started_at=utcnow().isoformat(),
+             trial_ends_at=(utcnow() + 13 * DAY).isoformat(), extended_at=None)
+    assert client_as(fx['a_owner']).post('/api/backup/restore', json=dump).status_code == 200
+    conn = dbharness.owner_conn()
+    try:
+        back = dict(conn.execute("SELECT * FROM users WHERE username = 'alpha-restored'").fetchone())
+    finally:
+        conn.close()
+    assert back['clerk_user_id'] == first['clerk_user_id']
+    c = client_as(back)
+    b = c.get('/api/me').get_json()['billing']
+    assert b['state'] == 'LOCKED' and b['extension_available'] is False, f'the file bought a new trial: {b}'
+    assert stamps(sub_row(back['id'])) == history, 'the file stamps beat the ledger'
+    assert stamps(ledger_row(first['clerk_user_id'])) == history, 'the restore rewrote the ledger'
+    assert c.post('/api/billing/extend').status_code == 409
+    assert c.get('/api/units').status_code == 402
+    drop_accounts('alpha-restored')
+
+
+def test_the_ledger_never_moves_a_trial_later(fx):
+    """Pure rule and SQL rule, both: the start only moves earlier, a used
+    extension is never cleared, an end only moves later on the write that
+    records the extension, and is fixed after that."""
+    t = utcnow()
+    led = {'trial_started_at': t - 10 * DAY, 'trial_ends_at': t + 4 * DAY, 'extended_at': None}
+    later = {'trial_started_at': t, 'trial_ends_at': t + 14 * DAY, 'extended_at': None}
+    assert billing_rules.inherit_trial(later, led) == led
+    assert billing_rules.inherit_trial({}, led) == led
+    assert billing_rules.inherit_trial(later, None) == later
+    ext = {**led, 'trial_ends_at': t + 11 * DAY, 'extended_at': t - DAY}
+    assert billing_rules.inherit_trial({**later, 'extended_at': None}, ext) == ext
+    # A row that claims an extension the ledger never saw only loses by it.
+    got = billing_rules.inherit_trial({**later, 'extended_at': t - 2 * DAY}, led)
+    assert got == {**led, 'extended_at': t - 2 * DAY}, got
+
+    clerk_id = 'clerk_ledger_rule'
+    conn = dbharness.owner_conn()
+    try:
+        def record(started, ends, extended):
+            conn.execute('SELECT billing_trial_record(%s, %s, %s, %s)', (clerk_id, started, ends, extended))
+            return stamps(conn.execute('SELECT * FROM trial_ledger WHERE clerk_user_id = %s',
+                                       (clerk_id,)).fetchone())
+        assert record(led['trial_started_at'], led['trial_ends_at'], None) == led
+        assert record(t, t + 14 * DAY, None) == led, 'a later trial moved the ledger later'
+        assert record(t - 12 * DAY, t + 2 * DAY, None) == {**led, 'trial_started_at': t - 12 * DAY,
+                                                           'trial_ends_at': t + 2 * DAY}
+        now_ext = record(t - 12 * DAY, t + 9 * DAY, t)
+        assert now_ext['extended_at'] == t and now_ext['trial_ends_at'] == t + 9 * DAY, now_ext
+        assert record(t - 12 * DAY, t + 30 * DAY, None) == now_ext, 'the extension was cleared or the end moved'
+        assert record(t - 12 * DAY, t + 30 * DAY, t + DAY) == now_ext, 'a second extension moved the end'
+        conn.execute("SELECT billing_trial_record('', %s, %s, NULL)", (t, t))
+        assert conn.execute("SELECT count(*) AS n FROM trial_ledger WHERE clerk_user_id = ''").fetchone()['n'] == 0
+        conn.rollback()
+    finally:
+        conn.close()
+
+    # End to end: a row edited to a later trial behind the ledger's back is
+    # pulled back to the ledger on the next request.
+    Stripe().install()
+    user = dbharness.make_user(fx['a']['child'], 'leader', 'alpha-later')
+    client_as(user).get('/api/me')
+    before = stamps(sub_row(user['id']))
+    conn = dbharness.owner_conn()
+    try:
+        conn.execute('UPDATE subscriptions SET trial_started_at = %s, trial_ends_at = %s WHERE user_id = %s',
+                     (utcnow() + DAY, utcnow() + 40 * DAY, user['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    client_as(user).get('/api/me')
+    assert stamps(sub_row(user['id'])) == before, sub_row(user['id'])
+    assert stamps(ledger_row(user['clerk_user_id'])) == before
+    drop_accounts('alpha-later')
+
+
+def test_init_db_backfills_the_ledger_and_leaves_it_alone_after(fx):
+    leader = fx['a_leader']
+    conn = dbharness.owner_conn()
+    try:
+        conn.execute('DELETE FROM trial_ledger WHERE clerk_user_id = %s', (leader['clerk_user_id'],))
+        conn.commit()
+    finally:
+        conn.close()
+    server.init_db()
+    row = sub_row(leader['id'])
+    assert stamps(ledger_row(leader['clerk_user_id'])) == stamps(row), 'init_db did not backfill the ledger'
+    # A boot is not a way to rewrite the ledger from a row.
+    conn = dbharness.owner_conn()
+    try:
+        conn.execute('UPDATE subscriptions SET trial_started_at = %s WHERE user_id = %s',
+                     (utcnow() + 3 * DAY, leader['id']))
+        conn.commit()
+    finally:
+        conn.close()
+    server.init_db()
+    assert ledger_row(leader['clerk_user_id'])['trial_started_at'] == row['trial_started_at']
+    set_sub(leader['id'], trial_started_at=row['trial_started_at'], trial_ends_at=utcnow() + 5 * DAY,
+            extended_at=None)
+
+
 ADMIN_EMAIL = 'jonathon.carr5@gmail.com'
 _real_verify = server._verify_clerk_session_token
 
@@ -1356,10 +1644,20 @@ def test_refresh_reconciles_when_the_webhook_never_arrived(fx):
     for col in ('billing_mode', 'trial_started_at', 'trial_ends_at', 'extended_at'):
         assert before[col] == after[col], f'a refresh wrote {col}'
 
-    # ...and a locked account can still ask (the 402 exempts /api/billing/).
+    # A cancelled subscription stays cancelled: Stripe saying that SAME id is
+    # active again (a late or replayed read) cannot re-open the account...
     Stripe(subscriptions=[subscription_obj('cus_reconcile', sub_id='sub_rec_live')]).install()
+    with quiet():
+        r = c.post('/api/billing/refresh')
+    assert r.status_code == 200 and r.get_json()['billing']['state'] == 'LOCKED', r.get_json()
+    assert sub_row(leader['id'])['stripe_status'] == 'canceled', sub_row(leader['id'])
+
+    # ...but a locked account can still ask (the 402 exempts /api/billing/),
+    # and a genuinely new subscription -- a re-subscribe -- is adopted.
+    Stripe(subscriptions=[subscription_obj('cus_reconcile', sub_id='sub_rec_resub')]).install()
     r = c.post('/api/billing/refresh')
     assert r.status_code == 200 and r.get_json()['billing']['state'] == 'ACTIVE', r.status_code
+    assert sub_row(leader['id'])['stripe_subscription_id'] == 'sub_rec_resub'
 
     # A customer with no subscriptions at all: nothing found, nothing written.
     Stripe(subscriptions=[]).install()
@@ -1432,6 +1730,13 @@ def main():
         test_backup_carries_the_trial_and_never_the_stripe_ids(fx)
         test_a_restored_backup_cannot_comp_an_account(fx)
         test_a_restored_row_always_has_a_trial_end(fx)
+        test_the_ledger_is_reachable_only_through_its_functions()
+        test_a_deleted_and_reinvited_login_does_not_get_a_fresh_trial(fx)
+        test_an_unused_extension_follows_the_login_too(fx)
+        test_a_different_login_still_gets_a_full_trial(fx)
+        test_a_restore_cannot_hand_a_known_login_a_new_trial(fx)
+        test_the_ledger_never_moves_a_trial_later(fx)
+        test_init_db_backfills_the_ledger_and_leaves_it_alone_after(fx)
         test_admin_overview_counts_and_labels_billing(fx)
         test_admin_overview_reports_revenue_from_the_live_prices(fx)
         test_admin_overview_rolls_billing_up_per_organization(fx)

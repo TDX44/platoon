@@ -3,7 +3,8 @@
 A status is free text from the server, so it reaches markup only as a known
 key or escaped; CSV cells never start as a spreadsheet formula; a bulk
 "Present" never touches someone on a current absence; a save cannot run twice
-at once; and a null rank or name does not throw halfway through a report.
+at once; a null rank or name does not throw halfway through a report; a TDY
+list keeps its order; and an empty roster says so rather than "all accounted".
 
 Run with: python tests/test_frontend_guards_js.py
 """
@@ -49,6 +50,9 @@ const again = slow();   // the first has settled, so this one runs
 out.callsAfter = calls;
 release('again');
 await again;
+out.tdyAppend = appendTdyEntries(['Zulu Course', 'Alpha Course'], ['Mike Course']);
+out.tdyAppendEmpty = appendTdyEntries(undefined, ['Only']);
+out.emptyRoster = emptyRosterHtml();
 console.log(JSON.stringify(out));
 })();
 '''
@@ -82,6 +86,8 @@ def main():
         extract(src, r'function reportName\(p\) \{.*?\n\}', 'reportName()'),
         extract(src, r'function singleFlight\(fn\) \{.*?\n\}', 'singleFlight()'),
         extract(src, r'function absenceFormProblem\(status, from, to\) \{.*?\n\}', 'absenceFormProblem()'),
+        extract(src, r'function appendTdyEntries\(list, additions\) \{.*?\n\}', 'appendTdyEntries()'),
+        extract(src, r'function emptyRosterHtml\(\) \{.*?\n\}', 'emptyRosterHtml()'),
         DRIVER,
     ])
     path = os.path.join(tempfile.mkdtemp(), 'guards.js')
@@ -114,6 +120,29 @@ def main():
     assert out['firstResult'] == 'done' and out['callsWhileBusy'] == 1, \
         f'a second tap ran the save again while the first was in flight: {out}'
     assert out['callsAfter'] == 2, 'the guard never releases after a save settles'
+
+    # A TDY list's order is the dropdown's order: a new entry goes on the end.
+    assert out['tdyAppend'] == ['Zulu Course', 'Alpha Course', 'Mike Course'], out['tdyAppend']
+    assert out['tdyAppendEmpty'] == ['Only'], out['tdyAppendEmpty']
+    save = extract(src, r'async function pickSaveCustoms\(bases\) \{.*?\n\}', 'pickSaveCustoms()')
+    assert '.sort(' not in save, 'pickSaveCustoms() re-sorts a TDY list'
+
+    # An empty roster offers the two ways to fill it, not "all accounted for".
+    er = out['emptyRoster']
+    assert 'No one on this roster yet' in er and 'onclick="openAddModal()"' in er \
+        and 'onclick="openImportModal()"' in er, er
+    assert 'accounted' not in er.lower(), er
+    assert ": total ? html : emptyRosterHtml()" in src, 'render() no longer shows the empty-roster state'
+
+    # Swipe-to-present clicks the needs row's real button.
+    assert "touchTarget.querySelector('.dash-btn-check')" in src, 'swipe no longer targets the row ✓ button'
+    # Clearing the day is destructive: a red confirm, never the green add style.
+    assert '<button class="btn-small btn-danger" onclick="confirmReset()">' in src
+    # Restore is owner-only on the server, so only an owner is offered it.
+    assert "${isOwner ? settingsRow('Restore from backup…'" in src
+    # Dismissing the unaccounted prompt is "neither", not "Go mark them".
+    assert "cancelLabel: 'Go mark them', dismissValue: null" in src
+    assert "if (include === null) return false;" in src
     print('ok')
 
 

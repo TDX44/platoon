@@ -103,8 +103,10 @@ def read_proposals(reply, roster_ids, today):
     school, location, reason, question}. A field the model got wrong is
     blanked and noted in question, so the leader sees it in the modal."""
     blocks = reply.get('content') if isinstance(reply, dict) else None
-    raw = next((b.get('input', {}).get('absences') for b in blocks or []
-                if isinstance(b, dict) and b.get('type') == 'tool_use'), None)
+    if not isinstance(blocks, list):
+        return []
+    raw = next((b['input'].get('absences') for b in blocks
+                if isinstance(b, dict) and b.get('type') == 'tool_use' and isinstance(b.get('input'), dict)), None)
     if not isinstance(raw, list):
         return []
     out = []

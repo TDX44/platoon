@@ -248,7 +248,10 @@ screen can show them and let a wrong one be corrected. The card reads rank +
 last name, first name smaller, and the sub-unit. Excused / Other take one
 optional reason step (wording from `REASON_FIELDS`) that travels as `notes`;
 Late saves on the tap, and a late soldier's roster row carries the same ✓ as
-Needs Action to mark them present when they arrive. A soldier flagged
+an Unaccounted row to mark them present when they arrive. Leave, Pass and TDY
+(`FORMATION_MULTI_DAY`) ask one more step, until when: "Today only" (one tap)
+or a date from the shared picker in single-date mode, booked as `to_date`
+(`formationToDate()`, pure, refuses a date before today). A soldier flagged
 `personnel.no_formation` ("Doesn't attend formation", on the Edit Person modal)
 is skipped entirely — not asked, not in `known`, not in the finish tally — but is
 still accounted for by hand on the roster; the Strength report counts them as
@@ -266,7 +269,9 @@ and runs it under node.
 `Detailed` (sections with names) or `Strength` (counts only), with a BY UNIT
 breakdown (each direct child, `HQ` for anyone directly in the unit, `TOTAL`)
 when the viewed unit has children. PDY names are always listed in Detailed.
-Options — format, and Leave and Pass separate — live per viewer in
+There is one way in per screen: the roster header's **Report** button (desktop),
+the bottom nav's **Reports** (phone) and the rail's **Copy report**; the format
+is picked inside the modal. Options — format, and Leave and Pass separate — live per viewer in
 `localStorage` (`reportOptions`). Anyone unaccounted is never dropped: `generateReport()` asks first — include them on an Unaccounted
 line, or go mark them. `saveToHistory()` posts one `report_history` row per
 distinct text per unit per duty day, so reopening or copying the same report
@@ -333,7 +338,8 @@ There is no migration framework — schema changes are made by editing the
 
 Tables: `personnel`, `personnel_profile`, `settings`, `users`, `audit_log`,
 `duty_roster`, `scheduled_events`, `invites`, `subscriptions`, `report_history`,
-`units`, `notification_prefs`, `notification_sends` (and `stripe_events`, not
+`units`, `notification_prefs`, `notification_sends` (and `stripe_events` and
+`trial_ledger`, not
 tenant data). (Legacy `training_*` tables from the
 removed 350-1 tracker feature may still exist in older database files; they are
 unused.)
@@ -409,7 +415,12 @@ Marking a soldier present is the one thing that ends an absence from outside:
 `_end_running_absence()`, which closes the active row at yesterday — at today
 for one that began today (every late and excused), so it stays as history — or
 deletes it if it had not started. Without that the roster said "present" while the absence
-kept running underneath. The check is on the *transition* — `apiUpdate()` resends
+kept running underneath. The route calls `_sync_person_status()` **before** it
+decides, so a cache no roster read has reconciled yet cannot mislead it: an
+absence that already ended just completes on its dates (it is not "cut short"),
+and when one activates in that very sync, a body `status='present'` from a
+tab that still showed present is taken as the resent status, not as ending an
+absence its sender never saw. The check is on the *transition* — `apiUpdate()` resends
 the current status on every save, so marking a TDY soldier present-for-today
 still PUTs `status='tdy'` and must stay a no-op. That route accepts **only**
 `present` or the soldier's current status (anything else is a 400 pointing at
@@ -488,7 +499,7 @@ Tests: `tests/test_import.py`, `tests/test_import_js.py`.
 
 ### Quick add
 
-"Quick add absence…" (roster More menu and the phone's More sheet) takes a
+"Quick add" (the roster header's button and the phone's More sheet) takes a
 sentence — "Boundy is going to Fort Bliss for 2 weeks starting Jan 1 for live
 aircraft" — and **`POST /api/absences/quick`** sends it, the unit subtree's
 roster (id, rank, name) and the unit's TDY lists to the Claude Messages API
@@ -523,7 +534,10 @@ returns the proposal, who is away on each day and the pool. The leader can
 change any pick, then **`POST /api/duty/bulk`** saves up to `DUTY_BULK_MAX`
 entries in one transaction: every soldier must be in the unit's subtree (the
 `add_duty` rule), dates canonical, an entry that already exists (same date,
-duty, soldier) is skipped so a double tap books nothing, conflicts warn as for
+duty, soldier) is skipped so a double tap books nothing (two racing copies
+are serialised by a per-root `pg_advisory_xact_lock(DUTY_BULK_LOCK_KEY,
+root_id)` taken before that check; there is no unique index, since old data
+may hold duplicates), conflicts warn as for
 a single entry, one `ADD_DUTY_ROTATION` audit row. Both take `unit_id` through
 `_unit_gate()` (404 / 403). Tests: `tests/test_duty_rotation.py`.
 
@@ -635,18 +649,21 @@ Because RLS binds every statement the app role runs, and does nothing for the
 handful of operations that legitimately need to run *before* a tenant is
 known (finding a user by Clerk id, redeeming an invite, creating a first
 root, and the notification timer finding which roots to visit), those
-operations are the **eight `auth_*` functions in
+operations are the **nine `auth_*` functions in
 `sql/auth_functions.sql`** — `auth_user_by_clerk_id`,
-`auth_user_by_identity`, `auth_invite`, `auth_create_user`,
+`auth_user_by_identity`, `auth_invite`, `auth_invite_status` (only a status
+word: why a presented invite was not redeemed, which `/api/auth/sync`
+returns as `invite_status`), `auth_create_user`,
 `auth_claim_legacy_user`, `auth_attach_invited_user`, `auth_create_root_unit`,
 `auth_notify_roots`. They are `SECURITY
 DEFINER`, owned by `platoon_owner`, `SET search_path FROM CURRENT` (the
 standard guard against search-path hijacking of definer functions), and
 `EXECUTE` is revoked from `PUBLIC` and granted only to `platoon_app`. This
 list is deliberately small and enumerable: if a cross-tenant read or write is
-not one of these eight functions, the four `billing_*` functions in
+not one of these nine functions, the six `billing_*` functions in
 `sql/billing_functions.sql` (the webhook has no session and declares no
-tenant, so it cannot go through RLS either) or `admin_billing_rows()` in
+tenant, so it cannot go through RLS either; two of them are the trial
+ledger, read across tenants by design) or `admin_billing_rows()` in
 `sql/admin_functions.sql`, it does not happen.
 
 Table owners and `BYPASSRLS` roles skip policies silently, which looks
@@ -872,13 +889,32 @@ default for accounts whose `billing_mode` is `default`; `/admin` comps or
 bills any account (`PUT /api/admin/users/<id>/billing_mode`). The operator's
 own account is always comped.
 
+**The trial follows the login, not the row.** `trial_ledger` (not tenant
+data; `platoon_app` has no privilege on it) keeps the trial stamps of every
+Clerk identity that has ever had one, keyed on `clerk_user_id`, and is
+reached only through `billing_trial_get` / `billing_trial_record`, always
+with the signed-in caller's **own** Clerk id (`_own_clerk_id()`; never one
+from a request body or a backup file — `tests/test_billing.py` greps for
+it). `_billing_row()` merges the row with it on every request
+(`_inherit_trial()`, rule `billing_rules.inherit_trial()`, mirrored in the
+SQL): the start only moves earlier, a used extension stays used, the end only
+moves later on the write that records the extension. So deleting a leader and
+re-inviting the same login, putting them in another organization, or
+restoring a file that lists them with fresh dates lands them back in their
+old TRIAL/GRACE/LOCKED with the extension spent — a restored row keeps the
+file's (clamped) dates until that person's first request, when the ledger
+wins. Only the three stamps carry: `billing_mode` and the Stripe columns are
+the row's own. Trial start and `/api/billing/extend` record onto it;
+`init_db()` backfills it from existing rows (`DO NOTHING`, so a boot never
+rewrites it).
+
 The webhook (`POST /api/billing/webhook`, undecorated, signature is the
 auth, listed in the smoke test's `PUBLIC_API`) reads the body with a bounded
 `request.stream.read(WEBHOOK_MAX_BYTES + 1)` — a `Content-Length` check alone
 does not cap a chunked body — verifies it with `stripe.Webhook.construct_event`,
 then parses those same verified bytes with `json.loads` (construct_event's
 `StripeObject` return is not dict-like in stripe-python >= 12). It is the
-only writer of the Stripe columns, through the four SECURITY DEFINER
+only writer of the Stripe columns, through four of the SECURITY DEFINER
 `billing_*` functions in `sql/billing_functions.sql`; `tests/test_billing.py`
 greps `server.py` to keep it that way. Replays are no-ops (`stripe_events`); a
 handler that raises is a 500 and the event record rolls back with it, so
@@ -1004,16 +1040,24 @@ NULL, keeping the absence. An owner's `users` rows carry the four
 a `notification_prefs` row); restore checks them with the same
 `_notify_prefs_from()` a PUT uses and counts a bad set in `skipped_rows`.
 `notification_sends` is a send log and is not exported. **Row ids are global primary
-keys**, so a restore keeps the file's id where it is free (an ordinary
-round trip keeps every soldier's URL) and gives the row a fresh one where it
-is not — restoring one organization's export into another while the first
-still exists — and every dependent row (`personnel_profile`,
+keys**, so a restore keeps the file's id where it is free **and the shared
+sequence has already reached it** (an ordinary round trip keeps every
+soldier's URL) and gives the row a fresh one otherwise — restoring one
+organization's export into another while the first still exists, or a
+hand-edited id far past the sequence, which used to wind it to INT max for
+every tenant — and every dependent row (`personnel_profile`,
 `scheduled_events`, `duty_roster`) is written through the old->new personnel
 map, never with the file's number. The file is user input, so a `users` row
 whose role is not in `ROLES` (or is `owner` below the root) is skipped, an
 `org_timezone` that is not a real IANA zone and a personnel `status` that is
 not `present` or an absence drop their own row into `skipped_rows`, like the
-logo. An owner's `users` rows
+logo; so do an absence whose status, state or dates (canonical, `to_date` may
+be `''`) the app would not write, a profile row that fails
+`validation.validate_profile()`, a unit with no string slug or name (its name
+is cut to 80 like `create_unit`; an unknown `kind` becomes `platoon`), a
+setting without a string key and value, anything that is not an object, and
+any row the database refuses (each insert runs under a savepoint). A hand-edited
+file never 500s the restore. An owner's `users` rows
 also carry `billing_mode`, `trial_started_at`, `trial_ends_at` and
 `extended_at` (optional keys; restore creates a `subscriptions` row from
 them **only for an account that has none** — an existing row is the live

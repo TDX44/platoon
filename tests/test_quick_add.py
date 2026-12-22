@@ -16,6 +16,7 @@ sys.path.insert(0, _HERE)
 import dbharness  # noqa: E402
 _schema = dbharness.setup()
 
+import quick_add  # noqa: E402
 import server  # noqa: E402
 
 T = dbharness.make_tree('Quick Co')
@@ -114,6 +115,16 @@ def main():
         assert post(client, 'Boundy', T['child']).status_code == 200
         assert client.post('/api/absences/quick', json={'text': 'Boundy', 'unit_id': T['child']}).status_code == 429
         assert len(SENT) == 1
+
+        # The reply is untrusted: a tool_use block whose input is not an
+        # object, or a usage that is not one, is no proposal -- never a 500.
+        for reply in ({'content': [{'type': 'tool_use', 'input': 'absences'}], 'usage': 'lots'},
+                      {'content': [{'type': 'tool_use', 'input': ['x']}], 'usage': ['x']},
+                      {'content': 'tool_use'}, ['not', 'a', 'dict']):
+            server._ask_claude = lambda body, reply=reply: reply
+            r = post(client, 'Boundy', T['child'])
+            assert r.status_code == 200 and r.get_json() == {'proposals': []}, (reply, r.status_code)
+        assert quick_add.read_proposals({'content': [{'type': 'tool_use', 'input': 3}]}, {boundy}, '2027-01-01') == []
 
         # Claude unreachable is a 503, not a 500.
         def down(body):
