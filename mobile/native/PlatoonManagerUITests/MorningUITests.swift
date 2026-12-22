@@ -84,11 +84,73 @@ final class MorningUITests: XCTestCase {
         XCTAssertEqual(reason.value as? String, "Range detail")
     }
 
+    /// Formation, one soldier at a time, to a report on the clipboard.
+    func testFormationToACopiedReport() {
+        launch()
+        tap(app.buttons["home-formation"])
+        let present = app.buttons["formation-present"]
+        expectCard("SGT Fairmount, Quinn", "1 of 6")
+        tap(present)
+        expectCard("SPC Greystone, Avery", "2 of 6")
+
+        // Not here: until when, then an answer that takes one tap.
+        tap(app.buttons["formation-not-here"])
+        tap(app.buttons["formation-leave"])
+        tap(app.buttons["formation-today-only"])
+        expectCard("PV2 Juniper, Rowan", "3 of 6")
+        tap(app.buttons["formation-not-here"])
+        tap(app.buttons["formation-late"])
+        expectCard("SGT Larkspur, Finley", "4 of 6")
+
+        // Back asks Juniper again, saying what was answered.
+        tap(app.buttons["formation-back"])
+        expectCard("PV2 Juniper, Rowan", "Now: Late")
+        tap(app.buttons["Keep as is"])
+        expectCard("SGT Larkspur, Finley", "4 of 6")
+
+        // Everyone else, after a question with the count.
+        tap(app.buttons["formation-everyone"])
+        let alert = app.alerts["Mark 3 present?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Mark present"].tap()
+        expect("Accountability complete")
+
+        // The report names who does not attend formation, and asks.
+        tap(app.buttons["formation-report"])
+        expect("1 not yet accounted for")
+        expect("1SG Brandt-Example, Casey")
+        tap(app.buttons["report-include"])
+        let text = app.textViews["report-text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        XCTAssertTrue((text.value as? String)?.contains("UNACCOUNTED 1\n1SG   Brandt-Example, Casey") == true)
+        expect("Saved to report history")
+        tap(app.buttons["report-copy"])
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5))
+
+        // Back to the roster, where the report is in the history.
+        tap(app.buttons["report-close"])
+        tap(app.buttons["formation-exit"])
+        expect("23 of 24 accounted")
+        tap(app.buttons["roster-menu"])
+        tap(app.buttons["Report history"])
+        tap(app.buttons["saved-504"])
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        XCTAssertTrue((text.value as? String)?.contains("LATE 2") == true)
+    }
+
     // MARK: - Helpers
 
     private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) is not on screen", file: file, line: line)
         element.tap()
+    }
+
+    /// The card is one element that says who, where in the queue, and what the
+    /// books have.
+    private func expectCard(_ name: String, _ detail: String, file: StaticString = #filePath, line: UInt = #line) {
+        let card = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier == 'formation-card' AND label BEGINSWITH %@ AND label CONTAINS %@", name, detail)).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "no card for \(name), \(detail)", file: file, line: line)
     }
 
     /// The soldier's row, which says more than the name.

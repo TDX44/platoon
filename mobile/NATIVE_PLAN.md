@@ -86,6 +86,7 @@ drift; the JS tests are the specification.
 | Reason box wording per status | `REASON_FIELDS` | none (copy as-is) |
 | Roster sections, away row, marking present | `render()`, `dashAwayRow()`, `markPresent()` | none; `RosterSectionsTests` is the Swift side |
 | The absence form and its payload | `absenceFormProblem()`, `saveTdyLeave()` | none; `AbsenceFormTests` is the Swift side |
+| Saving a report once | `reportTextKey()`, `saveToHistory()` | `reportTextKey()` through `gen_js_expected.py`; `ReportHistoryTests` is the Swift side |
 | Unit tree helpers, rolled-up counts | `unitById()`, `unitTodayCounts()` and friends | `tests/test_unit_tree_js.py` |
 | Field validation | `validateField()`, `normalizeField()` | `tests/test_validation.py` (also mirrors `validation.py`) |
 
@@ -109,7 +110,8 @@ font, SF Symbols, haptics, pull-to-refresh, swipe actions.
 - Soldier detail: status, absence history, edit/cancel an absence.
 - Locked / inactive / needs-unit screens.
 
-**Phase 2: replaces the Capacitor app.** Formation mode (full screen, one card
+**Phase 2: replaces the Capacitor app. Built, not yet on TestFlight** (see
+`native/README.md`). Formation mode (full screen, one card
 at a time, "Everyone else present"), reports (generate, copy, share sheet, save
 to history), report history. When Phase 2 is on TestFlight, delete
 `mobile/ios/` and the Capacitor files in its own PR.
@@ -124,6 +126,7 @@ Everything else stays on the website.
 - XCTest for every ported rule, using the JS tests' cases.
 - The roster store against a stand-in server (`Demo/DemoServer.swift`) that
   answers like `server.py`, failures included.
-- A UI test in demo mode: open a unit, mark present, undo, book leave. It never
-  signs in, so no test can touch real data.
+- UI tests in demo mode: open a unit, mark present, undo, book leave; a formation
+  through the finish screen to a copied report. They never
+  sign in, so no test can touch real data.
 - Each phase ends with a TestFlight build installed on a real phone.

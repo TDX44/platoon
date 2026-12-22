@@ -14,7 +14,8 @@ struct ReportText: View {
                 .padding(12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+        .scrollIndicatorsFlash(onAppear: true)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -60,7 +61,7 @@ struct ShareRow: View {
     @State private var sharing = false
 
     var body: some View {
-        ButtonRow {
+        HStack(spacing: 12) {
             Button { sharing = true } label: { Label("Share", systemImage: "square.and.arrow.up") }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("report-share")
@@ -70,6 +71,9 @@ struct ShareRow: View {
             .buttonStyle(PrimaryButtonStyle())
             .accessibilityIdentifier("report-copy")
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .task(id: copiedText) {
             guard copiedText != nil else { return }
             try? await Task.sleep(for: .seconds(3))

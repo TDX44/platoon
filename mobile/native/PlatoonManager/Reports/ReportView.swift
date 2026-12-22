@@ -5,6 +5,7 @@ import SwiftUI
 struct ReportView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(SessionModel.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Bindable var model: ReportModel
     /// Back to the roster, where the unaccounted come first.
     let goMark: () -> Void
@@ -84,13 +85,16 @@ struct ReportView: View {
                 } else if model.hasChanged {
                     warning("The roster has changed since this report was made.", button: "Make it again")
                 }
+                // At the largest sizes the bar would cover the report with it.
+                if typeSize.isAccessibilitySize { HistoryStatus(state: model.saved, retry: model.saveAgain) }
                 ReportText(text: model.text)
             }
             .padding(16)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 12) {
-                HistoryStatus(state: model.saved, retry: model.saveAgain)
+                if !typeSize.isAccessibilitySize { HistoryStatus(state: model.saved, retry: model.saveAgain) }
                 ShareRow(text: model.text, copied: model.copy, shared: model.shared)
             }
             .padding(.horizontal, 16)
@@ -123,20 +127,18 @@ private struct UnaccountedView: View {
     var body: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("\(people.count) not yet accounted for").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text("You can send the report with them listed as Unaccounted, or mark them first.")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 8)
-            }
-            Section {
+                Text("\(people.count) not yet accounted for")
+                    .font(.title2.bold())
+                    .padding(.vertical, 4)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(people) { p in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(p.rank.isEmpty ? lastFirst(p) : "\(p.rank) \(lastFirst(p))")
                         if p.noFormation { Text("Doesn't attend formation").font(.subheadline).foregroundStyle(.secondary) }
                     }
                 }
+            } footer: {
+                Text("You can send the report with them listed as Unaccounted, or mark them first.")
             }
         }
         .listStyle(.insetGrouped)
@@ -149,6 +151,7 @@ private struct UnaccountedView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .accessibilityIdentifier("report-include")
             }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(.bar)
@@ -158,6 +161,7 @@ private struct UnaccountedView: View {
 
 /// Whether this text is in the report history. Never in the way of copying.
 private struct HistoryStatus: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let state: ReportHistory.State
     let retry: () -> Void
 
@@ -183,7 +187,9 @@ private struct HistoryStatus: View {
     }
 
     private func problem(_ text: String, button: String) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             Label(text, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(Theme.danger)
                 .fixedSize(horizontal: false, vertical: true)

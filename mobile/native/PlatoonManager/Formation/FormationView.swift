@@ -103,6 +103,7 @@ struct AnswerButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(minHeight > 80 ? .title2.bold() : .title3.weight(.semibold))
+            .dynamicTypeSize(...FormationCardView.largestControl)
             .multilineTextAlignment(.center)
             .foregroundStyle(isPrimary ? Theme.onAccent : Color.primary)
             .padding(.horizontal, 8)

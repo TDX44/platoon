@@ -97,6 +97,7 @@ struct SavedReportView: View {
                     }
                     .padding(16)
                 }
+                .background(Color(uiColor: .systemGroupedBackground))
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     ShareRow(text: report.text, copied: { UIPasteboard.general.string = report.text })
                         .padding(.horizontal, 16)

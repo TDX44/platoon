@@ -146,8 +146,8 @@ struct ChoiceGrid<Item: Hashable, Label: View>: View {
     let items: [Item]
     let isSelected: (Item) -> Bool
     let choose: (Item) -> Void
+    @ScaledMetric(relativeTo: .body) var minimum: CGFloat = 96
     @ViewBuilder let label: (Item) -> Label
-    @ScaledMetric(relativeTo: .body) private var minimum: CGFloat = 96
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: min(minimum, 260)), spacing: 8)], spacing: 8) {

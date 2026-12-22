@@ -45,7 +45,9 @@ struct FormationDoneView: View {
 
     private func summary(_ t: FormationTally, _ open: [Person]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 if t.saving > 0 { ProgressView() }
                 else {
                     Image(systemName: model.isComplete ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -55,6 +57,7 @@ struct FormationDoneView: View {
                 Text(heading(t, open)).fixedSize(horizontal: false, vertical: true)
             }
             .font(.title2.bold())
+            .dynamicTypeSize(...DynamicTypeSize.accessibility3)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             .accessibilityFocused($focusOnHeading)
@@ -150,6 +153,7 @@ struct FormationDoneView: View {
                 }
             }
         }
+        .dynamicTypeSize(...FormationCardView.largestControl)
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 4)
