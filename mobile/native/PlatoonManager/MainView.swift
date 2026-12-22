@@ -1,0 +1,215 @@
+import PlatoonCore
+import SwiftUI
+
+/// Where the signed-in app can go.
+enum Route: Hashable {
+    case unit(Int)
+    /// A soldier, seen from the roster of the unit they were opened on.
+    case soldier(id: Int, unitId: Int)
+
+    var unitId: Int {
+        switch self {
+        case .unit(let id): return id
+        case .soldier(_, let unitId): return unitId
+        }
+    }
+}
+
+/// The signed-in app: the home screen, or straight to the roster for a leader
+/// with one unit, and what keeps either current while it is open.
+struct MainView: View {
+    @Environment(SessionModel.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
+    let me: Me
+
+    @State private var path: [Route] = []
+    @State private var wasInBackground = false
+
+    /// Decided by the units the session started with, so a refresh can't swap
+    /// the root out from under an open form.
+    private let rootUnit: Int
+    private let hasHome: Bool
+
+    init(me: Me, units: [OrgUnit]) {
+        self.me = me
+        rootUnit = me.unitId ?? units.first?.id ?? 0
+        hasHome = units.count > 1
+    }
+
+    private var onHome: Bool { hasHome && path.isEmpty }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if hasHome {
+                    HomeView(me: me, topId: rootUnit, open: { path.append($0) })
+                } else {
+                    RosterView(store: session.roster(for: rootUnit), open: { path.append($0) })
+                }
+            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(me: me) } }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .unit(let id): RosterView(store: session.roster(for: id), open: { path.append($0) })
+                case .soldier(let id, let unitId): SoldierView(store: session.roster(for: unitId), personId: id)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(notices: session.notices) }
+        .task {
+            while !Task.isCancelled {
+                session.tick()
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
+        // Midnight: marks from yesterday no longer count, absences move.
+        .onChange(of: session.today) { Task { await refreshVisible() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { wasInBackground = true }
+            guard phase == .active, wasInBackground else { return }
+            wasInBackground = false
+            session.tick()
+            Task { await refreshVisible() }
+        }
+        .onChange(of: path) { _, _ in if onHome { Task { await session.refreshUnits() } } }
+        .onChange(of: session.savesSettled) { if onHome { Task { await session.refreshUnits() } } }
+    }
+
+    private func refreshVisible() async {
+        if onHome {
+            await session.refreshUnits()
+        } else {
+            await session.roster(for: path.last?.unitId ?? rootUnit).refresh()
+        }
+    }
+}
+
+/// Who is signed in, and the way out. No "open the website" entry: App Review
+/// 3.1.1 (the site shows billing and pricing).
+struct AccountMenu: View {
+    @Environment(SessionModel.self) private var session
+    let me: Me
+
+    var body: some View {
+        Menu {
+            Section(me.fullName.isEmpty ? me.username : me.fullName) {
+                Button(role: .destructive) {
+                    Task { await session.signOut() }
+                } label: {
+                    Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+            #if DEBUG
+            DemoMenu()
+            #endif
+        } label: {
+            Image(systemName: "person.crop.circle")
+        }
+        .accessibilityLabel("Account")
+    }
+}
+
+/// What the app says about saves, at the bottom of whichever screen is open:
+/// near the thumb that has to press Undo.
+struct NoticeBar: View {
+    let notices: Notices
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !notices.problems.isEmpty { problems }
+            if let toast = notices.toast {
+                toastView(toast)
+                    .task(id: toast.id) {
+                        // Longer with VoiceOver, which has to read it first.
+                        let seconds = UIAccessibility.isVoiceOverRunning ? 20 : 6
+                        try? await Task.sleep(for: .seconds(seconds))
+                        if !Task.isCancelled { notices.clearToast(toast.id) }
+                    }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, notices.toast == nil && notices.problems.isEmpty ? 0 : 8)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: notices.toast?.id)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: notices.problems)
+    }
+
+    private func toastView(_ toast: Notices.Toast) -> some View {
+        HStack(spacing: 8) {
+            Text(toast.text)
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let undo = toast.undo {
+                Button("Undo") {
+                    notices.clearToast(toast.id)
+                    undo()
+                }
+                .font(.subheadline.bold())
+                .frame(minWidth: 60, minHeight: 44)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("undo")
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, toast.undo == nil ? 16 : 8)
+        .padding(.vertical, toast.undo == nil ? 12 : 4)
+        .card()
+    }
+
+    private var problems: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                // The latest few in full; the rows themselves are back where
+                // they were, so the count is enough for the rest.
+                ForEach(notices.problems.suffix(3)) { problem in
+                    Label {
+                        Text(problem.text).font(.subheadline)
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
+                    }
+                }
+                if notices.problems.count > 3 {
+                    Text("And \(notices.problems.count - 3) more not saved.").font(.subheadline.bold())
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            Button { notices.dismissProblems() } label: {
+                Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(.leading, 16)
+        .card()
+        .accessibilityIdentifier("problems")
+    }
+}
+
+private extension View {
+    func card() -> some View {
+        background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color(uiColor: .separator)))
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+}
+
+/// A refresh that failed, above content that is still there: what, how old, and
+/// the way to try again.
+struct StaleSection: View {
+    let message: String
+    let since: Date?
+    let retry: () async -> Void
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(message, systemImage: "wifi.exclamationmark").foregroundStyle(Theme.warning)
+                if let since {
+                    Text("Showing \(since.formatted(date: .omitted, time: .shortened)). It may have changed since.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            Button("Try again") { Task { await retry() } }
+        }
+    }
+}

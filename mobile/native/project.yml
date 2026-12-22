@@ -1,4 +1,4 @@
-# XcodeGen spec for the native SwiftUI app (Phase 0 of mobile/NATIVE_PLAN.md).
+# XcodeGen spec for the native SwiftUI app (mobile/NATIVE_PLAN.md).
 #
 #   brew install xcodegen
 #   cd mobile/native && xcodegen      # writes PlatoonManager.xcodeproj (gitignored)
@@ -94,6 +94,7 @@ targets:
         # iPhone and iPad, like the Capacitor build it replaces.
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: true
         # Clerk publishable key of the PRODUCTION instance (starts pk_live_).
         # It is public (every browser gets it from /api/auth/config), but it
@@ -104,3 +105,48 @@ targets:
         # The server the app talks to. Point Debug at another server (e.g. a
         # dev host) by adding a `configs: Debug:` override; it must be https.
         API_BASE_URL: https://app.platoonmanager.com
+
+  # The roster store and session over the demo server (Demo/, Debug only). The
+  # app hosts them; under XCTest it starts in demo mode, so Clerk is never
+  # configured and nothing goes over the network.
+  PlatoonManagerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PlatoonManagerTests
+    dependencies:
+      - target: PlatoonManager
+      - package: PlatoonCore
+        product: PlatoonCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        PRODUCT_BUNDLE_IDENTIFIER: com.platoonmanager.app.tests
+
+  # The morning, tapped through in demo mode.
+  PlatoonManagerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: PlatoonManagerUITests
+    dependencies:
+      - target: PlatoonManager
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        PRODUCT_BUNDLE_IDENTIFIER: com.platoonmanager.app.uitests
+
+schemes:
+  PlatoonManager:
+    build:
+      targets:
+        PlatoonManager: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - PlatoonManagerTests
+        - PlatoonManagerUITests
+    archive:
+      config: Release

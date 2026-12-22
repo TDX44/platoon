@@ -1,4 +1,3 @@
-import ClerkKit
 import Foundation
 import Observation
 import PlatoonCore
@@ -28,8 +27,27 @@ final class SessionModel {
     }
 
     private(set) var state: State = .loading
-    /// The caller's subtree, from `GET /api/units`, loaded with the session.
+    /// The caller's subtree with today's counts, from `GET /api/units`: loaded
+    /// with the session, refreshed by the home screen.
     private(set) var units: [OrgUnit] = []
+    /// Why the last refresh of `units` failed; nil once one works.
+    private(set) var unitsError: String?
+    /// When `units` was last answered by the server.
+    private(set) var unitsLoadedAt: Date?
+    /// The organization's duty day, YYYY-MM-DD. Moves on by itself: `tick()`.
+    private(set) var today: String
+    /// The organization's zone, from `/api/me` and every `GET /api/settings`
+    /// (an owner can change it while the app is open).
+    private(set) var dutyDay: DutyDay
+    /// Counts settled saves; the home screen reloads its counts when it moves.
+    private(set) var savesSettled = 0
+    /// Messages about saves, shown over whichever screen is open.
+    let notices = Notices()
+    /// One store per unit for the life of the session, so a save still in
+    /// flight when its screen closes is there when it is opened again.
+    @ObservationIgnored private var rosters: [Int: RosterStore] = [:]
+    @ObservationIgnored private var unitsRequest = 0
+    @ObservationIgnored private let clock: @Sendable () -> Date
     /// A message for the sign-in screen after the app signed the user out on
     /// its own (the server refused a session Clerk had just issued). Cleared
     /// by the next sign-in attempt.
@@ -41,17 +59,20 @@ final class SessionModel {
     static let rejectedSessionNotice =
         "Signed in, but Platoon Manager rejected the session. Try again, or contact support."
 
-    let clerkConfigured: Bool
+    let auth: any AuthProvider
     let api: APIClient
 
-    init(clerkConfigured: Bool) {
-        self.clerkConfigured = clerkConfigured
-        self.api = APIClient(tokenProvider: { forceRefresh in
-            // Clerk caches the 60-second session token; skipCache forces a
-            // new one (used once after a 401, like refreshClerkSession()).
-            try await Clerk.shared.auth.getToken(.init(skipCache: forceRefresh))
-        })
-        if !clerkConfigured { state = .notConfigured }
+    init(auth: any AuthProvider, transport: any Transport = URLSession.shared,
+         baseURL: URL = AppConfig.apiBaseURL, backoffSeconds: [Double] = [1, 2, 4],
+         clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.auth = auth
+        self.clock = clock
+        self.api = APIClient(baseURL: baseURL, transport: transport, backoffSeconds: backoffSeconds,
+                             tokenProvider: { try await auth.token(forceRefresh: $0) })
+        let duty = DutyDay(timeZoneIdentifier: DutyDay.fallbackTimeZone, clock: clock)
+        dutyDay = duty
+        today = duty.today()
+        if !auth.isConfigured { state = .notConfigured }
     }
 
     // MARK: - Lifecycle
@@ -59,12 +80,11 @@ final class SessionModel {
     /// Called once at launch: wait for Clerk to restore any saved session,
     /// then either sign in to the server or show the sign-in screen.
     func start() async {
-        guard clerkConfigured else {
+        guard auth.isConfigured else {
             state = .notConfigured
             return
         }
-        await waitForClerk()
-        if Clerk.shared.session != nil {
+        if await auth.hasSession() {
             await bootstrap()
         } else {
             state = .signedOut
@@ -90,12 +110,12 @@ final class SessionModel {
 
         // index.html's syncClerkUser(): `if (!activeClerk.user) return null`.
         // Never post a sync without a Clerk user: it would be an empty body.
-        await waitForClerk()
+        let account = await auth.account()
         if Task.isCancelled {
             restore(after: previous)
             return
         }
-        guard let user = Clerk.shared.user else {
+        guard let account else {
             state = .unavailable("Your account details didn't load. Check your connection and try again.")
             return
         }
@@ -103,8 +123,9 @@ final class SessionModel {
         do {
             // The sync answers with the same account JSON as /api/me plus
             // `invite_status` when a presented invite was not redeemed.
-            let sync: Me = try await api.post("/api/auth/sync", body: makeSyncBody(user))
+            let sync: Me = try await api.sync("/api/auth/sync", body: account)
             let me: Me = try await api.get("/api/me")
+            adopt(timezone: me.timezone)
             if me.needsUnit {
                 if let inviteStatus = sync.inviteStatus, !inviteStatus.isEmpty {
                     state = .inviteDead(inviteStatus)
@@ -114,6 +135,9 @@ final class SessionModel {
                 return
             }
             units = try await api.get("/api/units")
+            rosters = [:]
+            unitsLoadedAt = clock()
+            unitsError = nil
             state = .ready(me)
         } catch is CancellationError {
             restore(after: previous)
@@ -147,14 +171,76 @@ final class SessionModel {
 
     func signOut() async {
         state = .loading
-        if clerkConfigured {
-            // ClerkKit signs out on the device even when the request fails,
-            // then rethrows; either way this device is signed out.
-            try? await Clerk.shared.auth.signOut()
-        }
-        units = []
+        await auth.signOut()
+        forgetData()
         state = .signedOut
     }
+
+    /// Drops the unit's data with the session it belonged to.
+    private func forgetData() {
+        units = []
+        unitsError = nil
+        rosters = [:]
+        notices.clear()
+    }
+
+    // MARK: - The duty day
+
+    /// Called every few seconds while the app is open, and on returning to it.
+    /// True when the duty day changed: yesterday's present marks no longer
+    /// count and absences have started and ended, so everything is reloaded.
+    @discardableResult
+    func tick() -> Bool {
+        let now = dutyDay.today()
+        guard now != today else { return false }
+        today = now
+        return true
+    }
+
+    /// The organization's clock can change under an open app.
+    func adopt(timezone: String?) {
+        guard let timezone, !timezone.isEmpty, timezone != dutyDay.timeZone.identifier else { return }
+        dutyDay = DutyDay(timeZoneIdentifier: timezone, clock: clock)
+        tick()
+    }
+
+    // MARK: - Units and rosters
+
+    var unitTree: UnitTree { UnitTree(units) }
+
+    func roster(for unitId: Int) -> RosterStore {
+        if let store = rosters[unitId] { return store }
+        let store = RosterStore(unitId: unitId, session: self)
+        rosters[unitId] = store
+        return store
+    }
+
+    /// Today's counts, or nil when they are from before midnight: "everyone
+    /// accounted for" yesterday says nothing about this morning.
+    func todayCounts(_ unitId: Int) -> TodayCounts? {
+        guard let unitsLoadedAt, dutyDay.string(for: unitsLoadedAt) == today else { return nil }
+        return unitTree.unitTodayCounts(unitId)
+    }
+
+    /// `GET /api/units` again, for the home screen's counts. A failure keeps
+    /// what is on screen and says how old it is.
+    func refreshUnits() async {
+        unitsRequest += 1
+        let request = unitsRequest
+        do {
+            let fresh: [OrgUnit] = try await api.get("/api/units")
+            guard request == unitsRequest else { return }
+            units = fresh
+            unitsLoadedAt = clock()
+            unitsError = nil
+        } catch {
+            let message = await absorb(error)
+            if let message, request == unitsRequest { unitsError = message }
+        }
+    }
+
+    /// A save changed somebody's status, so the home screen's counts are behind.
+    func countsChanged() { savesSettled += 1 }
 
     /// Applies the errors that change which screen is showing (401, 402, 403
     /// inactive) and returns nil for those. Anything else comes back as a
@@ -167,59 +253,15 @@ final class SessionModel {
             await signOut()
             return nil
         case .locked:
+            forgetData()
             state = .locked
             return nil
         case .inactive:
+            forgetData()
             state = .inactive
             return nil
         default:
             return apiError.localizedDescription
         }
-    }
-
-    // MARK: - Helpers
-
-    /// ClerkKit restores the saved client from the keychain at configure
-    /// time and refreshes it from the network. Wait until there is a user,
-    /// or until Clerk has loaded and says there is no session (signed out),
-    /// or the deadline passes, so neither a saved session nor a sign-in that
-    /// has not delivered its user yet is mistaken for something else.
-    private func waitForClerk() async {
-        let deadline = Date().addingTimeInterval(8)
-        while Clerk.shared.user == nil, Date() < deadline, !Task.isCancelled {
-            if Clerk.shared.isLoaded, Clerk.shared.session == nil { return }
-            try? await Task.sleep(nanoseconds: 100_000_000)
-        }
-    }
-
-    /// The body index.html's syncClerkUser() sends:
-    ///   username  = user.username || primary email || user.id
-    ///   email     = primary email or ''
-    ///   full_name = user.fullName || [firstName, lastName].filter(Boolean).join(' ')
-    /// (Clerk JS's fullName is that same join.) No invite_token: invite links
-    /// are opened and accepted on the website in Phase 0.
-    private func makeSyncBody(_ user: User) -> SyncBody {
-        let email = user.primaryEmailAddress?.emailAddress ?? ""
-        // user.id is never empty, so neither is username.
-        let username = [user.username, email, user.id]
-            .compactMap { $0 }
-            .first { !$0.isEmpty } ?? user.id
-        let fullName = [user.firstName, user.lastName]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        return SyncBody(username: username, email: email, fullName: fullName)
-    }
-}
-
-private struct SyncBody: Encodable {
-    let username: String
-    let email: String
-    let fullName: String
-
-    enum CodingKeys: String, CodingKey {
-        case username
-        case email
-        case fullName = "full_name"
     }
 }

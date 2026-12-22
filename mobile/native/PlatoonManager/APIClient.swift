@@ -1,46 +1,6 @@
 import Foundation
 import PlatoonCore
-
-/// Everything a request can end in other than a decoded value. The cases map
-/// one-to-one onto how the web app reacts (mobile/NATIVE_PLAN.md, status codes).
-enum APIError: Error, LocalizedError {
-    /// 401 even after a fresh token: the session is gone. Sign out.
-    case unauthorized
-    /// No Clerk session to take a token from. Sign out.
-    case noSession
-    /// 402 `subscription_required`: the account is locked.
-    case locked
-    /// 403 with `code: account_inactive`.
-    case inactive(message: String)
-    /// 5xx, a non-JSON body, or no network, after the retries. Never sign out.
-    case unavailable
-    /// 429 the client did not wait out itself.
-    case rateLimited(retryAfter: TimeInterval?)
-    /// Any other error status, carrying the server's `{"error", "field"}`.
-    case server(status: Int, message: String, field: String?)
-    /// A 2xx whose body did not match the model.
-    case decoding(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .unauthorized, .noSession:
-            return "You've been signed out. Sign in again."
-        case .locked:
-            return "This account's subscription isn't active."
-        case .inactive(let message):
-            return message
-        case .unavailable:
-            return "Can't reach the server. Check your connection and try again."
-        case .rateLimited(let retryAfter):
-            if let retryAfter { return "Too many requests. Try again in \(Int(retryAfter.rounded(.up))) seconds." }
-            return "Too many requests. Try again in a moment."
-        case .server(_, let message, _):
-            return message
-        case .decoding(let detail):
-            return "The server sent something the app didn't understand. (\(detail))"
-        }
-    }
-}
+import UIKit
 
 /// The app's only way to the Platoon Manager API: `Authorization: Bearer
 /// <Clerk session token>` (server.py's `_get_session_token()` reads that
@@ -54,7 +14,7 @@ final class APIClient {
 
     let baseURL: URL
     private let tokenProvider: TokenProvider
-    private let urlSession: URLSession
+    private let transport: any Transport
 
     /// Plain decoder on purpose: every PlatoonCore model maps its snake_case
     /// keys with explicit CodingKeys, which `.convertFromSnakeCase` would break.
@@ -62,31 +22,74 @@ final class APIClient {
     private let encoder: JSONEncoder = JSONEncoder()
 
     /// Waits between retries of an unavailable server (5xx, offline).
-    private static let backoffSeconds: [Double] = [1, 2, 4]
+    private let backoffSeconds: [Double]
     /// The longest Retry-After the client waits out by itself before giving
     /// the 429 to the caller.
     private static let maxAutoRetryAfter: Double = 10
 
     init(baseURL: URL = AppConfig.apiBaseURL,
-         urlSession: URLSession = .shared,
+         transport: any Transport = URLSession.shared,
+         backoffSeconds: [Double] = [1, 2, 4],
          tokenProvider: @escaping TokenProvider) {
+        self.backoffSeconds = backoffSeconds
         self.baseURL = baseURL
-        self.urlSession = urlSession
+        self.transport = transport
         self.tokenProvider = tokenProvider
     }
 
-    func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as type: T.Type = T.self) async throws -> T {
-        let data = try await send(method: "GET", path: path, query: query, body: nil)
+    /// A read, repeated through a short outage. `retrying: false` answers at
+    /// once instead, for a read a write is waiting on.
+    func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], retrying: Bool = true,
+                           as type: T.Type = T.self) async throws -> T {
+        let (data, _) = try await send(method: "GET", path: path, query: query, body: nil,
+                                       policy: retrying ? .read : .readOnce)
         return try decode(type, from: data)
     }
 
-    func post<T: Decodable, Body: Encodable>(_ path: String, body: Body, as type: T.Type = T.self) async throws -> T {
-        let payload = try encoder.encode(body)
-        let data = try await send(method: "POST", path: path, query: [], body: payload)
+    /// `POST /api/auth/sync` and nothing else: the one write that is safe to
+    /// repeat blindly (it makes the account row exist).
+    func sync<T: Decodable, Body: Encodable>(_ path: String, body: Body, as type: T.Type = T.self) async throws -> T {
+        let (data, _) = try await send(method: "POST", path: path, query: [], body: try encoder.encode(body), policy: .read)
         return try decode(type, from: data)
+    }
+
+    /// A write. It is sent once: if no usable answer comes back it throws
+    /// `.outcomeUnknown` and the caller has to look before anybody tries again.
+    /// Also answers with the status, which tells a new booking (201) from one
+    /// that was already there (200).
+    @discardableResult
+    func write<T: Decodable, Body: Encodable>(_ method: String, _ path: String, body: Body?,
+                                              as type: T.Type = T.self) async throws -> (value: T, status: Int) {
+        let payload = try body.map { try encoder.encode($0) }
+        // Tick the last soldier, pocket the phone: let the request finish.
+        let grace = BackgroundGrace()
+        defer { grace.end() }
+        let (data, status) = try await send(method: method, path: path, query: [], body: payload, policy: .write)
+        do {
+            return (try decode(type, from: data), status)
+        } catch {
+            // It was a 2xx, so something was saved; what, nobody knows.
+            throw APIError.outcomeUnknown
+        }
     }
 
     // MARK: - Internals
+
+    /// What to do when the server can't be reached.
+    private enum Policy {
+        /// Repeat through a short outage.
+        case read
+        /// Fail at once.
+        case readOnce
+        /// Never repeat once it may have arrived.
+        case write
+    }
+
+    /// Failures from before a request could have left the phone.
+    private static let neverSent: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+        .internationalRoamingOff, .dataNotAllowed, .callIsActive,
+    ]
 
     private func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
         do {
@@ -107,6 +110,8 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = 30
+        // A roster out of a cache is a roster that lies.
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
@@ -116,15 +121,16 @@ final class APIClient {
         return request
     }
 
-    private func send(method: String, path: String, query: [URLQueryItem], body: Data?) async throws -> Data {
+    private func send(method: String, path: String, query: [URLQueryItem], body: Data?,
+                      policy: Policy) async throws -> (Data, Int) {
         var refreshedToken = false
         var unavailableRetries = 0
         var waitedOutRateLimit = false
 
         // Waits out one backoff step, or reports that the steps are used up.
         func backoff() async throws -> Bool {
-            guard unavailableRetries < Self.backoffSeconds.count else { return false }
-            let seconds = Self.backoffSeconds[unavailableRetries]
+            guard policy != .readOnce, unavailableRetries < backoffSeconds.count else { return false }
+            let seconds = backoffSeconds[unavailableRetries]
             unavailableRetries += 1
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             return true
@@ -141,7 +147,7 @@ final class APIClient {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                if try await backoff() { continue }
+                if policy != .write, try await backoff() { continue }
                 throw APIError.unavailable
             }
             guard let token, !token.isEmpty else { throw APIError.noSession }
@@ -150,15 +156,18 @@ final class APIClient {
             let data: Data
             let http: HTTPURLResponse
             do {
-                let (responseData, response) = try await urlSession.data(for: request)
+                let (responseData, response) = try await transport.reply(to: request)
                 guard let httpResponse = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
                 data = responseData
                 http = httpResponse
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch let error as URLError where error.code == .cancelled {
-                throw CancellationError()
             } catch {
+                if policy == .write {
+                    // No repeat even when it never left: the leader is looking
+                    // at an unsaved row and should hear about it now.
+                    let code = (error as? URLError)?.code
+                    throw code.map(Self.neverSent.contains) == true ? APIError.unavailable : .outcomeUnknown
+                }
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
                 // Offline, DNS, timeout, TLS: the server is unreachable.
                 if try await backoff() { continue }
                 throw APIError.unavailable
@@ -172,7 +181,8 @@ final class APIClient {
             case 200..<300:
                 // A 2xx that is not JSON is the tunnel or a proxy talking, not
                 // the app (the web client treats it the same way).
-                if isJSON { return data }
+                if isJSON { return (data, status) }
+                if policy == .write { throw APIError.outcomeUnknown }
                 if try await backoff() { continue }
                 throw APIError.unavailable
 
@@ -200,28 +210,37 @@ final class APIClient {
             case 500...:
                 // 503 is Clerk or the server briefly unreachable; 502/504 are
                 // the tunnel during a deploy. Retry, never sign out.
+                //
+                // For a write it matters who is talking. JSON is the app's own
+                // answer: a 503 is given before a route runs and a 500 rolls the
+                // transaction back, so nothing was saved. Anything else is the
+                // tunnel, which can't say whether the app got the request.
+                if policy == .write {
+                    guard isJSON else { throw APIError.outcomeUnknown }
+                    if status != 503 { throw serverError(status, data, isJSON: isJSON) }
+                }
                 if try await backoff() { continue }
                 throw APIError.unavailable
 
             default:
-                var errorBody: APIErrorBody?
-                if isJSON {
-                    errorBody = try? decoder.decode(APIErrorBody.self, from: data)
-                }
-                // An empty `error` (PlatoonCore decodes a missing one as "")
-                // is no message at all: fall back to the generic one.
-                let serverMessage = errorBody.map { $0.error.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .flatMap { $0.isEmpty ? nil : $0 }
-                if status == 403, errorBody?.code == "account_inactive" {
-                    throw APIError.inactive(message: serverMessage
-                        ?? "Your account has been deactivated. Ask an organization owner to reactivate it.")
-                }
-                throw APIError.server(
-                    status: status,
-                    message: serverMessage ?? HTTPURLResponse.localizedString(forStatusCode: status).capitalized,
-                    field: errorBody?.field)
+                throw serverError(status, data, isJSON: isJSON)
             }
         }
+    }
+
+    private func serverError(_ status: Int, _ data: Data, isJSON: Bool) -> APIError {
+        let body = isJSON ? try? decoder.decode(APIErrorBody.self, from: data) : nil
+        // An empty `error` (PlatoonCore decodes a missing one as "") is no
+        // message at all: fall back to the generic one.
+        let message = body.map { $0.error.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        if status == 403, body?.code == "account_inactive" {
+            return .inactive(message: message
+                ?? "Your account has been deactivated. Ask an organization owner to reactivate it.")
+        }
+        return .server(status: status,
+                       message: message ?? HTTPURLResponse.localizedString(forStatusCode: status).capitalized,
+                       field: body?.field)
     }
 
     /// Retry-After in seconds. The server only ever sends a whole number of
@@ -229,5 +248,24 @@ final class APIClient {
     private static func retryAfter(_ response: HTTPURLResponse) -> TimeInterval? {
         guard let raw = response.value(forHTTPHeaderField: "Retry-After") else { return nil }
         return TimeInterval(raw.trimmingCharacters(in: .whitespaces))
+    }
+}
+
+/// Keeps the app running for the few seconds a write needs after it is
+/// backgrounded. Suspended half way, the write's outcome would be unknown.
+@MainActor
+private final class BackgroundGrace {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init() {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
