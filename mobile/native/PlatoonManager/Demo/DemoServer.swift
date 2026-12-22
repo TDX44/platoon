@@ -232,6 +232,10 @@ final class DemoServer: Transport {
             let reason = before.status != "present" ? "away" : before.presentDate == today ? "already_accounted" : nil
             if let reason { return row(id, extra: ["skipped": true, "skip_reason": reason]) }
         }
+        if body["status"] == "present", before.status != "present", let seen = body["seen_status"],
+           [seen, body["seen_from_date"] ?? "", body["seen_to_date"] ?? ""] != [before.status, before.fromDate, before.toDate] {
+            return .error(409, "\(personLabel(before)) is now on the roster as \(statusLabel(before.status)). Nothing was changed. Check their status, then try again.")
+        }
         let status = body["status"] ?? before.status
         guard status == "present" || status == before.status else {
             return .error(400, "Book an absence with POST /api/personnel/<id>/schedule; this route only marks a soldier present.")

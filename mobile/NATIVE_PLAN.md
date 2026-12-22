@@ -53,7 +53,7 @@ Responses are JSON. Errors are `{"error": "...", "field"?: "..."}`.
 | After sign-in | `POST /api/auth/sync` |
 | Unit tree + today's counts | `GET /api/units` (each unit: `present`, `unaccounted`) |
 | Roster | `GET /api/personnel?unit=<id>` (rows + their live `scheduled_events`) |
-| Mark present / undo | `PUT /api/personnel/<id>` (`status: 'present'`, `present_date`; with `only_if_unaccounted: true` for a plain mark, so it can never end an absence somebody else just booked: the reply then says `skipped`) |
+| Mark present / undo | `PUT /api/personnel/<id>` (`status: 'present'`, `present_date`; with `only_if_unaccounted: true` for a plain mark, so it can never end an absence somebody else just booked: the reply then says `skipped`; with `seen_status`, `seen_from_date` and `seen_to_date` when it does end one, so the server can answer 409 if a different absence is running by then) |
 | Book / edit / cancel an absence | `POST /api/personnel/<id>/schedule`, `PUT`/`DELETE /api/schedules/<id>`, `DELETE /api/schedules/series/<id>` |
 | Absence history | `GET /api/personnel/<id>/absences` |
 | Soldier profile | `GET`/`PUT /api/personnel/<id>/profile` |

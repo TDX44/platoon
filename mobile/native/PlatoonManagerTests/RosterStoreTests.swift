@@ -274,8 +274,11 @@ final class EndingAnAbsenceTests: DemoTestCase {
 
     func testConfirmedItEndsAndCannotBeUndone() async {
         guard case .needsConfirmation(let prompt) = store.markPresent(id("Dunmore")) else { return XCTFail() }
+        let leave = prompt.person
         await store.endAbsence(prompt)?.value
-        XCTAssertEqual(requests("PUT").first?.body, ["status": "present", "present_date": store.today, "notes": ""])
+        XCTAssertEqual(requests("PUT").first?.body, [
+            "status": "present", "present_date": store.today, "notes": "",
+            "seen_status": "leave", "seen_from_date": leave.fromDate, "seen_to_date": leave.toDate])
         XCTAssertTrue(isPresentToday(shown("Dunmore"), today: store.today))
         XCTAssertEqual(server.events.first { $0.personId == id("Dunmore") }?.state, "completed")
         XCTAssertNotNil(session.notices.toast)
@@ -294,6 +297,23 @@ final class EndingAnAbsenceTests: DemoTestCase {
         XCTAssertTrue(requests("PUT").isEmpty, "nothing was sent")
         XCTAssertEqual(shown("Hollowell").status, "leave", "the refresh shows it")
         XCTAssertTrue(session.notices.problems.first?.text.contains("Leave") == true)
+    }
+
+    func testLeaveBookedBetweenTheLookAndTheMarkSurvives() async {
+        let person = id("Hollowell")
+        var leave: Absence?
+        server.onArrival = { [server] request in
+            if request.method == "PUT", leave == nil {
+                leave = server.book(person, "leave", from: server.today, to: server.day(14))
+            }
+        }
+        await mark("Hollowell")
+        await settle()
+        XCTAssertEqual(requests("PUT").count, 1)
+        XCTAssertEqual(leave.flatMap { server.event($0.id) }?.state, "active")
+        XCTAssertEqual(shown("Hollowell").status, "leave", "the refresh shows it")
+        XCTAssertEqual(session.notices.problems.count, 1)
+        XCTAssertNil(session.notices.toast)
     }
 
     func testAFailureKeepsTheAbsence() async {

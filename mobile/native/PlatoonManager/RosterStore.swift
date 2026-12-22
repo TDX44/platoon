@@ -177,6 +177,11 @@ final class RosterStore {
         var only_if_unaccounted: Bool?
         /// Only when an absence ends: its reason goes with it.
         var notes: String?
+        /// Only when an absence ends: the one the leader was looking at. The
+        /// server answers 409 and ends nothing when another is running.
+        var seen_status: String?
+        var seen_from_date: String?
+        var seen_to_date: String?
     }
 
     /// `p` is the soldier as the leader saw them when they tapped.
@@ -189,7 +194,8 @@ final class RosterStore {
         return save(p, showing: shown, failed: "\(personLabel(p)) was not marked present.") { [self] in
             if !guarded { try await checkStillRunning(p) }
             let body = guarded ? MarkBody(present_date: day, only_if_unaccounted: true)
-                               : MarkBody(present_date: day, notes: "")
+                               : MarkBody(present_date: day, notes: "", seen_status: p.status,
+                                          seen_from_date: p.fromDate, seen_to_date: p.toDate)
             let reply: PersonReply = try await session.api.write("PUT", "/api/personnel/\(p.id)", body: body).value
             adopt(reply.person)
             settleMark(p, reply, day: day, undoable: guarded)
@@ -215,9 +221,10 @@ final class RosterStore {
         }
     }
 
-    /// The server ends whatever absence is running, whichever one the leader
-    /// was looking at. So look first: a roster from before somebody booked two
-    /// weeks of leave over a "late" must not end the leave.
+    /// A roster from before somebody booked two weeks of leave over a "late"
+    /// must not end the leave. The mark says which absence it means
+    /// (`seen_status`) and the server refuses any other; looking first catches
+    /// nearly all of them with a message that names the new absence.
     private func checkStillRunning(_ p: Person) async throws {
         let history: AbsencesResponse = try await session.api.get("/api/personnel/\(p.id)/absences", retrying: false)
         // None running is fine: there is nothing left to lose.
