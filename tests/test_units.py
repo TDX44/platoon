@@ -62,6 +62,10 @@ def test_children_slugs_rename_delete():
     assert r2.get_json()['slug'] == '2nd-platoon-2', 'slugs are unique per root'
     assert c.post('/api/units', json={'name': 'X', 'kind': 'brigade', 'parent_id': t['root']}).status_code == 400
     assert c.post('/api/units', json={'name': '  ', 'kind': 'squad', 'parent_id': t['root']}).status_code == 400
+    # A name or kind that is not text is a 400, not a 500 on .split()/.strip().
+    assert c.post('/api/units', json={'name': 42, 'kind': 'squad', 'parent_id': t['root']}).status_code == 400
+    assert c.post('/api/units', json={'name': 'Kindless', 'kind': 7, 'parent_id': t['root']}).status_code == 400
+    assert c.put(f"/api/units/{t['child']}", json={'name': 42}).status_code == 400
     # parent_id comes off the wire as JSON, so a numeric string is as likely as
     # a number; junk must be a 400 here, not a 500 further down.
     assert c.post('/api/units', json={'name': 'Numeric', 'kind': 'squad',

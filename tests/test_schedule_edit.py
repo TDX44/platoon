@@ -219,6 +219,11 @@ def main():
     # A genuinely different window is still a new absence.
     assert c.post(f'/api/personnel/{PID}/schedule',
                   json={**body, 'to_date': day(6)}).status_code == 201
+    # A status that is not text is a 400 on both schedule routes, not a 500.
+    for junk in (5, ['tdy'], None):
+        assert c.post(f'/api/personnel/{PID}/schedule', json={**body, 'status': junk}).status_code == 400, junk
+        assert c.put(f"/api/schedules/{first.get_json()['id']}",
+                     json={**body, 'status': junk}).status_code == 400, junk
 
     # 14. Marking a soldier present ends the absence they were on, instead of
     #     leaving it running underneath a 'present' roster line.
@@ -256,14 +261,42 @@ def main():
         conn.close()
         assert notes == '', f'the {status} reason stayed on a present soldier: {notes!r}'
 
-    # One that had not begun yet was a mis-entry: it goes.
+    # The PUT reconciles before it decides (_sync_person_status first), so a
+    # row whose cached 'active' is stale -- its window has not begun -- is
+    # demoted to the future absence it is and kept; marking someone present
+    # today does not cancel next week's TDY.
     clear()
     eid = add_event('active', 1, 4, status='tdy')
-    c.put(f'/api/personnel/{PID}', json={'status': 'present'})
-    conn = dbharness.owner_conn()
-    gone = conn.execute('SELECT COUNT(*) AS n FROM scheduled_events WHERE id = %s', (eid,)).fetchone()['n']
-    conn.close()
-    assert gone == 0, 'an absence that never started should be removed, not kept'
+    assert c.put(f'/api/personnel/{PID}', json={'status': 'present'}).status_code == 200
+    assert event(eid)['state'] == 'scheduled', event(eid)
+    assert person() == {'status': 'present', 'from_date': '', 'to_date': ''}, person()
+
+    # A stale cache: the absence ended days ago but no roster read has
+    # reconciled it. Marking present must not "cut it short" -- rewriting its
+    # to_date forward to yesterday and auditing ABSENCE_ENDED_EARLY -- it
+    # simply completed on its own dates.
+    clear()
+    eid = add_event('active', -6, -3, status='leave')
+    assert c.put(f'/api/personnel/{PID}', json={'status': 'present'}).status_code == 200
+    ev = event(eid)
+    assert (ev['state'], ev['to_date']) == ('completed', day(-3)), ev
+    assert person() == {'status': 'present', 'from_date': '', 'to_date': ''}, person()
+
+    # The other stale cache: an absence starting today that no roster read has
+    # activated. The tab's 'present' is the status apiUpdate() resends, read
+    # before the absence began, so a name edit from it must not end the TDY.
+    clear()
+    eid = add_event('scheduled', 0, 4, status='tdy')
+    r = c.put(f'/api/personnel/{PID}', json={'status': 'present', 'first': 'Renamed',
+                                             'present_date': '2099-01-01'})
+    assert r.status_code == 200 and r.get_json()['status'] == 'tdy', r.get_json()
+    # Nor does it stamp the soldier accounted for while they are away.
+    assert r.get_json()['present_date'] != '2099-01-01', r.get_json()
+    assert event(eid)['state'] == 'active', event(eid)
+    assert person()['status'] == 'tdy', person()
+    # ...and a present mark sent now that the absence is visible does end it.
+    assert c.put(f'/api/personnel/{PID}', json={'status': 'present'}).status_code == 200
+    assert event(eid)['state'] == 'completed' and person()['status'] == 'present', (event(eid), person())
 
     # PUT /api/personnel/<id> is not a way to book an absence, or to write
     # junk into the status column. Only 'present' or the status it already

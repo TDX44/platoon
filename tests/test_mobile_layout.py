@@ -514,7 +514,7 @@ def check_rows_are_one_height(page, width):
 
     Sections differ from each other on purpose and are checked separately:
     Present for Duty carries no location or dates so it has no detail line,
-    and Needs Action is a single line: name, Set Status and the tick."""
+    and Unaccounted is a single line: name, Set status and the tick."""
     groups = page.evaluate("""
     () => {
       const g = {};
@@ -536,7 +536,7 @@ def check_rows_are_one_height(page, width):
 
 
 def check_needs_rows_one_line(page, width):
-    """A Needs Action row is one line: its buttons sit beside the name, not
+    """An Unaccounted row is one line: its buttons sit beside the name, not
     on a second line under it."""
     bad = page.evaluate("""
     () => Array.from(document.querySelectorAll('.dash-row-needs')).flatMap(row => {
@@ -545,7 +545,7 @@ def check_needs_rows_one_line(page, width):
       return act.top >= name.bottom ? [row.innerText.trim().split('\\n')[0]] : [];
     })
     """)
-    assert not bad, f'Needs Action rows @ {width}px wrap onto a second line: {bad}'
+    assert not bad, f'Unaccounted rows @ {width}px wrap onto a second line: {bad}'
 
 
 def check_modal_controls_fit(page, width):
@@ -968,6 +968,11 @@ def run_checks(page, base_url):
             check_formation_fits(page, width, height, 'reason picker')
             page.evaluate("formationPick('excused')")
             check_formation_fits(page, width, height, 'excused reason')
+            # Leave / Pass / TDY ask until when; both states must fit.
+            page.evaluate("formationBack(); formationPick('leave')")
+            check_formation_fits(page, width, height, 'leave until when')
+            page.evaluate("formationUntilPicked(addDaysStr(getTodayStr(), 13))")
+            check_formation_fits(page, width, height, 'leave until a date')
             check_no_horizontal_overflow(page, width, 'formation')
             page.evaluate('exitFormation()')
         page.set_viewport_size({'width': width, 'height': 900})

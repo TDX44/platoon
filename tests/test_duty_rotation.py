@@ -156,6 +156,45 @@ def check_bulk(client, a, b, c):
     assert client.post('/api/duty/bulk', json={'unit_id': T['child'], 'entries': []}).status_code == 400
 
 
+def check_bulk_is_serialised(client, a):
+    """Two copies of one Save racing each other both passed the existence check
+    and both inserted. The route now takes a per-organization transaction
+    lock before that check: while someone else holds it, a bulk save waits,
+    and once it is released the save goes through."""
+    import threading
+    entries = [{'date': d(40), 'duty_type': 'Race Duty', 'person_id': a}]
+    holder = dbharness.owner_conn()
+    try:
+        holder.execute('SELECT pg_advisory_xact_lock(%s, %s)', (server.DUTY_BULK_LOCK_KEY, T['root']))
+        result = {}
+
+        def save():
+            result['r'] = server.app.test_client().post('/api/duty/bulk',
+                                                         json={'unit_id': T['child'], 'entries': entries})
+        t = threading.Thread(target=save)
+        t.start()
+        t.join(1.5)
+        assert t.is_alive(), 'a bulk save did not wait for the per-organization lock'
+        assert sql("SELECT count(*) AS n FROM duty_roster WHERE duty_type = 'Race Duty'")[0]['n'] == 0
+    finally:
+        holder.rollback()
+        holder.close()
+    t.join(10)
+    assert not t.is_alive() and result['r'].status_code == 201, result
+    # Now two at once: exactly one of them books it.
+    entries = [{'date': d(41), 'duty_type': 'Race Duty', 'person_id': a}]
+    out = []
+    threads = [threading.Thread(target=lambda: out.append(server.app.test_client().post(
+        '/api/duty/bulk', json={'unit_id': T['child'], 'entries': entries}).get_json())) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert sorted(o['created'] for o in out) == [0, 1], out
+    assert sql("SELECT count(*) AS n FROM duty_roster WHERE duty_type = 'Race Duty' AND date = %s",
+               (d(41),))[0]['n'] == 1
+
+
 def main():
     try:
         check_rule()
@@ -164,6 +203,7 @@ def main():
         a, b, c = check_preview(client)
         check_validation(client, a)
         check_bulk(client, a, b, c)
+        check_bulk_is_serialised(client, a)
         print('ok')
     finally:
         dbharness.teardown(_schema)

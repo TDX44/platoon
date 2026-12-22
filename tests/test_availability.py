@@ -217,6 +217,12 @@ def main():
     assert c.get(f'/api/availability?unit={T["child"]}&date=next-tuesday').status_code == 400
     assert c.get(f'/api/availability?unit={T["child"]}&date={day(5)}&to={day(1)}').status_code == 400
     assert c.get(f'/api/availability?unit={T["child"]}&date={day(0)}&to={day(400)}').status_code == 400
+    # Canonical YYYY-MM-DD only: fromisoformat also takes these, and they
+    # would then compare against stored dates as strings, in the wrong place.
+    compact = day(1).replace('-', '')
+    for q in (f'date={compact}', f'date={day(1)}&to={compact}', f'date={day(1)}T00:00'):
+        r = c.get(f'/api/availability?unit={T["child"]}&{q}')
+        assert r.status_code == 400, (q, r.status_code)
     # No date at all means today.
     assert c.get(f'/api/availability?unit={T["child"]}').get_json()['date'] == day(0)
 

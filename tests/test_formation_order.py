@@ -135,10 +135,35 @@ def main():
     # 8. The absence lifecycle stays the server's: formation books an absence
     #    through POST .../schedule, never by writing personnel.status itself.
     src = open(INDEX, encoding='utf-8').read()
-    mark = extract(src, r"async function formationMark\(status, notes = ''\) \{.*?\n\}", 'formationMark()')
+    mark = extract(src, r"async function formationMark\(status, notes = '', toDate = ''\) \{.*?\n\}", 'formationMark()')
     assert "/schedule`" in mark, 'formation must book absences through POST /personnel/<id>/schedule'
     assert "apiUpdate(p)" in mark, 'marking present must go through PUT /api/personnel/<id>'
     assert 'notes }' in mark, 'the optional reason must travel as notes on the schedule POST'
+    assert 'to_date: toDate || today' in mark, 'the until-when answer is the to_date; none means today'
+
+    # 8b. Leave, Pass and TDY ask until when; the others keep their old step.
+    multi = extract(src, r"const FORMATION_MULTI_DAY = \[.*?\];", 'FORMATION_MULTI_DAY')
+    assert re.findall(r"'(\w+)'", multi) == ['leave', 'pass', 'tdy'], multi
+    pick = extract(src, r"function formationPick\(status\) \{.*?\n\}", 'formationPick()')
+    assert 'FORMATION_MULTI_DAY.includes(status)' in pick, pick
+    until = extract(src, r"function formationUntilHTML\(status\) \{.*?\n\}", 'formationUntilHTML()')
+    assert "rpOpen(event, 'fmUntil', null, 'single')" in until, 'reuse the shared single-date picker'
+    assert 'Today only' in until, until
+
+    # 8c. formationToDate() is the rule for the to_date, run under node.
+    node = shutil.which('node')
+    fn = extract(src, r"function formationToDate\(todayStr, picked\) \{.*?\n\}", 'formationToDate()')
+    cases = [['', {'to': TODAY}], [TODAY, {'to': TODAY}], ['2026-03-31', {'to': '2026-03-31'}],
+             ['2026-03-16', 'error'], ['03/31/2026', 'error'], ['2026-3-31', 'error']]
+    js = fn + '\nconst c = %s;\nconsole.log(JSON.stringify(c.map(([p]) => formationToDate(%s, p))));' % (
+        json.dumps(cases), json.dumps(TODAY))
+    proc = subprocess.run([node, '-e', js], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    for (picked, want), got in zip(cases, json.loads(proc.stdout)):
+        if want == 'error':
+            assert 'error' in got and 'to' not in got, (picked, got)
+        else:
+            assert got == want, (picked, got)
 
     # 9. "Everyone else present" only ever marks the rest of the queue that is
     #    still unaccounted — never someone on a current absence.

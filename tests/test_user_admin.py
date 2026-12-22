@@ -161,6 +161,12 @@ def test_deleting_a_user_is_owner_only():
     assert c.delete(f"/api/users/{OWNER['id']}").status_code == 400, 'nobody may delete their own account'
     assert c.delete(f"/api/users/{victim['id']}").status_code == 200, 'an owner may delete a user in the root'
     assert 'victim' not in usernames(c), 'a deleted user is gone from the listing'
+    # Removing an account is audited like every other account change.
+    conn = dbharness.owner_conn()
+    rows = conn.execute("SELECT details, unit_id FROM audit_log WHERE action = 'DELETE_USER' AND root_id = %s",
+                        (T['root'],)).fetchall()
+    conn.close()
+    assert len(rows) == 1 and 'victim' in rows[0]['details'] and rows[0]['unit_id'] == T['child'], rows
     assert c.delete(f"/api/users/{OTHER_USER['id']}").status_code == 404, \
         'deleting nothing is a 404 — a 200 would confirm the id belongs to another tree'
 

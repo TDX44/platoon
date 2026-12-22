@@ -130,6 +130,7 @@ FRONT_DOOR = [
     'auth_user_by_clerk_id(text)',
     'auth_user_by_identity(text, text)',
     'auth_invite(text, text)',
+    'auth_invite_status(text, text)',
     'auth_create_user(text, text, text, text, int, text, int)',
     'auth_claim_legacy_user(int, text, text, text, text, int, text, int)',
     'auth_attach_invited_user(int, text, text)',

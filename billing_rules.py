@@ -89,3 +89,34 @@ def billing_state(row, now, default_on, platform_admin=False, enabled=True):
         return out
     out.update(state='LOCKED', reason='trial_expired', extension_available=can_extend)
     return out
+
+
+TRIAL_STAMPS = ('trial_started_at', 'trial_ends_at', 'extended_at')
+
+
+def _earliest(a, b):
+    known = [x for x in (a, b) if x is not None]
+    return min(known) if known else None
+
+
+def inherit_trial(row, ledger):
+    """The trial stamps an account row should carry, given every trial its
+    login has ever had (ledger, or None). The trial follows the person, not
+    the row: a start only moves earlier, a used extension stays used, and an
+    end never moves later — except to the end the ledger recorded for the
+    extension, which that extension already bought. Billing columns other
+    than these three (mode, Stripe) are never inherited.
+
+    The same rule as billing_trial_record() in sql/billing_functions.sql.
+    """
+    row = row or {}
+    if not ledger:
+        return {k: row.get(k) for k in TRIAL_STAMPS}
+    started = _earliest(row.get('trial_started_at'), ledger.get('trial_started_at'))
+    if ledger.get('extended_at') is not None:
+        extended = _earliest(row.get('extended_at'), ledger['extended_at'])
+        ends = ledger.get('trial_ends_at') or row.get('trial_ends_at')
+    else:
+        extended = row.get('extended_at')
+        ends = _earliest(row.get('trial_ends_at'), ledger.get('trial_ends_at'))
+    return {'trial_started_at': started, 'trial_ends_at': ends, 'extended_at': extended}

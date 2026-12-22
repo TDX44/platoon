@@ -536,6 +536,43 @@ def test_the_operator_moves_an_account_across_organizations(fx):
         conn.close()
 
 
+def test_a_refused_move_never_waits_on_the_user_management_lock(fx):
+    """The decorator took the global user-management lock before asking Clerk,
+    so a stranger's PUT (or any PUT during a Clerk outage) held every account
+    write in every tenant for the length of a Clerk call -- or queued behind
+    one. The verdict comes first now: while the lock is held elsewhere, a
+    refusal answers at once instead of waiting for it."""
+    import threading
+    url = '/api/admin/users/{}/unit'.format(fx['stray'][1]['id'])
+    holder = dbharness.owner_conn()
+    try:
+        holder.execute('SELECT pg_advisory_xact_lock(418761, 0)')
+        for clerk, sub, want in ((Clerk({'clerk_rando': 'someone@example.com'}), 'clerk_rando', 404),
+                                 (Clerk({}, raises=True), 'clerk_rando', 503)):
+            client = install(clerk, session_sub=sub)
+            out = {}
+            with quiet_logs():
+                t = threading.Thread(target=lambda: out.update(r=client.put(url, json={'unit_id': fx['a']['child']})))
+                t.start()
+                t.join(3)
+            assert not t.is_alive(), f'a refused admin request ({want}) waited on the user-management lock'
+            assert out['r'].status_code == want, (want, out['r'].status_code)
+    finally:
+        holder.rollback()
+        holder.close()
+        t.join(10)
+    assert _user_row(fx['stray'][1]['id'])['unit_id'] is None
+
+
+class quiet_logs:
+    def __enter__(self):
+        self.level = server.app.logger.level
+        server.app.logger.setLevel('ERROR')
+
+    def __exit__(self, *exc):
+        server.app.logger.setLevel(self.level)
+
+
 def test_the_payload_carries_no_secrets(fx):
     """Read-only is not the same as harmless. The dashboard shows shape and
     size, never contents: no soldier is named in it, no invite token is in it,
@@ -561,12 +598,13 @@ def test_rls_is_untouched_by_the_admin_functions(fx):
             'the function did not run for the app role, so nothing above was tested'
 
 
-# The eight pre-tenant functions from sql/auth_functions.sql, checked here too:
+# The nine pre-tenant functions from sql/auth_functions.sql, checked here too:
 # they carry the same search_path pin and nothing else asserts it.
 FRONT_DOOR = [
     'auth_user_by_clerk_id(text)',
     'auth_user_by_identity(text, text)',
     'auth_invite(text, text)',
+    'auth_invite_status(text, text)',
     'auth_create_user(text, text, text, text, int, text, int)',
     'auth_claim_legacy_user(int, text, text, text, text, int, text, int)',
     'auth_attach_invited_user(int, text, text)',
@@ -770,6 +808,7 @@ def main():
         test_an_ordinary_user_never_asks_clerk()
         test_rls_is_untouched_by_the_admin_functions(fx)
         test_the_operator_moves_an_account_across_organizations(fx)
+        test_a_refused_move_never_waits_on_the_user_management_lock(fx)
         test_public_cannot_execute()
         test_every_definer_function_pins_its_search_path()
         test_the_one_cross_tenant_read_leaves_a_trace(fx)

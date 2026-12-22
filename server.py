@@ -174,7 +174,8 @@ TIMEZONE_KEY = 'org_timezone'
 
 def validate_timezone(name):
     """The normalised zone name, or ValueError. Changes nothing."""
-    name = (name or '').strip()
+    # A JSON body can carry a number or a list here; that is a bad zone, not a 500.
+    name = name.strip() if isinstance(name, str) else ''
     try:
         return name, ZoneInfo(name)
     except Exception:
@@ -584,6 +585,35 @@ def init_db():
                 event_id    TEXT PRIMARY KEY,
                 received_at TIMESTAMPTZ NOT NULL DEFAULT now()
             )
+        ''')
+        # The trial follows the login, not the users row: every trial a Clerk
+        # identity has ever had, so a deleted and re-invited account (or one
+        # that joins another organization) inherits it instead of starting a
+        # fresh one. Not tenant data -- it has to be read across tenants -- so
+        # the app role gets no privilege on it at all and reaches it only
+        # through billing_trial_get / billing_trial_record (billing_functions.sql).
+        cur.execute('''
+            CREATE TABLE IF NOT EXISTS trial_ledger (
+                clerk_user_id    TEXT PRIMARY KEY CHECK (clerk_user_id <> ''),
+                trial_started_at TIMESTAMPTZ NOT NULL,
+                trial_ends_at    TIMESTAMPTZ,
+                extended_at      TIMESTAMPTZ,
+                updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+            )
+        ''')
+        # Default privileges hand every new table to platoon_app; take it back.
+        cur.execute('REVOKE ALL ON trial_ledger FROM PUBLIC, platoon_app')
+        # Backfill from the rows that exist. DO NOTHING, not a merge: once an
+        # identity is in the ledger the app keeps it, and a boot must never be
+        # a way to rewrite it (a restored row not yet reconciled at sign-in
+        # could otherwise hand the ledger its file's dates).
+        cur.execute('''
+            INSERT INTO trial_ledger (clerk_user_id, trial_started_at, trial_ends_at, extended_at)
+            SELECT DISTINCT ON (u.clerk_user_id) u.clerk_user_id, s.trial_started_at, s.trial_ends_at, s.extended_at
+              FROM subscriptions s JOIN users u ON u.id = s.user_id
+             WHERE u.clerk_user_id <> '' AND s.trial_started_at IS NOT NULL
+             ORDER BY u.clerk_user_id, s.trial_started_at
+            ON CONFLICT (clerk_user_id) DO NOTHING
         ''')
 
         # ── Email notifications ──
@@ -1063,6 +1093,16 @@ def _claim_invite(conn, token, clerk_user_id):
     return invite if claimed else None
 
 
+def _note_invite_failure(conn, token):
+    """Record on g why a presented invite was not redeemed, for
+    /api/auth/sync to report as invite_status: 'expired', 'used' or 'invalid'.
+    Without it a dead link silently became "create your own organization".
+    Read after _claim_invite(), so a tenant it declared puts the expiry on
+    the invite's own clock; a live answer means a lost race, i.e. used."""
+    status = conn.execute('SELECT auth_invite_status(%s, %s) AS s', (token, app_stamp())).fetchone()['s']
+    g.invite_status = 'used' if status == 'live' else status
+
+
 def sync_clerk_user(payload):
     claims = getattr(g, 'auth_claims', None)
     if not claims:
@@ -1083,7 +1123,8 @@ def sync_clerk_user(payload):
 
     conn = get_db()
     _lock_user_management(conn)
-    token = (payload.get('invite_token') or '').strip()
+    token = payload['invite_token'].strip() if isinstance(payload.get('invite_token'), str) else ''
+    g.pop('invite_status', None)
     try:
         existing = conn.execute('SELECT * FROM auth_user_by_clerk_id(%s)', (clerk_user_id,)).fetchone()
         if existing:
@@ -1092,10 +1133,13 @@ def sync_clerk_user(payload):
             # Signed up, found nothing to join, then followed an invite link:
             # the account exists but is attached nowhere, so the invite is
             # still what attaches it. An attached account is never moved by one.
-            if existing['unit_id'] is None and _claim_invite(conn, token, clerk_user_id):
-                conn.execute('SELECT * FROM auth_attach_invited_user(%s, %s, %s)',
-                             (existing['id'], token, clerk_user_id))
-                existing = conn.execute('SELECT * FROM auth_user_by_clerk_id(%s)', (clerk_user_id,)).fetchone()
+            if existing['unit_id'] is None and token:
+                if _claim_invite(conn, token, clerk_user_id):
+                    conn.execute('SELECT * FROM auth_attach_invited_user(%s, %s, %s)',
+                                 (existing['id'], token, clerk_user_id))
+                    existing = conn.execute('SELECT * FROM auth_user_by_clerk_id(%s)', (clerk_user_id,)).fetchone()
+                else:
+                    _note_invite_failure(conn, token)
             set_tenant(conn, existing.get('root_id'))
             g.tz = _tenant_timezone(conn, existing['root_id']) if existing.get('root_id') else FALLBACK_TZ
             # username is set once, when the account is made: after that it is
@@ -1109,6 +1153,8 @@ def sync_clerk_user(payload):
             return g.current_user, None
 
         invite = _claim_invite(conn, token, clerk_user_id)
+        if token and not invite:
+            _note_invite_failure(conn, token)
         legacy = conn.execute('SELECT * FROM auth_user_by_identity(%s, %s)', (email, username)).fetchone()
         # The email and username arrive in the request body, so a matching row
         # is not proof of who is signing in — the invite is. An attached row may
@@ -1177,7 +1223,7 @@ def _billing_row(conn, user):
         conn.execute('INSERT INTO subscriptions (user_id, root_id) VALUES (%s, %s) ON CONFLICT (user_id) DO NOTHING',
                      (user['id'], user['root_id']))
         row = conn.execute('SELECT * FROM subscriptions WHERE user_id = %s', (user['id'],)).fetchone()
-    row = dict(row)
+    row = _inherit_trial(conn, user, dict(row))
     if row['trial_started_at'] is None and _billing_verdict(row, user)['state'] != 'COMPED':
         now = billing_rules.utcnow()
         started = conn.execute(
@@ -1186,6 +1232,48 @@ def _billing_row(conn, user):
             (now, now + billing_rules.TRIAL_DAYS * billing_rules.DAY, user['id'])).fetchone()
         if started:
             row = dict(started)
+            _record_trial(conn, user, row)
+    return row
+
+
+def _own_clerk_id(user):
+    """The trial ledger's key: the signed-in caller's own Clerk id, as
+    _resolved_user() / sync_clerk_user() found it from the verified session.
+    Never a value from a request body or a backup file."""
+    return user.get('clerk_user_id') or ''
+
+
+def _record_trial(conn, user, row):
+    """Put this account's trial stamps on its login's ledger entry (a merge:
+    see billing_trial_record)."""
+    if _own_clerk_id(user) and row.get('trial_started_at') is not None:
+        conn.execute('SELECT billing_trial_record(%s, %s, %s, %s)',
+                     (_own_clerk_id(user), row['trial_started_at'], row['trial_ends_at'], row['extended_at']))
+
+
+def _inherit_trial(conn, user, row):
+    """The trial follows the login, not the users row. A row made after the
+    old one was deleted (a re-invite, a restore, another organization) takes
+    the earlier trial its Clerk identity already had -- so it lands in GRACE or
+    LOCKED, extension spent, instead of a fresh 14 days. Only the three stamps
+    move; billing_mode and the Stripe columns are this row's own. A row whose
+    stamps the ledger does not know yet (one restored for an identity never
+    seen, or one that predates the ledger) is recorded onto it.
+
+    One indexed read per request; a write only when the two disagree."""
+    clerk_id = _own_clerk_id(user)
+    if not clerk_id:
+        return row
+    ledger = conn.execute('SELECT * FROM billing_trial_get(%s)', (clerk_id,)).fetchone()
+    stamps = billing_rules.inherit_trial(row, dict(ledger) if ledger else None)
+    if any(stamps[k] != row.get(k) for k in billing_rules.TRIAL_STAMPS):
+        row = dict(conn.execute(
+            'UPDATE subscriptions SET trial_started_at = %s, trial_ends_at = %s, extended_at = %s, '
+            'updated_at = now() WHERE user_id = %s RETURNING *',
+            (stamps['trial_started_at'], stamps['trial_ends_at'], stamps['extended_at'], user['id'])).fetchone())
+    if stamps['trial_started_at'] is not None and (
+            ledger is None or any(stamps[k] != ledger[k] for k in billing_rules.TRIAL_STAMPS)):
+        _record_trial(conn, user, row)
     return row
 
 
@@ -1580,12 +1668,15 @@ def platform_admin_required(f):
             return jsonify({'error': error}), _auth_status_for(error)
         g.auth_claims = claims
         sub = claims.get('sub')
-        if request.path.endswith('/unit') and request.method == 'PUT':
+        # The verdict first: it can block on Clerk, and holding the global
+        # user-management lock across that call would stall every account
+        # write in every tenant behind a stranger's (or an outage's) request.
+        allowed = _platform_admin_verdict(sub)
+        if allowed is True and request.path.endswith('/unit') and request.method == 'PUT':
             _lock_user_management(get_db())
         local = get_db().execute('SELECT * FROM auth_user_by_clerk_id(%s)', (sub or '',)).fetchone()
         if local and not local['is_active']:
             return _inactive_response()
-        allowed = _platform_admin_verdict(sub)
         if allowed is PLATFORM_ADMIN_UNKNOWN:
             app.logger.warning('platform admin request could not be checked with Clerk: %s', sub)
             return jsonify({'error': CLERK_UNREACHABLE}), 503
@@ -1902,10 +1993,11 @@ def auth_sync():
     g.tz = _tenant_timezone(get_db(), user['root_id']) if user['root_id'] else FALLBACK_TZ
     _load_billing(user)
     log_action('LOGIN', f'Clerk user signed in: {_display_name_for_user(user)}')
+    extra = {'invite_status': g.invite_status} if g.get('invite_status') else {}
     return jsonify({**_user_json(get_db(), user), 'invited_by': _invited_by(get_db(), user),
                     'platform_admin': _platform_admin_flag(user),
                     'quick_add': _quick_add_on(user),
-                    'billing': _billing_payload()})
+                    'billing': _billing_payload(), **extra})
 
 
 # ── iOS app sign-in handoff ──
@@ -2010,6 +2102,9 @@ def billing_extend():
                        'WHERE user_id = %s AND extended_at IS NULL', (now, ends, g.current_user['id']))
     if cur.rowcount == 0:
         return jsonify({'error': 'The trial extension has already been used.'}), 409
+    # The extension is spent for this login, not just this row.
+    _record_trial(conn, g.current_user, {'trial_started_at': g.billing_row['trial_started_at'],
+                                         'trial_ends_at': ends, 'extended_at': now})
     log_action('BILLING_EXTEND', f'trial extended {billing_rules.EXTENSION_DAYS} days to {ends.isoformat()}')
     _load_billing(g.current_user)
     return jsonify({'billing': _billing_payload()})
@@ -2679,6 +2774,7 @@ def delete_user(user_id):
     cur = conn.execute("DELETE FROM users WHERE id = %s AND clerk_user_id != ''", (user_id,))
     if cur.rowcount == 0:
         return jsonify({'error': 'Not found'}), 404
+    log_action('DELETE_USER', f'Removed {target["username"]} ({target["role"]})', target['unit_id'])
     return jsonify({'success': True})
 
 
@@ -2917,8 +3013,8 @@ def list_units():
 @login_required
 def create_unit():
     data = request.get_json() or {}
-    name = ' '.join((data.get('name') or '').split())[:80]
-    kind = (data.get('kind') or '').strip().lower()
+    name = ' '.join(data['name'].split())[:80] if isinstance(data.get('name'), str) else ''
+    kind = data['kind'].strip().lower() if isinstance(data.get('kind'), str) else ''
     if not name:
         return jsonify({'error': 'Give the unit a name.'}), 400
     if kind not in UNIT_KINDS:
@@ -2980,7 +3076,7 @@ def update_unit(unit_id):
     data = request.get_json() or {}
     fields, values = [], []
     if 'name' in data:
-        name = ' '.join((data['name'] or '').split())[:80]
+        name = ' '.join(data['name'].split())[:80] if isinstance(data['name'], str) else ''
         if not name:
             return jsonify({'error': 'Give the unit a name.'}), 400
         fields.append('name = %s'); values.append(name)
@@ -3189,9 +3285,26 @@ def update_person(person_id):
         return jsonify({'error': 'Not found'}), 404
     if not can_access(person['unit_id']):
         return jsonify({'error': 'Forbidden'}), 403
+    # Decide from committed truth, not from a cache no roster read has
+    # reconciled yet today: an absence that ended yesterday must not be "cut
+    # short" (its to_date rewritten forward, ABSENCE_ENDED_EARLY audited), and
+    # one that starts today must be seen. _sync_person_status() only ever
+    # overwrites a cached absence or a fresh activation, so a hand-set present
+    # is left alone here exactly as on a roster read.
+    cached = person['status']
+    _sync_person_status(conn, person_id, app_today())
+    person = _person_or_none(conn, person_id)
+    if data.get('status') == 'present' and cached == 'present' and person['status'] != 'present' \
+            and not data.get('only_if_unaccounted'):
+        # The absence activated just now, so this tab's 'present' is the
+        # status apiUpdate() resends, read before it began — not a decision to
+        # end an absence its sender never saw. Treat it as that resend (a
+        # no-op on status); the reply carries the absence back to the client.
+        data = dict(data, status=person['status'])
+        # Nor is it a mark: stamping present_date on a soldier who is away
+        # would count them accounted for the day the absence ends.
+        data.pop('present_date', None)
     if data.get('only_if_unaccounted'):
-        _sync_person_status(conn, person_id, app_today())
-        person = _person_or_none(conn, person_id)
         reason = ('away' if person['status'] != 'present' else
                   'already_accounted' if person['present_date'] == app_today() else None)
         if reason:
@@ -3534,7 +3647,7 @@ def add_scheduled_event(person_id):
     if not can_access(person['unit_id']):
         return jsonify({'error': 'Forbidden'}), 403
 
-    status = data.get('status', '').strip()
+    status = data['status'].strip() if isinstance(data.get('status'), str) else ''
     if status not in ABSENCE_STATUSES:
         return jsonify({'error': 'Invalid scheduled status'}), 400
 
@@ -3791,12 +3904,14 @@ def get_availability():
         return jsonify({'error': 'Forbidden'}), 403
     unit_id, ids = scope
 
-    start = (request.args.get('date') or '').strip() or app_today()
-    end = (request.args.get('to') or '').strip() or start
-    try:
-        span = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
-    except ValueError:
+    # Canonical only, the rotation route's rule: Python's fromisoformat also
+    # takes '20261001', which then compares against stored dates as a string
+    # and sorts into the wrong place.
+    start = _iso_day((request.args.get('date') or '').strip() or app_today())
+    end = _iso_day((request.args.get('to') or '').strip() or start or '')
+    if not start or not end:
         return jsonify({'error': 'Dates must be YYYY-MM-DD'}), 400
+    span = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
     if span < 1:
         return jsonify({'error': 'The end of the range is before the start'}), 400
     if span > MAX_AVAILABILITY_DAYS:
@@ -3935,7 +4050,9 @@ def quick_add_absences():
         app.logger.warning('quick add: Claude call failed for user %s: %s', user['id'], exc)
         return jsonify({'error': 'Could not reach Claude. Try again, or use Set Status.'}), 503
     proposals = quick_add.read_proposals(reply, {p['id'] for p in roster}, today)
-    usage = reply.get('usage') or {}
+    # The reply is untrusted: a non-object reply or usage is just no numbers.
+    usage = reply.get('usage') if isinstance(reply, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
     app.logger.info('quick add: user %s unit %s -> %d proposals (%s in / %s out tokens)', user['id'], unit_id,
                     len(proposals), usage.get('input_tokens'), usage.get('output_tokens'))
     return jsonify({'proposals': proposals})
@@ -3961,7 +4078,7 @@ def update_scheduled_event(event_id):
     if row['state'] == 'completed':
         return jsonify({'error': 'That absence is already over and can no longer be edited.'}), 400
 
-    status = (data.get('status') or '').strip()
+    status = data['status'].strip() if isinstance(data.get('status'), str) else ''
     if status not in ABSENCE_STATUSES:
         return jsonify({'error': 'Invalid scheduled status'}), 400
 
@@ -4194,6 +4311,8 @@ def get_duty():
         return jsonify({'error': 'Forbidden'}), 403
     _, ids = scope
     date_filter = request.args.get('date', '')
+    if date_filter and not _iso_day(date_filter):
+        return jsonify({'error': 'date must be YYYY-MM-DD'}), 400
     conn = get_db()
     if date_filter:
         rows = conn.execute(
@@ -4235,6 +4354,8 @@ def get_duty_conflicts():
         return jsonify({'error': 'Forbidden'}), 403
     _, ids = scope
     date_str = request.args.get('date', '') or app_today()
+    if not _iso_day(date_str):
+        return jsonify({'error': 'date must be YYYY-MM-DD'}), 400
     conn = get_db()
     rows = conn.execute(
         'SELECT s.* FROM scheduled_events s JOIN personnel p ON p.id = s.person_id '
@@ -4268,8 +4389,13 @@ def add_duty():
     if person['unit_id'] not in subtree_ids(conn, unit_id):
         return jsonify({'error': 'That soldier is not in this unit.'}), 400
 
-    date_str = data.get('date', '')
-    duty_type = data.get('duty_type', 'CQ')
+    # The bulk route's rules: a canonical date, a named duty, short text notes.
+    date_str = _iso_day(data.get('date'))
+    duty_type = _duty_type(data.get('duty_type', 'CQ'))
+    notes = data.get('notes', '')
+    if not date_str or not duty_type or not isinstance(notes, str):
+        return jsonify({'error': 'A duty needs a date (YYYY-MM-DD) and a duty name.'}), 400
+    notes = notes.strip()[:DUTY_NOTES_MAX_LEN]
     # The entry is filed where the soldier actually is, not where the caller
     # was looking: that is what keeps it on their unit's roster after a move.
     # rank/last/first come from the database, never the client: they are a
@@ -4278,7 +4404,7 @@ def add_duty():
         'INSERT INTO duty_roster (date, unit_id, root_id, duty_type, person_id, rank, last, first, notes) '
         'VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id',
         (date_str, person['unit_id'], _root(), duty_type, person['id'],
-         person['rank'], person['last'], person['first'], data.get('notes', ''))
+         person['rank'], person['last'], person['first'], notes)
     )
     new_id = cur.fetchone()['id']
     row = dict(conn.execute('SELECT * FROM duty_roster WHERE id = %s', (new_id,)).fetchone())
@@ -4314,6 +4440,8 @@ ROTATION_MAX_DAYS = 92
 ROTATION_MAX_POOL = 200
 DUTY_BULK_MAX = 200
 DUTY_TYPE_MAX_LEN = 40
+DUTY_NOTES_MAX_LEN = 200
+DUTY_BULK_LOCK_KEY = 418762
 
 
 def _iso_day(value):
@@ -4427,7 +4555,7 @@ def add_duty_bulk():
         notes = e.get('notes', '')
         if not day or not duty_type or not isinstance(notes, str):
             return jsonify({'error': f'Entry {i + 1} needs a date (YYYY-MM-DD) and a duty.'}), 400
-        clean.append((day, duty_type, e.get('person_id'), notes.strip()[:200]))
+        clean.append((day, duty_type, e.get('person_id'), notes.strip()[:DUTY_NOTES_MAX_LEN]))
     pool = _pool_in_unit(conn, unit_id, [c[2] for c in clean])
     if pool is None:
         return jsonify({'error': 'Every entry needs a soldier from this unit.'}), 400
@@ -4437,6 +4565,13 @@ def add_duty_bulk():
                           'ORDER BY from_date, id', (list(person),)).fetchall():
         events.setdefault(e['person_id'], []).append(e)
 
+    # Two racing copies of one Save would both pass the existence check below
+    # and both insert. Serialise bulk saves per organization for the rest of
+    # this transaction (per root rather than per unit: the same soldier can be
+    # booked from a parent's page and a child's). The two-int key space never
+    # meets init_db()'s single-bigint lock, and 418762 is not the
+    # user-management key (418761).
+    conn.execute('SELECT pg_advisory_xact_lock(%s, %s)', (DUTY_BULK_LOCK_KEY, _root()))
     created, skipped, conflicts = [], 0, 0
     for day, duty_type, pid, notes in clean:
         p = person[pid]
@@ -4668,13 +4803,25 @@ def _restored_stamp(value, ceiling):
 @app.route('/api/backup/restore', methods=['POST'])
 @owner_required
 def import_backup():
-    payload = request.get_json()
-    if not payload or payload.get('version') != 3:
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or payload.get('version') != 3:
         return jsonify({'error': 'This file predates the unit tree; restore it before the A1 migration, '
                                  'or export a fresh version 3 backup.'}), 400
     conn = get_db()
     root_id = _root()
     ids = list(current_subtree())
+    skipped_rows = 0
+
+    def rows_of(key):
+        """The file's list under key, objects only. The file is user input: a
+        hand-edited one must lose its junk rows into skipped_rows, never 500."""
+        nonlocal skipped_rows
+        rows = payload.get(key)
+        if not isinstance(rows, list):
+            return []
+        keep = [r for r in rows if isinstance(r, dict)]
+        skipped_rows += len(rows) - len(keep)
+        return keep
 
     # The file's column names are attacker-supplied JSON keys, and they are
     # interpolated into the INSERT (a placeholder cannot stand in for an
@@ -4701,7 +4848,10 @@ def import_backup():
     #    keyed on the FILE's slug, because every other row in the file — every
     #    soldier, setting, user and duty turn — names its unit by that string;
     #    only what gets STORED changes.
-    for u in payload.get('units', []):
+    for u in rows_of('units'):
+        if not isinstance(u.get('slug'), str) or not u['slug']:
+            skipped_rows += 1
+            continue
         if u['slug'] in existing:
             continue
         stored = slugify(u['slug'])
@@ -4710,10 +4860,19 @@ def import_backup():
             # that unit instead of making another copy on every restore.
             existing[u['slug']] = existing[stored]
             continue
-        parent_id = existing.get(u.get('parent_slug')) or g.current_user['unit_id']
+        # The same name rule create_unit applies; a kind the app does not
+        # know falls back to the default this restore always used.
+        name = ' '.join(u['name'].split())[:80] if isinstance(u.get('name'), str) else ''
+        if not name:
+            skipped_rows += 1
+            continue
+        kind = u.get('kind') if u.get('kind') in UNIT_KINDS else 'platoon'
+        parent_slug = u.get('parent_slug')
+        parent_id = (existing.get(parent_slug) if isinstance(parent_slug, str) else None) \
+            or g.current_user['unit_id']
         row = conn.execute(
             'INSERT INTO units (parent_id, root_id, kind, name, slug) VALUES (%s, %s, %s, %s, %s) RETURNING id',
-            (parent_id, root_id, u.get('kind', 'platoon'), u['name'],
+            (parent_id, root_id, kind, name,
              unique_slug(conn, root_id, u['slug']))).fetchone()
         existing[u['slug']] = row['id']
         created_units += 1
@@ -4732,7 +4891,6 @@ def import_backup():
 
     resync = set()
     skipped_units = set()
-    skipped_rows = 0
     # The file's personnel id -> the id that soldier actually got here. A
     # dependent row's person_id is just a number out of the file, and
     # personnel(id) is a *global* primary key: a profile or event whose person
@@ -4745,16 +4903,31 @@ def import_backup():
     restored_people = {}
     person_statuses = ('present',) + ABSENCE_STATUSES
 
+    def file_id(r):
+        """The row's id if it is a positive integer, else None."""
+        v = r.get('id')
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
+
     def unit_id_for(row):
-        uid = existing.get(row.get('unit'))
+        unit = row.get('unit') if isinstance(row.get('unit'), str) else None
+        uid = existing.get(unit)
         if uid is None:
-            skipped_units.add(row.get('unit'))
+            skipped_units.add(unit)
         return uid
 
     def insert_one(table, d):
+        """The new id; None when ON CONFLICT swallowed it; False when the
+        database refused the row (a hand-edited value of the wrong type or
+        size) — under a savepoint, so that row is lost and not the restore."""
         cols = ', '.join(f'"{c}"' for c in d)
-        row = conn.execute(f'INSERT INTO {table} ({cols}) VALUES ({", ".join(["%s"] * len(d))}) '
-                           'ON CONFLICT DO NOTHING RETURNING id', tuple(d.values())).fetchone()
+        conn.execute('SAVEPOINT r')
+        try:
+            row = conn.execute(f'INSERT INTO {table} ({cols}) VALUES ({", ".join(["%s"] * len(d))}) '
+                               'ON CONFLICT DO NOTHING RETURNING id', tuple(d.values())).fetchone()
+        except psycopg.Error:
+            conn.execute('ROLLBACK TO SAVEPOINT r')
+            return False
+        conn.execute('RELEASE SAVEPOINT r')
         return row['id'] if row else None
 
     def insert_rows(table, rows, drop=('unit',), id_map=None):
@@ -4762,16 +4935,20 @@ def import_backup():
         restore round-trips every soldier's URL. Ids are global, though:
         restoring one organization's export into another while the first
         still holds them used to be a UniqueViolation and a 500. Such a row
-        now takes a fresh id instead, and id_map says which."""
+        now takes a fresh id instead, and id_map says which.
+
+        A file id is kept only if the shared sequence has already reached it.
+        Explicit ids never advance the sequence, and this used to wind it past
+        the file's largest id — so one hand-edited id of 2147483647 pinned the
+        sequence at INT max and every later insert, in every tenant, failed.
+        An id past the sequence's current value takes a fresh one instead;
+        an ordinary round trip is unaffected, because its rows existed and so
+        their ids are already behind the sequence."""
         nonlocal skipped_rows
         allowed = columns_of(table)
-        # Explicit ids never advance the sequence, so wind it past the file's
-        # ids first: a fallback nextval() must not land on an id a row of this
-        # same restore is about to claim (it collided and was silently skipped).
-        file_ids = [r['id'] for r in rows if isinstance(r.get('id'), int) and not isinstance(r['id'], bool)]
-        if file_ids:
-            seq = f"pg_get_serial_sequence('{table}', 'id')"
-            conn.execute(f'SELECT setval({seq}, GREATEST(nextval({seq}), %s), true)', (max(file_ids),))
+        seq = f"pg_get_serial_sequence('{table}', 'id')"
+        ceiling = conn.execute(f'SELECT nextval({seq}) AS n').fetchone()['n'] \
+            if any(file_id(r) for r in rows) else 0
         n = 0
         for r in rows:
             uid = unit_id_for(r)
@@ -4779,19 +4956,22 @@ def import_backup():
                 skipped_rows += 1
                 continue
             d = {k: v for k, v in r.items() if k not in drop and k in allowed}
+            fid = file_id(r)
+            if fid is None or fid > ceiling:
+                d.pop('id', None)
             d['unit_id'] = uid
             d['root_id'] = root_id
             new_id = insert_one(table, d)
             if new_id is None and 'id' in d:
                 d.pop('id')
                 new_id = insert_one(table, d)
-            if new_id is None:
-                # Only scheduled_events_live_dedupe gets here: the file
-                # repeats a live absence it already holds.
+            if not new_id:
+                # None: only scheduled_events_live_dedupe gets here — the file
+                # repeats a live absence it already holds. False: a refused row.
                 skipped_rows += 1
                 continue
-            if id_map is not None and 'id' in r:
-                id_map[r['id']] = new_id
+            if id_map is not None and fid is not None:
+                id_map[fid] = new_id
             n += 1
         if any('id' in r for r in rows):
             resync.add(table)
@@ -4807,7 +4987,7 @@ def import_backup():
         keep = []
         for r in rows:
             person_id = r.get('person_id')
-            if person_id in restored_people:
+            if isinstance(person_id, int) and person_id in restored_people:
                 keep.append(dict(r, person_id=restored_people[person_id]))
             elif person_id is None and not required:
                 keep.append(r)
@@ -4816,7 +4996,7 @@ def import_backup():
         return keep
 
     people = []
-    for r in payload.get('personnel', []):
+    for r in rows_of('personnel'):
         # status is the display cache the roster renders; a value the app
         # would never write drops the row (and so its dependents) here.
         if r.get('status', 'present') in person_statuses:
@@ -4828,23 +5008,58 @@ def import_backup():
             skipped_rows += 1
     n_people = insert_rows('personnel', people, id_map=restored_people)
     profile_cols = columns_of('personnel_profile')
-    for r in attached(payload.get('personnel_profile', []), True):
-        d = {k: v for k, v in r.items() if k in profile_cols}
+    for r in attached(rows_of('personnel_profile'), True):
+        d = {k: v for k, v in r.items() if k in profile_cols and k != 'id'}
+        # Normalise through the same gate PUT .../profile uses, but a backup
+        # round-trips what the database held: a value saved before today's
+        # rules (an old date format, a short phone) is kept as it was stored,
+        # not thrown away. Only a value that is not text is dropped.
+        original = {f: d[f] for f in PROFILE_FIELDS if f in d}
+        fields = dict(original)
+        for field, _msg in validation.validate_profile(fields):
+            if isinstance(original[field], str):
+                fields[field] = original[field]
+            else:
+                del fields[field]
+                d.pop(field, None)
+        d.update(fields)
         d['root_id'] = root_id
         cols = ', '.join(f'"{c}"' for c in d)
-        conn.execute(f'INSERT INTO personnel_profile ({cols}) VALUES ({", ".join(["%s"] * len(d))}) '
-                     'ON CONFLICT (person_id) DO NOTHING', tuple(d.values()))
-    # series_id is only a grouping key, but the file is user input: anything
-    # that is not one this app would mint is dropped, keeping the absence.
-    events = [dict(r, series_id=r['series_id'] if isinstance(r.get('series_id'), str)
-                   and SERIES_ID_RE.fullmatch(r['series_id']) else None)
-              for r in payload.get('scheduled_events', [])]
+        conn.execute('SAVEPOINT r')
+        try:
+            conn.execute(f'INSERT INTO personnel_profile ({cols}) VALUES ({", ".join(["%s"] * len(d))}) '
+                         'ON CONFLICT (person_id) DO NOTHING', tuple(d.values()))
+        except psycopg.Error:
+            conn.execute('ROLLBACK TO SAVEPOINT r')
+            skipped_rows += 1
+        else:
+            conn.execute('RELEASE SAVEPOINT r')
+    # An absence is only ever one of the app's statuses and states, over
+    # canonical dates (to_date may be open): everything downstream compares
+    # these as strings. Anything else drops its own row.
+    events = []
+    for r in rows_of('scheduled_events'):
+        if r.get('status') not in ABSENCE_STATUSES \
+                or r.get('state', 'scheduled') not in ('scheduled', 'active', 'completed') \
+                or not _iso_day(r.get('from_date')) \
+                or not (r.get('to_date', '') == '' or _iso_day(r.get('to_date'))):
+            skipped_rows += 1
+            continue
+        # series_id is only a grouping key, but the file is user input: anything
+        # that is not one this app would mint is dropped, keeping the absence.
+        events.append(dict(r, series_id=r['series_id'] if isinstance(r.get('series_id'), str)
+                           and SERIES_ID_RE.fullmatch(r['series_id']) else None))
     insert_rows('scheduled_events', attached(events, True))
-    insert_rows('duty_roster', attached(payload.get('duty_roster', []), False))
-    insert_rows('report_history', payload.get('report_history', []))
-    for s in payload.get('settings', []):
-        uid = existing.get(s['unit']) if s.get('unit') else None
-        if s.get('unit') and uid is None:
+    insert_rows('duty_roster', attached(rows_of('duty_roster'), False))
+    insert_rows('report_history', rows_of('report_history'))
+    for s in rows_of('settings'):
+        unit = s.get('unit')
+        if not (unit is None or isinstance(unit, str)) or not isinstance(s.get('key'), str) \
+                or not isinstance(s.get('value'), str):
+            skipped_rows += 1
+            continue
+        uid = existing.get(unit) if unit else None
+        if unit and uid is None:
             continue
         if uid is None and s['key'] != TIMEZONE_KEY:
             continue
@@ -4853,7 +5068,7 @@ def import_backup():
             # Read on every request as the duty day's clock; a bad one would
             # only ever fall back with a warning, so refuse it at the door.
             try:
-                value = validate_timezone(value if isinstance(value, str) else '')[0]
+                value = validate_timezone(value)[0]
             except ValueError:
                 skipped_rows += 1
                 continue
@@ -4882,12 +5097,12 @@ def import_backup():
     # that carries one is allowed the extension days it already bought.
     trial_ceiling = billing_rules.utcnow() + billing_rules.TRIAL_DAYS * billing_rules.DAY
     extended_ceiling = trial_ceiling + billing_rules.EXTENSION_DAYS * billing_rules.DAY
-    for u in payload.get('users', []):
+    for u in rows_of('users'):
         # Never the caller's own row: a backup taken before a promotion would
         # otherwise demote the very owner running the restore.
         if u.get('username') == g.current_user['username']:
             continue
-        uid = existing.get(u.get('unit'))
+        uid = existing.get(u['unit']) if isinstance(u.get('unit'), str) else None
         role = u.get('role', 'leader')
         # Same rules update_user applies: a real role, and owner only at the root.
         if uid is None or not u.get('clerk_user_id') or role not in ROLES \
@@ -4923,6 +5138,11 @@ def import_backup():
                 # trial that had ended (any stored end below the ceiling),
                 # clear an extended_at so it could be bought again, or flip a
                 # 'billed' account the operator set back to 'default'.
+                #
+                # These are still the file's dates. For a login the trial
+                # ledger already knows, the ledger wins at that person's first
+                # request (_inherit_trial): the ledger is only ever read by the
+                # caller's own Clerk id, never by one out of this file.
                 conn.execute(
                     'INSERT INTO subscriptions (user_id, root_id, billing_mode, trial_started_at, trial_ends_at, extended_at) '
                     'VALUES (%s, %s, %s, %s, %s, %s) '

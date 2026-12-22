@@ -129,6 +129,9 @@ def check_timezone_is_a_tenant_setting():
     # A nonsense zone is refused and changes nothing.
     dbharness.as_user(owner)
     assert c.put(f"/api/settings?unit={t['root']}", json={'timezone': 'Mars/Olympus'}).status_code == 400
+    # JSON can carry a number or a list here: a bad zone, never a 500.
+    for junk in (5, ['UTC'], {'z': 1}):
+        assert c.put(f"/api/settings?unit={t['root']}", json={'timezone': junk}).status_code == 400, junk
     assert c.get(f"/api/settings?unit={t['root']}").get_json()['timezone'] == 'Europe/Berlin'
 
     # unit_name is no longer a setting; renaming is PUT /api/units/<id>.

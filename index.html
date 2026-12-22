@@ -368,6 +368,7 @@
   #createUnitScreen input, #createUnitScreen select { margin-bottom: 18px; min-height: 44px; font-size: 1em; }
   #createUnitScreen .btn-login { min-height: 46px; margin-top: 6px; }
   #createUnitScreen .login-error { margin-top: 14px; }
+  #inviteDeadEnd .dash-btn { width: 100%; min-height: 46px; margin-top: 12px; justify-content: center; }
 
   /* ─── Billing ─── */
   /* The banner is in normal flow at the top of <body>: nothing fixed, nothing
@@ -1950,6 +1951,14 @@
   .fm-btn-away:active { background: #b42318; }
   .fm-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .fm-reasons .fm-btn { min-height: 13vh; font-size: 1.2em; }
+  .fm-until-form { display: flex; flex-direction: column; gap: 10px; }
+  .fm-until-error {
+    color: var(--cp-red); font-weight: 600; text-align: center; font-size: 1em;
+  }
+  .fm-until-today {
+    min-height: 44px; border: none; background: none; color: var(--cp-accent);
+    font: inherit; font-weight: 600; font-size: 1em; cursor: pointer;
+  }
   .fm-back {
     flex: none; min-height: 52px; width: 100%; box-sizing: border-box;
     border: 1px solid var(--cp-border); background: none; color: var(--cp-text-weak);
@@ -3584,7 +3593,7 @@
   .dash-btn-ghost { background: none; color: var(--dash-muted); border-color: var(--dash-border); }
   .dash-btn-ghost:hover { background: var(--dash-hover); color: var(--dash-text); }
   .dash-btn-sm { padding: 6px 12px; font-size: 0.82em; }
-  /* Row-level "Mark Present" reads as a quiet confirm, not a page CTA —
+  /* Row-level "Mark present" reads as a quiet confirm, not a page CTA —
      a column of solid accent buttons drowns out the real primary actions. */
   .dash-row .dash-btn-primary {
     background: var(--dash-card); color: var(--cp-green);
@@ -3623,12 +3632,7 @@
   .dash-more > summary::-webkit-details-marker { display: none; }
   .dash-more > summary::after { content: '\25BE'; font-size: 0.85em; }
   .dash-more[open] > summary { background: var(--dash-hover); }
-  /* Reports replaced the primary "Generate Report" button, so it keeps that weight. */
-  .dash-more-primary > summary {
-    background: var(--dash-accent); color: var(--cp-accent-text); border-color: transparent;
-  }
-  .dash-more-primary[open] > summary,
-  .dash-more-primary > summary:hover { background: var(--dash-accent-hover); }
+  .dash-report-btn { display: inline-flex; align-items: center; gap: 6px; }
   .dash-more-menu {
     position: absolute; right: 0; top: calc(100% + 6px);
     background: var(--dash-card); border: 1px solid var(--dash-border); border-radius: 10px;
@@ -3707,6 +3711,10 @@
   .dash-section.collapsed .dash-section-chev { transform: rotate(-90deg); }
   .dash-section.collapsed .dash-section-body { display: none; }
   .dash-section-empty { padding: 14px 16px; color: var(--dash-muted); font-size: 0.88em; border-top: 1px solid var(--dash-border); }
+  .dash-roster-empty { padding: 32px 16px; text-align: center; background: var(--cp-surface); border: 1px solid var(--cp-border); border-radius: var(--cp-radius-lg); }
+  .dash-roster-empty-title { margin: 0 0 6px; font-size: 1em; font-weight: 600; color: var(--cp-text-strong); }
+  .dash-roster-empty-sub { margin: 0 0 16px; font-size: 0.88em; color: var(--cp-muted); }
+  .dash-roster-empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
   .dash-row {
     display: grid;
@@ -3784,8 +3792,8 @@
   .dash-filters-details > summary::after { content: '\25BE'; font-size: 0.85em; color: var(--dash-muted); transition: transform 0.15s; }
   .dash-filters-details[open] > summary { margin-bottom: 12px; }
   .dash-filters-details[open] > summary::after { transform: rotate(180deg); }
-  /* The icon, count and Report button are the phone's compact bar (below). */
-  .dash-filters-icon, .dash-filters-report { display: none; }
+  /* The icon and count are the phone's compact bar (below). */
+  .dash-filters-icon { display: none; }
   .dash-filters-word { margin-right: auto; }
   .dash-filters-count {
     min-width: 1.5em; padding: 1px 6px; border-radius: 999px; text-align: center;
@@ -3920,14 +3928,15 @@
     .dash-header { padding: 8px 14px 0; gap: 6px; }
     .dash-header-title { width: 100%; }
     .dash-title { font-size: 1.05em; }
-    /* Needs Action is one line on a phone: the section title already says
-       "not accounted for", so the row is just name, Set Status and the tick. */
+    /* An Unaccounted row is one line on a phone: the section title already says
+       it, so the row is just name, Set status and the tick. */
     .dash-row-needs { align-items: center; }
     .dash-main { display: contents; }
     .dash-rail { display: contents; }
     .dash-metrics { order: 1; margin: 6px 14px 0; }
-    /* One slim row: a square filter button on the left, Report on the right.
-       The filter controls drop down over the roster rather than push it. */
+    /* One slim row: a square filter button on the left. The report is the
+       bottom nav's Reports. The filter controls drop down over the roster
+       rather than push it. */
     #dashFiltersCard {
       order: 2; margin: 8px 14px 0; padding: 0; background: none; border: none;
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -3953,10 +3962,6 @@
       border-radius: var(--cp-radius-lg); box-shadow: var(--dash-shadow-lg); padding: 12px 14px;
     }
     #dashFiltersCard .dash-filters-panel > .dash-filter-label:first-of-type { margin-top: 8px; }
-    .dash-filters-report {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      min-height: 44px; padding: 9px 16px; font-size: 0.82em;
-    }
     .dash-layout .bulk-bar { order: 3; margin: 12px 14px 0; }
     .dash-sections { order: 4; margin: 8px 14px 0; }
     /* Reports remains a fixed destination in the bottom navigation. */
@@ -4002,7 +4007,7 @@
     .dash-header-actions { width: 100%; justify-content: flex-end; }
     /* Formation is the primary action. Reports has its own bottom-nav entry. */
     .dash-header-actions { flex-wrap: nowrap; gap: 6px; }
-    #dashReports { display: none; }
+    #dashReportBtn { display: none; }
     .dash-header-actions > button { flex: 1; }
     .dash-header-actions .dash-btn,
     .dash-header-actions .dash-more > summary { font-size: 0.76em; padding: 9px 11px; min-height: 44px; }
@@ -4248,7 +4253,16 @@
 
 <!-- ─── First-run: the signed-in user belongs to no unit yet ─── -->
 <div id="createUnitScreen" style="display:none">
-  <div class="login-card">
+  <div class="login-card" id="inviteDeadEnd" style="display:none">
+    <div class="login-brand">
+      <img src="/images/app-logo.png" alt="" style="width:96px;height:96px;object-fit:contain;margin:0 auto 10px;display:block;">
+      <h1 class="login-title">This invite can't be used</h1>
+      <p class="login-subtitle">This invite link has expired or was already used. Ask the leader who sent it for a new one.</p>
+      <button type="button" class="btn-login" onclick="inviteDeadEndSignOut()">Sign out</button>
+      <button type="button" class="dash-btn dash-btn-secondary" onclick="inviteDeadEndCreate()">Start a new organization instead</button>
+    </div>
+  </div>
+  <div class="login-card" id="createUnitCard">
     <form class="login-brand" onsubmit="createRootUnit(); return false;">
       <img src="/images/app-logo.png" alt="" style="width:96px;height:96px;object-fit:contain;margin:0 auto 10px;display:block;">
       <h1 class="login-title">Name your unit</h1>
@@ -4303,7 +4317,6 @@
     <button class="dash-nav-item" data-nav="accountability" onclick="dashGoAccountability()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3 7-7M21 12a9 9 0 11-9-9"/></svg>Accountability</button>
     <button class="dash-nav-item" data-nav="directory" onclick="openDirectory()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="4" cy="6" r="0.5"/></svg>Directory</button>
     <button class="dash-nav-item" data-nav="availability" onclick="openAvailability()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9 15l2 2 4-4"/></svg>Availability</button>
-    <button class="dash-nav-item" data-nav="reports" onclick="generateReport()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Reports</button>
     <div class="dash-section-spacer"></div>
     <button class="dash-nav-item" data-nav="settings" onclick="openSettings()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</button>
   </nav>
@@ -4333,25 +4346,21 @@
     <details class="dash-more" id="dashMore">
       <summary>More</summary>
       <div class="dash-more-menu">
-        <button class="quick-add-entry" onclick="openQuickAdd();closeDashMenus()">Quick add absence…</button>
         <button onclick="openAddModal();closeDashMenus()">+ Add Person</button>
         <button onclick="openImportModal();closeDashMenus()">Import List</button>
-        <button onclick="resetDay();closeDashMenus()">Reset Day</button>
         <button onclick="exportCSV();closeDashMenus()">Export CSV</button>
         <button onclick="openDutyRoster();closeDashMenus()">Duty Roster</button>
         <button onclick="openHistory();closeDashMenus()">Report history</button>
+        <div class="user-menu-sep" role="separator"></div>
+        <button onclick="resetDay();closeDashMenus()">Clear today's marks</button>
       </div>
     </details>
     <button class="dash-btn dash-btn-secondary" onclick="startFormation()">Formation Mode</button>
     <button class="dash-btn dash-btn-secondary quick-add-entry dash-quick-add" onclick="openQuickAdd()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg>Quick add</button>
-    <details class="dash-more dash-more-primary" id="dashReports">
-      <summary>Reports</summary>
-      <div class="dash-more-menu">
-        <button onclick="closeDashMenus();generateReport('detailed')">Detailed</button>
-        <button onclick="closeDashMenus();generateReport('strength')">Strength</button>
-      </div>
-    </details>
+    <!-- The one way to the report on a desktop; Detailed / Strength is chosen
+         inside the modal. A phone uses the bottom nav's Reports instead. -->
+    <button type="button" class="dash-btn dash-btn-primary dash-report-btn" id="dashReportBtn" onclick="generateReport()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Report</button>
   </div>
 </header>
 
@@ -4363,7 +4372,7 @@
     </label>
     <span class="bulk-bar-label"><span id="bulkCount">0</span> selected</span>
     <select id="bulkStatusSelect" class="bulk-status-select">
-      <option value="">— Set Status —</option>
+      <option value="">— Set status —</option>
       <option value="present">Present</option>
       <option value="tdy">TDY</option>
       <option value="leave">Leave</option>
@@ -4391,9 +4400,7 @@
     <div class="dash-card-title">Report Preview</div>
     <div id="reportPreviewBody"></div>
     <div class="dash-preview-actions">
-      <button class="dash-btn dash-btn-primary" id="dashCopyBtn" onclick="dashCopyReport()">Copy Report</button>
-      <button class="dash-btn dash-btn-secondary" onclick="generateReport('detailed')">Detailed report</button>
-      <button class="dash-btn dash-btn-secondary" onclick="generateReport('strength')">Strength report</button>
+      <button class="dash-btn dash-btn-primary" id="dashCopyBtn" onclick="dashCopyReport()">Copy report</button>
       <button class="dash-btn dash-btn-ghost" onclick="exportCSV()">Export CSV</button>
     </div>
   </div>
@@ -4408,7 +4415,7 @@
     <label class="dash-filter-label" for="statusFilterSel">Status</label>
     <select id="statusFilterSel" onchange="setQuickFilter(this.value)">
       <option value="all">All</option>
-      <option value="unaccounted">Needs action</option>
+      <option value="unaccounted">Unaccounted</option>
       <option value="present">Present</option>
       <option value="leave">Leave / Pass</option>
       <option value="tdy">TDY / School</option>
@@ -4427,8 +4434,6 @@
     <button class="dash-btn dash-btn-ghost dash-btn-sm" onclick="clearDashFilters()">Clear filters</button>
     </div>
     </details>
-    <!-- Phone only: the rail's Report Preview card is hidden there. -->
-    <button type="button" class="dash-btn dash-btn-primary dash-filters-report" onclick="generateReport()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Report</button>
   </div>
 </aside>
 
@@ -4464,10 +4469,12 @@
       <button onclick="openHistory();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="more-label">Report history</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="openImportModal();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 3v12M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><span class="more-label">Import List</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="exportCSV();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><span class="more-label">Export CSV</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-      <button onclick="resetDay();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span class="more-label">Reset Day</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="more-group">
       <button onclick="openSettings();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span class="more-label">Settings</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="more-group">
+      <button onclick="resetDay();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg><span class="more-label">Clear today's marks</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
   </div>
 </div>
@@ -4484,8 +4491,9 @@
 <div class="modal-overlay" id="addModal">
   <div class="modal" role="dialog" aria-modal="true">
     <h2 id="modalTitle">Add Person</h2>
-    <label>Rank</label>
-    <select id="addRank">
+    <label for="addRank">Rank</label>
+    <select id="addRank" onchange="clearFieldError('addRank')">
+      <option value="">Select rank</option>
       <option>PVT</option><option>PV2</option><option>PFC</option><option>SPC</option>
       <option>CPL</option><option>SGT</option><option>SSG</option><option>SFC</option>
       <option>MSG</option><option>1SG</option><option>SGM</option><option>CSM</option>
@@ -4493,6 +4501,7 @@
       <option>2LT</option><option>1LT</option><option>CPT</option><option>MAJ</option>
       <option>LTC</option><option>COL</option>
     </select>
+    <div class="pf-error" id="err_addRank" hidden></div>
     <label>Last Name</label>
     <input type="text" id="addLast" placeholder="e.g. Smith" oninput="clearFieldError('addLast')" />
     <div class="pf-error" id="err_addLast" hidden></div>
@@ -4551,7 +4560,7 @@
 </div>
 
 <!-- Quick add: a sentence read by Claude into proposed absences. Each one
-     opens in the TDY / Leave modal below, and only Save there books it. -->
+     opens in the status modal below, and only Save there books it. -->
 <div class="modal-overlay" id="quickAddModal">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="quickAddTitle">
     <h2 id="quickAddTitle">Quick add absence</h2>
@@ -4566,10 +4575,10 @@
   </div>
 </div>
 
-<!-- TDY / Leave Modal -->
+<!-- Status (absence) modal -->
 <div class="modal-overlay" id="tdyLeaveModal">
   <div class="modal modal-xl" role="dialog" aria-modal="true">
-    <h2 id="tdyLeaveTitle">TDY / Leave</h2>
+    <h2 id="tdyLeaveTitle">Status</h2>
 
     <label>Status Type</label>
     <div class="status-toggle-group" id="statusToggles">
@@ -4577,7 +4586,7 @@
       <button class="status-toggle" data-status="leave" onclick="setAwayStatus('leave')">Leave</button>
       <button class="status-toggle" data-status="pass" onclick="setAwayStatus('pass')">Pass</button>
       <button class="status-toggle" data-status="other" onclick="setAwayStatus('other')">Other</button>
-      <button class="status-toggle" data-status="late" onclick="setAwayStatus('late', { today: true })">Running Late</button>
+      <button class="status-toggle" data-status="late" onclick="setAwayStatus('late', { today: true })">Late</button>
       <button class="status-toggle" data-status="excused" onclick="setAwayStatus('excused')">Excused</button>
       <button class="status-toggle" data-status="ftr" onclick="setAwayStatus('ftr')">FTR</button>
     </div>
@@ -4973,8 +4982,12 @@ function inviteExpiryLabel(expiresAt, nowIso) {
   return `expires in ${days} days`;
 }
 
+// One failed fetch (api() has said why) keeps the tree we already have rather
+// than wiping it. Signing out clears it (showLoginScreen()), so it never
+// outlives the account it belongs to.
 async function loadUnits() {
-  units = (await api('GET', '/units')) || [];
+  const fresh = await api('GET', '/units');
+  if (Array.isArray(fresh)) units = fresh;
 }
 
 // Re-pull the tree after anything that changed it. `units` is replaced
@@ -5176,7 +5189,13 @@ async function api(method, path, body) {
     apiError(msg, method);
     return null;
   }
-  const data = await res.json();
+  // A 200 that is not JSON (a proxy's HTML page) is no answer at all: report
+  // it as the connection failure it is, not as an uncaught SyntaxError.
+  let data;
+  try { data = await res.json(); } catch (e) {
+    apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
+    return null;
+  }
   if (path === '/me' && data && data.is_active === false) { showInactiveAccountScreen(); return null; }
   if (accountInactive && !path.startsWith('/billing/')) return null;
   return data;
@@ -5353,7 +5372,11 @@ async function apiUpdate(p, { markPresent = true } = {}) {
   // ponytail: an absence is owned by the server (_sync_person_status); only a
   // 'present' mark is ours to send. Resending a stale absence status 400s.
   const body = { rank: p.rank, last: p.last, first: p.first, unit_id: p.unit_id,
-                 present_date: p.present_date || '', no_formation: !!p.no_formation };
+                 no_formation: !!p.no_formation };
+  // present_date only from the mark/unmark actions: an edit made in a stale
+  // modal must not unmark a soldier another leader just marked present. The
+  // server leaves the column alone when the key is absent.
+  if (markPresent) body.present_date = p.present_date || '';
   // An edit (markPresent: false) never sends status: a stale tab that still
   // thinks the soldier is present would otherwise end an absence another
   // leader has just booked. Notes still go; the server keeps them only for a
@@ -5361,7 +5384,16 @@ async function apiUpdate(p, { markPresent = true } = {}) {
   if (p.status === 'present') Object.assign(body, markPresent
     ? { status: 'present', notes: p.notes, from_date: p.from, to_date: p.to }
     : { notes: p.notes });
-  return api('PUT', `/personnel/${p.id}`, body);
+  const res = await api('PUT', `/personnel/${p.id}`, body);
+  // An absence that began today wins over a mark sent from a tab that had
+  // not seen it yet: the server answers 200 with the absence, so take that
+  // rather than keep showing the soldier present.
+  if (res && markPresent && res.status && res.status !== p.status) {
+    Object.assign(p, { status: res.status, from: res.from_date || '', to: res.to_date || '',
+                       notes: res.notes || '', present_date: res.present_date || '' });
+    if (typeof render === 'function') render();
+  }
+  return res;
 }
 
 function rankSort(a, b) {
@@ -5455,7 +5487,8 @@ function renderMetrics(counts, total, todayStr) {
 
   // Same calculations as the previous insights bar — display only
   const accounted = Math.max(0, total - (counts.unaccounted || 0));
-  const percent = total ? Math.round((accounted / total) * 100) : 100;
+  // Nobody assigned is not "100% accounted": the ring stays empty and says —.
+  const percent = total ? Math.round((accounted / total) * 100) : 0;
   const nextWeek = addDaysStr(todayStr, 7);
   const unaccounted = personnel.filter(isUnaccounted);
   const returningSoon = personnel.filter(p => p.status !== 'present' && p.to && p.to >= todayStr && p.to <= nextWeek);
@@ -5465,10 +5498,11 @@ function renderMetrics(counts, total, todayStr) {
     <circle class="ring-track" cx="32" cy="32" r="${R}" fill="none" stroke-width="6"/>
     <circle class="ring-val" cx="32" cy="32" r="${R}" fill="none" stroke-width="6" stroke-linecap="round"
       stroke-dasharray="${C.toFixed(2)}" stroke-dashoffset="${(C * (1 - percent / 100)).toFixed(2)}" transform="rotate(-90 32 32)"/>
-    <text x="32" y="37" text-anchor="middle">${percent}%</text>
+    <text x="32" y="37" text-anchor="middle">${total ? `${percent}%` : '—'}</text>
   </svg>`;
 
-  const needsSub = unaccounted.length ? escapeHtml(summarizePeople(unaccounted)) : 'All personnel accounted for';
+  const needsSub = unaccounted.length ? escapeHtml(summarizePeople(unaccounted))
+    : total ? 'All personnel accounted for' : 'No one on this roster yet';
   const primary = `<div class="dash-metrics-primary">
     <div class="dash-metric-card has-ring">${ring}
       <div>${total ? `<div class="dash-metric-num dash-metric-num-phone">${accounted}<span class="dash-metric-of">/${total}</span></div>` : ''}
@@ -5477,7 +5511,7 @@ function renderMetrics(counts, total, todayStr) {
     </div>
     <button type="button" class="dash-metric-card${unaccounted.length ? ' alert' : ''}" onclick="setQuickFilter('unaccounted')" title="${escapeHtml(summarizePeople(unaccounted) || 'All clear')}">
       <div><div class="dash-metric-num">${unaccounted.length}</div>
-      <div class="dash-metric-label">Needs Action</div>
+      <div class="dash-metric-label">Unaccounted</div>
       <div class="dash-metric-sub">${needsSub}</div></div>
     </button>
     <div class="dash-metric-card" title="${escapeHtml(summarizePeople(returningSoon) || 'None')}">
@@ -5499,7 +5533,7 @@ function renderReportPreview(counts, total) {
   const unitName = headerUnitName();
   const rows = [
     ['Assigned', total, ''],
-    ['Needs Action', counts.unaccounted || 0, counts.unaccounted ? 'warn' : ''],
+    ['Unaccounted', counts.unaccounted || 0, counts.unaccounted ? 'warn' : ''],
     ['Present (PDY)', counts.present || 0, ''],
     ['Leave & Pass', (counts.leave || 0) + (counts.pass || 0), ''],
     ['TDY / School', counts.tdy || 0, ''],
@@ -5897,7 +5931,7 @@ function renderSettings() {
       <section class="soldier-card">
         <h3>Backup</h3>
         ${settingsRow('Export backup', 'Full JSON snapshot of everything you can reach.', 'Export', 'exportBackup()')}
-        ${settingsRow('Import backup', 'Restore everything from a backup file.', 'Import', 'openRestoreModal()')}
+        ${isOwner ? settingsRow('Restore from backup…', "Replace this organization's data with a backup file. Owners only.", 'Restore', 'openRestoreModal()') : ''}
       </section>`;
   } else if (settingsSection === 'timezone') {
     body = `
@@ -6073,7 +6107,7 @@ async function dashCopyReport() {
     const btn = document.getElementById('dashCopyBtn');
     if (btn) {
       btn.textContent = 'Copied!';
-      setTimeout(() => { btn.textContent = 'Copy Report'; }, 1500);
+      setTimeout(() => { btn.textContent = 'Copy report'; }, 1500);
     }
   }
 }
@@ -6746,6 +6780,7 @@ async function deleteUnit(id) {
 // ─── Personnel Directory (full page) ───
 let directoryRows = [];
 
+let directoryLoadReq = 0;
 async function openDirectory(push = true) {
   closeSoldierPage(false);
   document.body.classList.remove('availability-active');
@@ -6758,7 +6793,12 @@ async function openDirectory(push = true) {
   syncNavActive();
   const view = document.getElementById('directoryView');
   view.innerHTML = '<div class="dash-section-empty">Loading directory…</div>';
-  const data = await api('GET', `/directory?unit=${currentUnit.id}`);
+  // A slower answer for the unit (or visit) before this one must not land here.
+  const req = ++directoryLoadReq;
+  const unitId = currentUnit.id;
+  const data = await api('GET', `/directory?unit=${unitId}`);
+  if (req !== directoryLoadReq || !currentUnit || currentUnit.id !== unitId
+      || !document.body.classList.contains('directory-active')) return;
   if (!data || data.error) {
     view.innerHTML = '<div class="dash-section-empty">Could not load the directory.</div>';
     return;
@@ -6956,8 +6996,25 @@ function renderAvailabilityResults() {
 // and picking from a row menu is the wrong interaction for that, so this is one
 // soldier at a time with two thumb-sized answers and no way to lose your place.
 // reasonFor: the status (late/excused/other) whose optional reason is being
-// asked for, or null.
-let formation = { ids: [], known: [], i: 0, asking: false, reasonFor: null, busy: false };
+// asked for, or null. untilFor: the status (leave/pass/tdy) whose end date is
+// being asked for, or null; untilDate is the date picked so far ('' = none).
+let formation = { ids: [], known: [], i: 0, asking: false, reasonFor: null,
+                  untilFor: null, untilDate: '', busy: false };
+
+// Leave, pass and TDY are the ones that run for days. Booking them today to
+// today made a soldier on two weeks' leave unaccounted again tomorrow, so
+// these ask one more thing: until when. "Today only" stays the one-tap answer.
+const FORMATION_MULTI_DAY = ['leave', 'pass', 'tdy'];
+
+// Pure: the to_date an "until when" answer books. No pick means today only;
+// a pick must be a real YYYY-MM-DD on or after today (the schedule route's
+// own rule), otherwise it is an error to show, never a silent today.
+function formationToDate(todayStr, picked) {
+  if (!picked) return { to: todayStr };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(picked)) return { error: 'Pick a date from the calendar.' };
+  if (picked < todayStr) return { error: 'The end date cannot be before today.' };
+  return { to: picked };
+}
 
 // Ordered by what is actually said at formation: late and excused first,
 // FTR last because it is the one you do not want to tap by reflex.
@@ -7010,7 +7067,7 @@ async function startFormation() {
   formation = {
     ids: split.queue.map(p => p.id),
     known: split.known.map(p => p.id),
-    i: 0, asking: false, reasonFor: null, busy: false
+    i: 0, asking: false, reasonFor: null, untilFor: null, untilDate: '', busy: false
   };
   document.body.classList.add('formation-active');
   renderFormation();
@@ -7033,16 +7090,23 @@ function formationAsk() {
 // minute ago makes the server delete that row (it never started), and booking
 // an absence over a Present overwrites the roster line the same way.
 function formationBack() {
-  if (formation.reasonFor) formation.reasonFor = null;
+  rpClose();
+  if (formation.untilFor) { formation.untilFor = null; formation.untilDate = ''; }
+  else if (formation.reasonFor) formation.reasonFor = null;
   else if (formation.asking) formation.asking = false;
   else if (formation.i > 0) formation.i--;
   renderFormation();
 }
 
 // Late, Excused and Other take an optional reason (REASON_FIELDS wording) in
-// one extra step; everything else saves on the tap.
+// one extra step; Leave, Pass and TDY ask until when; FTR saves on the tap.
 function formationPick(status) {
   if (formation.busy) return;
+  if (FORMATION_MULTI_DAY.includes(status)) {
+    formation.untilFor = status;
+    formation.untilDate = '';
+    return renderFormation();
+  }
   if (!REASON_FIELDS[status]) return formationMark(status);
   formation.reasonFor = status;
   renderFormation();
@@ -7054,6 +7118,20 @@ function formationSaveReason(skip) {
   const input = document.getElementById('fmReason');
   const notes = skip || !input ? '' : input.value.trim();
   formationMark(formation.reasonFor, notes);
+}
+
+// The picker writes the hidden #fmUntil and fires change; close it before the
+// re-render replaces the markup it was opened from.
+function formationUntilPicked(value) {
+  rpClose();
+  formation.untilDate = value || '';
+  renderFormation();
+}
+
+function formationSaveUntil(todayOnly) {
+  const pick = formationToDate(getTodayStr(), todayOnly ? '' : formation.untilDate);
+  if (pick.error) return renderFormation();   // the step already shows why
+  formationMark(formation.untilFor, '', pick.to);
 }
 
 // Who "Everyone else present" would mark: the rest of the queue that is still
@@ -7090,6 +7168,8 @@ async function formationRestPresent() {
   }
   formation.asking = false;
   formation.reasonFor = null;
+  formation.untilFor = null;
+  formation.untilDate = '';
   renderFormation();
 }
 
@@ -7097,7 +7177,7 @@ function formationPerson(index) {
   return personnel.find(p => p.id === formation.ids[index]);
 }
 
-async function formationMark(status, notes = '') {
+async function formationMark(status, notes = '', toDate = '') {
   if (formation.busy) return;          // a double-tap must not skip a soldier
   const p = formationPerson(formation.i);
   if (!p) return;
@@ -7109,12 +7189,12 @@ async function formationMark(status, notes = '') {
     const res = await apiUpdate(p);
     if (!res || res.error) { Object.assign(p, before); return formationFailed(); }
   } else {
-    // Today only. A snap count is evidence about this morning, not about next
-    // week — a real multi-day absence gets booked properly with its dates.
-    // POST .../schedule is idempotent on (person, status, from, to).
+    // From today; to today unless the "until when" step gave a later end
+    // (leave, pass, TDY). POST .../schedule is idempotent on (person, status,
+    // from, to), so a double tap books nothing more.
     const today = getTodayStr();
     const res = await api('POST', `/personnel/${p.id}/schedule`,
-                          { status, from_date: today, to_date: today, notes });
+                          { status, from_date: today, to_date: toDate || today, notes });
     if (!res || res.error) return formationFailed();
     // Mirror the row the server actually wrote rather than guessing at it.
     Object.assign(p, { status: res.status, from: res.from_date, to: res.to_date,
@@ -7123,6 +7203,8 @@ async function formationMark(status, notes = '') {
   formation.busy = false;
   formation.asking = false;
   formation.reasonFor = null;
+  formation.untilFor = null;
+  formation.untilDate = '';
   formation.i++;
   renderFormation();
 }
@@ -7190,6 +7272,30 @@ function formationReasonHTML(status) {
       </div>`;
 }
 
+// "Until when" for leave, pass and TDY: Today only is the default and one
+// tap; a later end comes from the shared picker in single-date mode, then one
+// Save that names the date so a mis-tapped day is seen before it is booked.
+function formationUntilHTML(status) {
+  const today = getTodayStr();
+  const picked = formation.untilDate;
+  const pick = picked ? formationToDate(today, picked) : null;
+  const label = STATUS_LABELS[status];
+  const until = pick && pick.to ? formatDateShort(pick.to) : '';
+  return `<div class="fm-until-form">
+        <input type="hidden" id="fmUntil" value="${escapeHtml(picked)}"
+               onchange="formationUntilPicked(this.value)">
+        ${pick && pick.error ? `<div class="fm-until-error" role="alert">${escapeHtml(pick.error)}</div>` : ''}
+        <div class="fm-actions">
+          ${until
+            ? `<button class="fm-btn" onclick="rpOpen(event, 'fmUntil', null, 'single')">Change date</button>
+               <button class="fm-btn fm-btn-present" onclick="formationSaveUntil(false)">${escapeHtml(label)} to ${until}</button>`
+            : `<button class="fm-btn" onclick="rpOpen(event, 'fmUntil', null, 'single')">Until a date&hellip;</button>
+               <button class="fm-btn fm-btn-present" onclick="formationSaveUntil(true)">Today only</button>`}
+        </div>
+        ${until ? `<button class="fm-until-today" onclick="formationSaveUntil(true)">Today only instead</button>` : ''}
+      </div>`;
+}
+
 function renderFormation() {
   const el = document.getElementById('formationOverlay');
   if (!el) return;
@@ -7198,7 +7304,7 @@ function renderFormation() {
   const p = formationPerson(formation.i);
   if (!p) { formation.i++; renderFormation(); return; }   // removed mid-formation
   const prev = formation.i > 0 ? formationPerson(formation.i - 1) : null;
-  const back = formation.reasonFor
+  const back = formation.reasonFor || formation.untilFor
     ? '<button class="fm-back" onclick="formationBack()">&larr; Pick another reason</button>'
     : formation.asking
     ? '<button class="fm-back" onclick="formationBack()">Cancel</button>'
@@ -7214,9 +7320,12 @@ function renderFormation() {
     <div class="fm-body">
       <div class="fm-head">
         ${formationCard(p)}
-        ${formation.asking && !formation.reasonFor ? '<div class="fm-sub">Why are they not here?</div>' : ''}
+        ${formation.asking && !formation.reasonFor && !formation.untilFor ? '<div class="fm-sub">Why are they not here?</div>' : ''}
+        ${formation.untilFor ? `<div class="fm-sub">${STATUS_LABELS[formation.untilFor]} until when?</div>` : ''}
       </div>
-      ${formation.reasonFor
+      ${formation.untilFor
+        ? formationUntilHTML(formation.untilFor)
+        : formation.reasonFor
         ? formationReasonHTML(formation.reasonFor)
         : formation.asking
         ? `<div class="fm-reasons">${FORMATION_REASONS.map(s =>
@@ -7501,8 +7610,13 @@ async function saveListEdit() {
 // confirm() everywhere; `body` is text unless {html: true} says the caller
 // already escaped it.
 let confirmResolve = null;
+let confirmDismissValue = false;
 
-function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, cancelLabel = 'Cancel' } = {}) {
+// dismissValue is what Esc or a click outside resolves to. It is the Cancel
+// button's false unless the caller's Cancel is itself an action (the report's
+// "Go mark them"), when dismissing has to mean "neither".
+function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, cancelLabel = 'Cancel', dismissValue = false } = {}) {
+  confirmDismissValue = dismissValue;
   document.getElementById('confirmCancelBtn').textContent = cancelLabel;
   document.getElementById('confirmTitle').textContent = title;
   const bodyEl = document.getElementById('confirmBody');
@@ -7523,6 +7637,8 @@ function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, ca
   okBtn.focus();
   return new Promise(resolve => { confirmResolve = resolve; });
 }
+
+function dismissConfirm() { settleConfirm(confirmDismissValue); }
 
 function settleConfirm(answer) {
   document.getElementById('confirmModal').classList.remove('active');
@@ -7915,6 +8031,8 @@ function openSoldierPage(id, push = true) {
   document.body.classList.remove('settings-active');
   if (push) pushAppRoute(currentUnit, 'soldier', id);
   document.body.classList.add('soldier-active');
+  // Opened from settings (via search) it must drop body.settings-mode too.
+  syncNavActive();
   renderSoldierPage();
   window.scrollTo({ top: 0 });
   // Load saved profile fields, then fill the inputs.
@@ -8187,8 +8305,8 @@ function renderSoldierPage() {
     <div class="soldier-panel" data-panel="absences" hidden>
       <div class="soldier-card">
         <div class="profile-abs-head">
-          <h3>Absences (TDY / Leave)</h3>
-          <button class="btn-small btn-add" onclick="openAbsenceModal()">+ Add Absence</button>
+          <h3>Absences</h3>
+          <button class="btn-small btn-add" onclick="openAbsenceModal()">+ Add absence</button>
         </div>
         <div id="profileAbsenceList" class="scheduled-event-list"></div>
       </div>
@@ -8320,7 +8438,7 @@ function openAbsenceModal(eventId = null) {
   if (!ev) { showToast('That absence is no longer on record.'); return; }
   editingAbsenceId = eventId;
   editingAbsenceNotes = ev.notes || '';
-  document.getElementById('tdyLeaveTitle').textContent = `Edit Absence — ${p.rank} ${p.last}`;
+  document.getElementById('tdyLeaveTitle').textContent = `Edit status · ${personLabel(p)}`;
   setAwayStatus(ev.status || 'tdy');
   pickSet('awaySchool', '');
   pickSet('awayLocation', '');
@@ -8538,12 +8656,12 @@ function render() {
   const isFiltered = !!term || activeQuickFilter !== 'all' || hideAccounted;
   const secCount = (shown, full) => (isFiltered && shown !== full) ? `${shown} of ${full}` : `${full}`;
 
-  // Needs Action — always first, always visible
+  // Unaccounted — always first, always visible
   const needsEmpty = isFiltered
     ? 'No matching personnel in this view.'
-    : 'All personnel accounted for. Nothing needs action. ✓';
+    : 'All personnel accounted for. ✓';
   const needsRows = unaccountedList.map(p => dashNeedsRow(p)).join('');
-  let html = dashSection('needs', 'Needs Action', 'sec-needs', needsRows, secCount(unaccountedList.length, counts.unaccounted), { empty: needsEmpty });
+  let html = dashSection('needs', 'Unaccounted', 'sec-needs', needsRows, secCount(unaccountedList.length, counts.unaccounted), { empty: needsEmpty });
 
   // Present for Duty — collapsed list beyond the first few
   if (presentList.length) {
@@ -8582,13 +8700,26 @@ function render() {
     ? '<div class="dash-section-empty">Loading roster\u2026</div>'
     : rosterNotice === 'error'
       ? '<div class="dash-section-empty">Could not load this roster. <button type="button" class="dash-more-btn" onclick="load()">Try again</button></div>'
-      : html;
+      : total ? html : emptyRosterHtml();
 
   updateSortHeaders();
   updateBulkBar();
 }
 
 // ─── Dashboard row + section builders ───
+// A roster with nobody on it: not "all accounted for", but the two ways to fill
+// it. Pure: tests/test_frontend_guards_js.py.
+function emptyRosterHtml() {
+  return `<div class="dash-roster-empty">
+    <p class="dash-roster-empty-title">No one on this roster yet</p>
+    <p class="dash-roster-empty-sub">Add people one at a time, or import a list from a spreadsheet.</p>
+    <div class="dash-roster-empty-actions">
+      <button type="button" class="dash-btn dash-btn-primary" onclick="openAddModal()">Add person</button>
+      <button type="button" class="dash-btn dash-btn-secondary" onclick="openImportModal()">Import a list</button>
+    </div>
+  </div>`;
+}
+
 function dashSection(key, title, secClass, rowsHtml, count, opts = {}) {
   const collapsed = collapsedSections.has(key);
   const bodyHtml = rowsHtml || `<div class="dash-section-empty">${opts.empty || 'None'}</div>`;
@@ -8667,7 +8798,7 @@ function dashNeedsRow(p) {
     <div>${dashName(p, i)}</div>
     <div class="dash-row-meta"><span>Not yet accounted for today${p.no_formation ? ' · not at formation' : ''}</span></div>
     <div class="dash-row-actions">
-      <button class="dash-btn dash-btn-secondary dash-btn-sm dash-btn-setstatus" onclick="openTdyLeave(${i})">Set Status</button>
+      <button class="dash-btn dash-btn-secondary dash-btn-sm dash-btn-setstatus" onclick="openTdyLeave(${i})">Set status…</button>
       <button class="dash-btn dash-btn-primary dash-btn-sm dash-btn-check"
               onclick="markPresentToday(${i})" title="Mark present" aria-label="Mark present">&#10003;</button>
     </div>
@@ -8717,8 +8848,8 @@ function dashAwayRow(p, todayStr) {
     <div class="dash-row-actions">${p.status === 'late' ? `<button class="dash-btn dash-btn-primary dash-btn-sm dash-btn-check"
               onclick="markPresent(${i})" title="Arrived: mark present" aria-label="Mark present">&#10003;</button>` : ''}${dashRowMenu([
       ['View profile', `openProfile(${i})`],
-      ['Mark Present', `markPresent(${i})`],
-      ['Update status…', `openTdyLeave(${i})`],
+      ['Mark present', `markPresent(${i})`],
+      ['Edit status…', `openUpdateStatus(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
     ${dashMobileDetail([escapeHtml(p.notes || ''), dateRange])}
@@ -8745,7 +8876,7 @@ function dashSchedRow(p) {
     </div>
     <div class="dash-row-actions">${dashRowMenu([
       ['View profile', `openProfile(${i})`],
-      ['Edit schedule…', `openTdyLeave(${i})`],
+      ['Set status…', `openTdyLeave(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
     ${dashMobileDetail(`Now: ${STATUS_LABELS[p.status] || escapeHtml(p.status)}`)}
@@ -9083,7 +9214,7 @@ function syncReasonField(status) {
     cfg.options.map(o => `<option value="${escapeHtml(o)}"></option>`).join('');
 }
 
-// { today: true } is the Running Late button: late only ever means today, so a
+// { today: true } is the Late button: late only ever means today, so a
 // tap resets both dates to today even over dates left from another status.
 // Opening an existing absence calls this without it and keeps its dates.
 function setAwayStatus(status, { today = false } = {}) {
@@ -9148,6 +9279,12 @@ function pickRender(base, keepValue) {
 function pickSet(base, value) { pickRender(base, value || ''); }
 
 // Persist any "Other" value the user ticked "Save to list" for.
+// A TDY list's order is the dropdown's order (CLAUDE.md, Data layer), so a new
+// entry goes on the end and nothing is re-sorted. Pure: tests/test_frontend_guards_js.py.
+function appendTdyEntries(list, additions) {
+  return [...(list || []), ...(additions || [])];
+}
+
 async function pickSaveCustoms(bases) {
   const additions = {};
   bases.forEach(base => {
@@ -9163,7 +9300,7 @@ async function pickSaveCustoms(bases) {
   if (!kinds.length) return;
   const payload = {};
   kinds.forEach(kind => {
-    tdyLists[kind] = [...tdyLists[kind], ...additions[kind]].sort((a, b) => a.localeCompare(b));
+    tdyLists[kind] = appendTdyEntries(tdyLists[kind], additions[kind]);
     payload[`tdy_${kind}`] = tdyLists[kind];
   });
   const saved = await api('PUT', `/settings?unit=${currentUnit.id}`, payload);
@@ -9204,23 +9341,25 @@ function updateNotesPreview() {
   document.getElementById('notesPreview').textContent = parts.join(' | ');
 }
 
-// ─── TDY / Leave Modal ───
+// ─── Status (absence) modal ───
 // fresh: a blank form for booking another absence (the soldier page's
 // "+ Add Absence"), instead of one pre-filled from the current absence.
 function openTdyLeave(i, fresh = false) {
   bulkTdyIds = [];
   tdyLeaveIndex = i;
+  absenceLookupReq++;      // a lookup for the last opening must not land here
+  absenceLookup = null;
   editingAbsenceId = null;
   editingAbsenceNotes = '';
   syncAbsenceEditMode();   // restores anything the edit mode hid
   resetRepeat();
   const p = personnel[i];
-  document.getElementById('tdyLeaveTitle').textContent = `${p.rank} ${lastFirst(p)}`;
+  document.getElementById('tdyLeaveTitle').textContent = `Status · ${personLabel(p)}`;
 
   // A present soldier opens with nothing picked: the leader has to choose,
   // rather than saving a TDY nobody meant because it was preselected.
   const status = (fresh || p.status === 'present') ? '' : p.status;
-  if (fresh) document.getElementById('tdyLeaveTitle').textContent = `Add Absence — ${p.rank} ${lastFirst(p)}`;
+  if (fresh) document.getElementById('tdyLeaveTitle').textContent = `Add absence · ${personLabel(p)}`;
 
   awayFrom = fresh ? '' : (p.from || '');
   awayTo = fresh ? '' : (p.to || '');
@@ -9255,8 +9394,34 @@ function openTdyLeave(i, fresh = false) {
   document.getElementById('tdyLeaveModal').classList.add('active');
 }
 
+// "Edit status…" on a soldier who is away. The modal opens pre-filled from
+// the roster cache, and Save must edit the absence that is running
+// (PUT /schedules/<id>) — a POST would book a second one, or with the same
+// dates hand back the existing row and change nothing. The running row is the
+// `active` one in GET /personnel/<id>/absences; saveTdyLeave() waits for this
+// lookup so a quick Save cannot slip through as a new booking.
+let absenceLookupReq = 0;
+let absenceLookup = null;
+function openUpdateStatus(i) {
+  openTdyLeave(i);
+  const p = personnel[i];
+  if (!p || p.status === 'present') return;
+  const req = ++absenceLookupReq;
+  absenceLookup = api('GET', `/personnel/${p.id}/absences`).then(res => {
+    if (req !== absenceLookupReq || tdyLeaveIndex !== i || personnel[i] !== p) return;
+    const ev = res && Array.isArray(res.absences) ? res.absences.find(a => a.state === 'active') : null;
+    if (!ev) return;   // nothing running after all: Save books a new absence
+    editingAbsenceId = ev.id;
+    editingAbsenceNotes = ev.notes || '';
+    document.getElementById('tdyLeaveTitle').textContent = `Edit status · ${personLabel(p)}`;
+    syncAbsenceEditMode();
+  }).finally(() => { if (req === absenceLookupReq) absenceLookup = null; });
+}
+
 function closeTdyLeaveModal() {
   document.getElementById('tdyLeaveModal').classList.remove('active');
+  absenceLookupReq++;
+  absenceLookup = null;
   tdyLeaveIndex = -1;
   bulkTdyIds = [];
   editingAbsenceId = null;
@@ -9312,7 +9477,7 @@ function nextQuickProposal() {
 
 function fillQuickProposal(pr) {
   const p = personnel.find(x => x.id === pr.person_id);
-  document.getElementById('tdyLeaveTitle').textContent = `Quick add — ${p.rank} ${lastFirst(p)}`;
+  document.getElementById('tdyLeaveTitle').textContent = `Quick add · ${personLabel(p)}`;
   setAwayStatus(pr.status);
   if (pr.status === 'tdy') {
     pickSet('awaySchool', pr.school);
@@ -9361,6 +9526,8 @@ async function saveTdyLeave() {
   sameDayDates();
   const problem = absenceFormProblem(awayStatus, awayFrom, awayTo);
   if (problem) { showToast(problem, 'info'); return; }
+  // Still finding which absence "Edit status…" is editing: wait for it.
+  if (absenceLookup) await absenceLookup;
   if (awayStatus === 'tdy') await pickSaveCustoms(['awaySchool', 'awayLocation']);
   if (bulkTdyIds.length) { await saveBulkTdyLeave(); return; }
   if (tdyLeaveIndex < 0) return;
@@ -9416,10 +9583,14 @@ async function clearSchedule() {
   const p = personnel[tdyLeaveIndex];
   if (!scheduledEventsFor(p).length) return;
   if (!await confirmDialog(`Clear all ${scheduledEventsFor(p).length} scheduled events for ${p.rank} ${p.last}?`, '', 'Clear')) return;
+  // api() returns null on any failure (and has said why): keep the rows the
+  // server did not delete rather than show them gone.
+  const kept = [];
   for (const event of scheduledEventsFor(p)) {
-    await api('DELETE', `/schedules/${event.id}`);
+    const res = await api('DELETE', `/schedules/${event.id}`);
+    if (!res || res.error) kept.push(event);
   }
-  p.scheduled_events = [];
+  p.scheduled_events = kept;
   renderScheduledEvents(p);
   render();
 }
@@ -9462,7 +9633,8 @@ async function deleteScheduledEvent(eventId) {
   if (tdyLeaveIndex < 0) return;
   const p = personnel[tdyLeaveIndex];
   const res = await api('DELETE', `/schedules/${eventId}`);
-  if (res && res.error) {
+  if (!res) return;   // api() has said why; the row stays
+  if (res.error) {
     showToast(res.error);
     return;
   }
@@ -9504,15 +9676,19 @@ function openAddModal() {
   editIndex = -1;
   document.getElementById('modalTitle').textContent = 'Add Person';
   document.getElementById('savePersonBtn').textContent = 'Save';
-  document.getElementById('addRank').value = 'CW2';
+  // No default rank: a wrong one defaulted in is worse than asking.
+  document.getElementById('addRank').value = '';
   document.getElementById('addLast').value = '';
   document.getElementById('addFirst').value = '';
+  clearFieldError('addRank');
   clearFieldError('addLast');
   clearFieldError('addFirst');
+  // POST /api/personnel takes no notes, so adding offers none; they are
+  // edited afterwards (present soldiers) or through the absence modal.
   document.getElementById('addNotes').value = '';
-  document.getElementById('addNotes').disabled = false;
+  document.getElementById('addNotes').style.display = 'none';
+  document.getElementById('addNotesLabel').style.display = 'none';
   document.getElementById('addNoFormation').checked = false;
-  document.getElementById('addNotesLabel').textContent = 'Notes (optional)';
   document.getElementById('deletePersonBtn').style.display = 'none';
   syncAddUnitSelect(currentUnit.id);
   document.getElementById('addModal').classList.add('active');
@@ -9529,10 +9705,13 @@ function openEditModal(i) {
   document.getElementById('addLast').value = p.last;
   document.getElementById('addFirst').value = p.first;
   document.getElementById('addNoFormation').checked = !!p.no_formation;
+  clearFieldError('addRank');
   clearFieldError('addLast');
   clearFieldError('addFirst');
   const notesEl = document.getElementById('addNotes');
   const notesLbl = document.getElementById('addNotesLabel');
+  notesEl.style.display = '';
+  notesLbl.style.display = '';
   if (p.status === 'present') {
     notesEl.value = p.notes || '';
     notesEl.disabled = false;
@@ -9540,7 +9719,7 @@ function openEditModal(i) {
   } else {
     notesEl.value = p.notes || '';
     notesEl.disabled = true;
-    notesLbl.textContent = 'Notes (managed via TDY / Leave modal)';
+    notesLbl.textContent = 'Notes (managed via Set status…)';
   }
   document.getElementById('deletePersonBtn').style.display = 'inline-block';
   syncAddUnitSelect(p.unit_id || currentUnit.id);
@@ -9574,7 +9753,7 @@ async function savePerson() {
   const first = document.getElementById('addFirst').value.trim();
   // Same rule the server applies; this half just says which field and why
   // without throwing away what is already typed into the other twenty.
-  let bad = '';
+  let bad = setFieldError('addRank', rank ? '' : 'Pick a rank.') ? '' : 'addRank';
   [['addLast', 'last', last], ['addFirst', 'first', first]].forEach(([el, field, value]) => {
     const msg = value ? validateField(field, value) : 'Required.';
     if (!setFieldError(el, msg) && !bad) bad = el;
@@ -9584,11 +9763,18 @@ async function savePerson() {
   const noFormation = document.getElementById('addNoFormation').checked;
   if (editIndex >= 0) {
     const p = personnel[editIndex];
+    const before = { rank: p.rank, last: p.last, first: p.first, no_formation: p.no_formation,
+                     notes: p.notes, unit_id: p.unit_id };
     p.rank = rank; p.last = last; p.first = first; p.no_formation = noFormation;
     if (p.status === 'present') p.notes = notes;
     const moved = addModalUnitId();
     if (moved !== p.unit_id) p.unit_id = moved;
-    await apiUpdate(p, { markPresent: false });
+    const saved = await apiUpdate(p, { markPresent: false });
+    // A failed save (api() has said why) keeps the modal open with what was
+    // typed, and the roster row as it was.
+    if (!saved || saved.error) { Object.assign(p, before); return; }
+    // The server's present mark, which this edit did not send, may be newer.
+    if (typeof saved.present_date === 'string') p.present_date = saved.present_date;
   } else {
     const newPerson = await api('POST', '/personnel', { rank, last, first, no_formation: noFormation,
                                                          unit_id: addModalUnitId() });
@@ -10112,7 +10298,9 @@ async function reportUnaccountedOk() {
     `${unaccounted.length} not yet accounted for`,
     `<p class="list-confirm-lead">They will be listed on an Unaccounted line in the report.</p>
      <ul class="list-confirm-names">${names}</ul>`,
-    'Include as Unaccounted', { html: true, cancelLabel: 'Go mark them' });
+    'Include as Unaccounted', { html: true, cancelLabel: 'Go mark them', dismissValue: null });
+  // Esc or a click outside chose neither: stay put, no report.
+  if (include === null) return false;
   if (!include) {
     dashGoAccountability();
     setQuickFilter('unaccounted');
@@ -10554,7 +10742,7 @@ function openBulkStatusModal(status) {
   bulkTdyIds = [...bulkSelected];
   tdyLeaveIndex = -1;
   document.getElementById('tdyLeaveTitle').textContent =
-    `${bulkTdyIds.length} selected personnel`;
+    `Status · ${bulkTdyIds.length} selected personnel`;
   pickSet('awaySchool', '');
   pickSet('awayLocation', '');
   document.getElementById('reasonInput').value = '';
@@ -10784,7 +10972,8 @@ async function addDutyEntry() {
 async function deleteDutyEntry(id) {
   if (!await confirmDialog('Remove this duty entry?', '', 'Remove')) return;
   const res = await api('DELETE', `/duty/${id}`);
-  if (res && res.error) {
+  if (!res) return;   // api() has said why; the entry stays
+  if (res.error) {
     showToast(res.error);
     return;
   }
@@ -10930,6 +11119,7 @@ let auditSort = { key: 'timestamp', dir: -1 };   // newest first
 let auditPage = 0;
 let auditFilters = { search: '', username: '', action: '' };
 
+let auditLoadReq = 0;
 async function openAuditLog(push = true) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
@@ -10944,7 +11134,12 @@ async function openAuditLog(push = true) {
   view.innerHTML = '<div class="dash-section-empty">Loading audit log…</div>';
   // Small table (hundreds of rows) — pull it all once, then sort/filter/page
   // in the browser so those act on the whole log, not just the current page.
-  const data = await api('GET', `/audit?unit=${currentUnit.id}&limit=5000`);
+  const req = ++auditLoadReq;
+  const unitId = currentUnit.id;
+  const data = await api('GET', `/audit?unit=${unitId}&limit=5000`);
+  // Discard an answer for a unit (or visit) the user has since left.
+  if (req !== auditLoadReq || !currentUnit || currentUnit.id !== unitId
+      || !document.body.classList.contains('audit-active')) return;
   if (!data || data.error) {
     view.innerHTML = '<div class="dash-section-empty">Could not load the audit log.</div>';
     return;
@@ -11466,7 +11661,7 @@ document.getElementById('tdyLeaveModal').addEventListener('click', function(e) {
 document.getElementById('reportModal').addEventListener('click', function(e) { if (e.target === this) closeReport(); });
 document.getElementById('addFirst').addEventListener('keydown', function(e) { if (e.key === 'Enter') savePerson(); });
 document.getElementById('listEditModal').addEventListener('click', function(e) { if (e.target === this) closeListEdit(); });
-document.getElementById('confirmModal').addEventListener('click', function(e) { if (e.target === this) settleConfirm(false); });
+document.getElementById('confirmModal').addEventListener('click', function(e) { if (e.target === this) dismissConfirm(); });
 
 // ─── Modals: one Escape, focus in and back ───
 // Every modal opens and closes by toggling .active, each from its own code, so
@@ -11480,7 +11675,7 @@ const MODAL_CLOSERS = {
   tdyLeaveModal: () => closeTdyLeaveModal(), historyModal: () => closeHistory(),
   dutyModal: () => closeDutyRoster(), listEditModal: () => closeListEdit(),
   rotationModal: () => closeRotationModal(),
-  confirmModal: () => settleConfirm(false),
+  confirmModal: () => dismissConfirm(),
   personDetailsModal: () => closePersonDetails(), inviteModal: () => closeInviteModal(),
   inviteLinkModal: () => closeInviteLinkModal(), userEditModal: () => closeUserEdit(),
   resetConfirmModal: () => closeResetConfirm(), restoreModal: () => closeRestoreModal(),
@@ -11628,10 +11823,10 @@ function billingBannerHtml(b) {
   const ext = b.extension_available === true ? link('Extend my trial 7 days', 'extendTrial()') : '';
   if (b.state === 'TRIAL') {
     const urgent = Number(b.days_left) <= 3 ? ' billing-banner-warn' : '';
-    return `<div class="billing-banner${urgent}" role="status">${days} left in your trial. ${link('Add billing details', 'openBillingPage()')}${ext}</div>`;
+    return `<div class="billing-banner${urgent}" role="status">Your account's free trial: ${days} left. ${link('Add a payment method', 'openBillingPage()')} to keep access.${ext}</div>`;
   }
   if (b.state === 'GRACE') {
-    return `<div class="billing-banner billing-banner-danger" role="alert">Your trial ended. ${days} until access is paused. ${link('Choose a plan', 'openBillingPage()')}${ext}</div>`;
+    return `<div class="billing-banner billing-banner-danger" role="alert">Your account's free trial ended. ${days} until your access is paused. ${link('Choose a plan', 'openBillingPage()')}${ext}</div>`;
   }
   if (b.state === 'PAST_DUE') {
     return `<div class="billing-banner billing-banner-warn" role="alert">We couldn't process your last payment. ${link('Update your card', 'openBillingPortal()')}</div>`;
@@ -11657,7 +11852,7 @@ function billingPlanCards(b, compact) {
 }
 
 function pricingScreenHtml(b) {
-  const heading = b && b.reason === 'payment_required' ? 'Your subscription is no longer active.' : 'Your trial has ended.';
+  const heading = b && b.reason === 'payment_required' ? 'Your subscription is no longer active.' : 'Your account\'s free trial has ended.';
   const portal = b && b.portal_available === true
     ? '<button type="button" class="billing-banner-link" onclick="openBillingPortal()">Manage billing</button>'
       + '<button type="button" class="billing-banner-link" onclick="syncBillingWithStripe()">Already paid? Check with Stripe</button>' : '';
@@ -12046,7 +12241,7 @@ async function maybeShowBillingModal() {
   try { localStorage.setItem(BILLING_MODAL_KEY + currentUser.id, today); } catch (e) {}
   const ext = b.extension_available
     ? '<p><button type="button" class="billing-banner-link" onclick="settleConfirm(false); extendTrial()">Extend my trial 7 days</button></p>' : '';
-  const body = `<p class="list-confirm-lead">Your trial ends ${escapeHtml(billingDate(b.trial_ends_at))}. Pick a plan to keep your roster and everything in it.</p>${ext}`;
+  const body = `<p class="list-confirm-lead">Your account's free trial ends ${escapeHtml(billingDate(b.trial_ends_at))}. Billing is per account: this is your own access, not your unit's. Choose a plan to keep it.</p>${ext}`;
   const choose = await confirmDialog('Keep your access', body, 'Choose a plan', { html: true });
   if (choose) openBillingPage();
 }
@@ -12091,6 +12286,11 @@ async function retryInactiveAccount() {
 function showAppScreen(screen) {
   if (accountInactive) { showInactiveAccountScreen(); return; }
   rememberProfileDraft();
+  // Home and /admin belong to no unit. A unit left in currentUnit (Back from a
+  // unit page) would make Forward think it was already showing, and make
+  // search and the account menu skip entering the user's own unit
+  // (goToSettings/goToPage).
+  if (screen === 'home' || screen === 'admin') currentUnit = null;
   document.body.classList.add('app-authenticated');
   document.body.classList.toggle('dash-active', screen === 'platoon');
   if (screen !== 'platoon') {
@@ -12124,9 +12324,30 @@ function showAppScreen(screen) {
 
 function showCreateUnitScreen() {
   showAppScreen('createUnit');
+  document.getElementById('inviteDeadEnd').style.display = 'none';
+  document.getElementById('createUnitCard').style.display = '';
   const sel = document.getElementById('newUnitKind');
   sel.innerHTML = UNIT_KINDS.map(k => `<option value="${k}">${kindLabel(k)}</option>`).join('');
   document.getElementById('newUnitName').focus();
+}
+
+// The invite presented at sign-in could not be redeemed (invite_status from
+// /api/auth/sync). Same screen as "Name your unit", the other card shown.
+function showInviteDeadEnd() {
+  showAppScreen('createUnit');
+  document.getElementById('createUnitCard').style.display = 'none';
+  document.getElementById('inviteDeadEnd').style.display = '';
+}
+
+function inviteDeadEndSignOut() {
+  clearInviteToken();
+  doLogout();
+}
+
+function inviteDeadEndCreate() {
+  clearInviteToken();
+  if (currentUser) delete currentUser.invite_status;
+  showCreateUnitScreen();
 }
 
 async function createRootUnit() {
@@ -12158,6 +12379,13 @@ function showLoginScreen(view) {
   document.body.classList.remove('formation-active');
   syncModalIsolation();
   currentUser = null;
+  // The signed-out account's data goes with it (as showInactiveAccountScreen()
+  // does): the next sign-in on this machine must not see its roster or tree.
+  currentUnit = null;
+  personnel = [];
+  personnelUnitId = null;
+  units = [];
+  bulkSelected.clear();
   authView = view || 'signin';
   document.body.classList.remove('app-authenticated');
   document.getElementById('loginScreen').style.display = 'flex';
@@ -12959,17 +13187,24 @@ async function syncClerkUser() {
   let res = await post();
   // A stale session cookie (see refreshClerkSession()): refresh and resend.
   if (res.status === 401 && await refreshClerkSession()) res = await post();
-  if (res.status === 503) {
+  // Any 5xx, or a body that is not JSON (the tunnel's HTML 502 page while a
+  // deploy restarts the app), is the server being unreachable, not an answer:
+  // retry once, then say so plainly rather than "Unexpected token '<'".
+  const isJson = (r) => (r.headers.get('content-type') || '').includes('application/json');
+  if (res.status >= 500 || !isJson(res)) {
     await new Promise(r => setTimeout(r, 1500));
     res = await post();
   }
-  const data = await res.json();
-  if (data && data.code === 'account_inactive') { showInactiveAccountScreen(); return null; }
+  const data = (res.status < 500 && isJson(res)) ? await res.json().catch(() => null) : null;
+  if (!data) throw new Error("Can't reach the server — try again.");
+  if (data.code === 'account_inactive') { showInactiveAccountScreen(); return null; }
   // Signup is self-serve now: a Clerk account with no app account gets one and
   // lands on the create-unit screen, so nothing here signs anybody back out.
   if (!res.ok) throw new Error(data.error || 'Unable to sync the Clerk user with the app.');
   accountInactive = false;
-  clearInviteToken();
+  // An invite that could not be redeemed keeps its token until the dead-end
+  // message has been shown and answered (showInviteDeadEnd()).
+  if (!data.invite_status) clearInviteToken();
   return data;
 }
 
@@ -13090,6 +13325,9 @@ function routeAfterLogin() {
     // /admin again and Back walks straight back into it.
     history.replaceState({ section: 'home' }, '', '/');
   }
+  // An invite link that was expired, used or unknown: say so before offering
+  // to start a new organization, or the invitee founds a stray one by mistake.
+  if (currentUser && currentUser.needs_unit && currentUser.invite_status) { showInviteDeadEnd(); return; }
   if (currentUser && currentUser.needs_unit) { showCreateUnitScreen(); return; }
   // Above the home-screen early return: home is where most sign-ins land, and
   // below it the modal would only ever have fired on a unit-scoped route.
@@ -13915,7 +14153,11 @@ window.addEventListener('popstate', () => {
       else if (route.section === 'settings') openSettings(false, route.sub);
       else if (route.section === 'units') openUnits(false);
       else if (LIST_PAGES[route.section]) openTdyLists(route.section, false);
-    } else if (wantSoldier != null) {
+      return;
+    }
+    // Same unit: whatever screen was up (home, admin) gives way to the unit's.
+    showAppScreen('platoon');
+    if (wantSoldier != null) {
       openSoldierPage(wantSoldier, false);
     } else if (route.section === 'directory') {
       openDirectory(false);
@@ -13983,12 +14225,13 @@ function resetDay() {
 function closeResetConfirm() { document.getElementById('resetConfirmModal').classList.remove('active'); }
 async function confirmReset() {
   closeResetConfirm();
-  await api('POST', '/reset', { unit_id: currentUnit.id });
+  const res = await api('POST', '/reset', { unit_id: currentUnit.id });
+  if (!res) return;   // api() has said why; nothing was cleared
   personnel.forEach(p => { if (p.status === 'present') p.present_date = ''; });
   render();
 }
 
-// ─── Swipe right on a Needs-Action row to mark present ───
+// ─── Swipe right on an Unaccounted row to mark present ───
 (function initSwipe() {
   let touchStartX = 0, touchStartY = 0, touchTarget = null;
   document.addEventListener('touchstart', e => {
@@ -14001,7 +14244,8 @@ async function confirmReset() {
     const dx = e.changedTouches[0].clientX - touchStartX;
     const dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
     if (dx > 60 && dy < 40) {
-      const btn = [...touchTarget.querySelectorAll('button')].find(b => b.textContent.trim() === 'Mark Present');
+      // The row's ✓ (markPresentToday), the only .dash-btn-check a needs row has.
+      const btn = touchTarget.querySelector('.dash-btn-check');
       if (btn) btn.click();
     }
     touchTarget = null;
@@ -14118,7 +14362,7 @@ async function importBackup() {
   const file = document.getElementById('restoreFile').files[0];
   const msgEl = document.getElementById('restoreMsg');
   if (!file) { showRestoreMsg('Please select a backup file.', '#ff7675'); return; }
-  if (!await confirmDialog('Overwrite ALL current data?', 'Everything in the app right now is replaced by the contents of the backup file.', 'Overwrite')) return;
+  if (!await confirmDialog('Restore from this backup?', "This replaces this organization's units, personnel and absences with the contents of the backup file. It cannot be undone.", 'Restore')) return;
   try {
     const text = await file.text();
     const payload = JSON.parse(text);
@@ -14225,21 +14469,21 @@ initApp();
 <!-- Reset Confirmation Modal -->
 <div class="modal-overlay" id="resetConfirmModal">
   <div class="modal" role="dialog" aria-modal="true" style="max-width:360px;">
-    <h2>&#9888; Reset Day</h2>
+    <h2>&#9888; Clear today's marks</h2>
     <p style="font-size:0.9em;color:var(--cp-muted);margin-bottom:10px;">This will clear all present markings. Everyone will need to be marked present again.</p>
     <div id="resetSummary" class="cp-notice" style="margin-bottom:14px;line-height:1.8;"></div>
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeResetConfirm()">Cancel</button>
-      <button class="btn-small btn-add" onclick="confirmReset()">Reset</button>
+      <button class="btn-small btn-danger" onclick="confirmReset()">Clear today's marks</button>
     </div>
   </div>
 </div>
 
-<!-- Import Backup Modal -->
+<!-- Restore from backup (owners only) -->
 <div class="modal-overlay" id="restoreModal">
   <div class="modal" role="dialog" aria-modal="true" style="max-width:380px;">
-    <h2>&#128228; Import Backup</h2>
-    <p class="cp-notice cp-notice-warn" style="margin-bottom:12px;">&#9888; This will overwrite all personnel, settings, and users with the backup data.</p>
+    <h2>&#128228; Restore from backup</h2>
+    <p class="cp-notice cp-notice-warn" style="margin-bottom:12px;">&#9888; This replaces this organization's units, personnel and absences with the backup's.</p>
     <label style="display:block;margin-bottom:6px;">Select backup file (.json)</label>
     <input type="file" id="restoreFile" accept=".json" style="width:100%;padding:8px;background:var(--cp-input);border:1px solid var(--cp-border);border-radius:var(--cp-radius);color:var(--cp-text);margin-bottom:12px;">
     <div id="restoreMsg" style="display:none;margin-bottom:10px;font-size:0.85em;"></div>

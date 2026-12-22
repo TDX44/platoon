@@ -165,14 +165,15 @@ def tags(html):
 
 
 def test_banner_copy(out):
-    assert '9 days left in your trial' in out['trial']['banner'] and 'Add billing details' in out['trial']['banner']
+    assert "Your account's free trial: 9 days left." in out['trial']['banner'] and 'Add a payment method' in out['trial']['banner']
+    assert 'to keep access.' in out['trial']['banner'], 'the banner says what the payment method is for'
     assert 'Extend my trial 7 days' in out['trial']['banner']
     assert '1 day left' in out['trial_last_day']['banner'] and '1 days' not in out['trial_last_day']['banner']
     assert 'billing-banner-warn' in out['trial_urgent']['banner'], 'the last three days turn the banner to the warning colour'
     assert 'billing-banner-warn' not in out['trial']['banner']
     assert 'Extend my trial' not in out['trial_urgent']['banner'], 'no extension link once it is used'
     g = out['grace']['banner']
-    assert 'Your trial ended' in g and '2 days until access is paused' in g and 'Choose a plan' in g and 'billing-banner-danger' in g, g
+    assert "Your account's free trial ended" in g and '2 days until your access is paused' in g and 'Choose a plan' in g and 'billing-banner-danger' in g, g
     assert 'Extend my trial 7 days' in g and 'Extend my trial' not in out['grace_no_ext']['banner']
     p = out['past_due']['banner']
     assert "couldn't process your last payment" in p and 'Update your card' in p and 'openBillingPortal()' in p, p
@@ -182,7 +183,7 @@ def test_banner_copy(out):
 
 def test_pricing_screen(out):
     h = out['locked_trial']['pricing']
-    assert 'Your trial has ended.' in h, h
+    assert "Your account's free trial has ended." in h, h
     assert 'data-key="platoon_leader_monthly"' in h and 'data-key="platoon_leader_annual"' in h, h
     assert 'startCheckout(this.dataset.key)' in h, h
     assert '$2.99' in h and '$19.99' in h and 'Save 44%' in h, h
