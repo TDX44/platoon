@@ -10,6 +10,9 @@ that live in the web client's `index.html`, ported to Swift:
   and the home screen's card/status numbers
 - the report text (`buildReport`, Detailed and Strength, BY UNIT)
 - profile field validation (`validateField`, `normalizeField`, phone helpers)
+- the roster's sections, search and away rows, and what marking a soldier present
+  would do (`rosterSections`, `awayDetail`, `markPresentPlan`)
+- the status form: what is missing, the dates and the request (`AbsenceDraft`)
 - `DutyDay`: today's date on the organization's clock (`Me.timezone`)
 
 Foundation only, no UIKit or SwiftUI, so it builds and tests on Linux.
@@ -21,7 +24,8 @@ Background for every rule is in `CLAUDE.md` and `mobile/NATIVE_PLAN.md`.
 function in `index.html` that a test under `tests/` runs with node
 (`test_formation_order.py`, `test_report_js.py`, `test_unit_tree_js.py`,
 `test_org_chart_js.py`, `test_validation.py`). The XCTests port those cases
-one for one. `Tests/PlatoonCoreTests/JSExpected.swift` holds output printed by
+one for one. (The roster sections and the status form have no JS test; their
+XCTests were written from `render()`, `dashAwayRow()` and the absence modal.) `Tests/PlatoonCoreTests/JSExpected.swift` holds output printed by
 the JS itself (whole report texts, the validation table): if you change a rule
 in `index.html`, change it here too and regenerate those values from the JS
 with `python3 mobile/native/PlatoonCore/scripts/gen_js_expected.py`,
