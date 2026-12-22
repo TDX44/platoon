@@ -1,0 +1,155 @@
+import PlatoonCore
+import SwiftUI
+
+/// Today's accountability for the unit you lead, and every unit below it: which
+/// one is short, and the way into its roster.
+struct HomeView: View {
+    @Environment(SessionModel.self) private var session
+    let me: Me
+    let topId: Int
+    let open: (Route) -> Void
+
+    private struct Node: Identifiable {
+        let unit: OrgUnit
+        let depth: Int
+        var id: Int { unit.id }
+    }
+
+    /// Everything below the top unit, depth first, children in name order. The
+    /// top unit is the status card.
+    private func nodes(_ tree: UnitTree) -> [Node] {
+        var out: [Node] = []
+        func walk(_ id: Int, _ depth: Int) {
+            for child in tree.unitChildren(id) {
+                out.append(Node(unit: child, depth: depth))
+                walk(child.id, depth + 1)
+            }
+        }
+        walk(topId, 0)
+        return out
+    }
+
+    /// An empty unit says "0 personnel": "0 / 0" reads as a unit that is short.
+    private func counts(_ id: Int, _ tree: UnitTree) -> UnitCardCounts {
+        let n = tree.unitHeadcount(id)
+        return n == 0 ? .headcount(0) : unitCardCounts(headcount: n, today: session.todayCounts(id))
+    }
+
+    var body: some View {
+        let tree = session.unitTree
+        let top = tree.unitById(topId)
+        List {
+            if let error = session.unitsError {
+                StaleSection(message: error, since: session.unitsLoadedAt) { await session.refreshUnits() }
+            }
+            Section {
+                StatusCard(day: session.dutyDay.label(for: session.today),
+                           status: homeStatus(headcount: tree.unitHeadcount(topId), today: session.todayCounts(topId)),
+                           start: { open(.unit(topId)) })
+            }
+            Section("Units") {
+                ForEach(nodes(tree)) { node in
+                    NavigationLink(value: Route.unit(node.id)) {
+                        UnitRow(unit: node.unit, depth: node.depth, counts: counts(node.id, tree))
+                    }
+                    .accessibilityIdentifier("unit-\(node.id)")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
+        .noticeBar(session.notices)
+        .refreshable { await Task { await session.refreshUnits() }.value }
+    }
+}
+
+/// `homeStatusHtml()`: the day, how many are accounted for, and the one way to
+/// start.
+private struct StatusCard: View {
+    let day: String
+    let status: HomeStatus
+    let start: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(day).font(.subheadline).foregroundStyle(.secondary)
+            switch status {
+            case .empty:
+                Text("No one on the roster yet").font(.title2.bold())
+                Text("Add your people at app.platoonmanager.com on a computer to start taking accountability.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            case .headcount(let n):
+                Text("\(n) personnel").font(.title.bold())
+            case .counts(let accounted, let total, let unaccounted, let percent):
+                Text("\(Text("\(accounted)").font(.largeTitle.bold())) of \(total) accounted")
+                    .font(.title3)
+                    .monospacedDigit()
+                AccountedBar(percent: percent, done: unaccounted == 0)
+                if unaccounted > 0 {
+                    Badge("\(unaccounted) unaccounted", style: "unaccounted")
+                } else {
+                    Badge("Everyone accounted for", style: "present")
+                }
+            }
+            Button(status.primaryAction, action: start)
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("open-top-unit")
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+/// `orgChartHtml()`'s phone row: kind and name, accounted / total, the
+/// unaccounted badge, a thin bar.
+private struct UnitRow: View {
+    let unit: OrgUnit
+    let depth: Int
+    let counts: UnitCardCounts
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+            layout {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(kindLabel(unit.kind)).font(.caption).foregroundStyle(.secondary)
+                    Text(unit.name).font(.body.weight(.medium))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                numbers
+            }
+            if case .today(_, let total, let unaccounted, let percent) = counts, total > 0 {
+                AccountedBar(percent: percent, done: unaccounted == 0)
+            }
+        }
+        .padding(.leading, CGFloat(min(depth, 5)) * (typeSize.isAccessibilitySize ? 8 : 16))
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    @ViewBuilder
+    private var numbers: some View {
+        switch counts {
+        case .headcount(let n):
+            Text("\(n) personnel").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+        case .today(let accounted, let total, let unaccounted, _):
+            VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
+                Text("\(accounted) / \(total)").font(.subheadline.weight(.semibold)).monospacedDigit()
+                if unaccounted > 0 { Badge("\(unaccounted) unaccounted", style: "unaccounted") }
+            }
+        }
+    }
+
+    private var spoken: String {
+        let who = "\(unit.name), \(kindLabel(unit.kind))"
+        switch counts {
+        case .headcount(let n):
+            return "\(who), \(n) personnel"
+        case .today(let accounted, let total, let unaccounted, _):
+            return "\(who), \(accounted) of \(total) accounted" + (unaccounted > 0 ? ", \(unaccounted) unaccounted" : "")
+        }
+    }
+}

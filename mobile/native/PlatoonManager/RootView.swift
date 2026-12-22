@@ -13,7 +13,11 @@ struct RootView: View {
                 .controlSize(.large)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .signedOut:
+            #if DEBUG
+            if session.auth is DemoAuth { DemoSignedOutView() } else { SignInView() }
+            #else
             SignInView()
+            #endif
         case .needsUnit:
             NeedsUnitView()
         case .inviteDead:
@@ -25,7 +29,7 @@ struct RootView: View {
         case .unavailable(let message):
             UnavailableView(message: message)
         case .ready(let me):
-            RosterView(me: me)
+            MainView(me: me, units: session.units)
         }
     }
 }

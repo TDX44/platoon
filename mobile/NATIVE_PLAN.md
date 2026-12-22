@@ -23,7 +23,8 @@ in a Linux session.
 - **Location:** a new Xcode project at `mobile/native/` (`PlatoonManager.xcodeproj`).
   The Capacitor shell in `mobile/ios/` stays until the native app reaches the
   Phase 2 line below, then is deleted in its own PR.
-- **Not native, ever (opens the website in `SFSafariViewController`):**
+- **Not native, ever (use the website, on a computer; the app says so in words
+  and never links there, because the site would open with billing reachable):**
   billing (Apple wants in-app purchase for anything sold inside an app, so the
   app shows no prices and no Stripe links at all), backup/restore, the
   platform admin dashboard, logo upload, alpha-roster import.
@@ -52,7 +53,7 @@ Responses are JSON. Errors are `{"error": "...", "field"?: "..."}`.
 | After sign-in | `POST /api/auth/sync` |
 | Unit tree + today's counts | `GET /api/units` (each unit: `present`, `unaccounted`) |
 | Roster | `GET /api/personnel?unit=<id>` (rows + their live `scheduled_events`) |
-| Mark present / undo | `PUT /api/personnel/<id>` (`status: 'present'`, `present_date`) |
+| Mark present / undo | `PUT /api/personnel/<id>` (`status: 'present'`, `present_date`; with `only_if_unaccounted: true` for a plain mark, so it can never end an absence somebody else just booked: the reply then says `skipped`; with `seen_status`, `seen_from_date` and `seen_to_date` when it does end one, so the server can answer 409 if a different absence is running by then) |
 | Book / edit / cancel an absence | `POST /api/personnel/<id>/schedule`, `PUT`/`DELETE /api/schedules/<id>`, `DELETE /api/schedules/series/<id>` |
 | Absence history | `GET /api/personnel/<id>/absences` |
 | Soldier profile | `GET`/`PUT /api/personnel/<id>/profile` |
@@ -83,6 +84,8 @@ drift; the JS tests are the specification.
 | Report text (Detailed / Strength, BY UNIT) | `buildReport()` and helpers | `tests/test_report_js.py` |
 | Same-day late/excused | `isSameDayState()` | none (one line; port it with the roster) |
 | Reason box wording per status | `REASON_FIELDS` | none (copy as-is) |
+| Roster sections, away row, marking present | `render()`, `dashAwayRow()`, `markPresent()` | none; `RosterSectionsTests` is the Swift side |
+| The absence form and its payload | `absenceFormProblem()`, `saveTdyLeave()` | none; `AbsenceFormTests` is the Swift side |
 | Unit tree helpers, rolled-up counts | `unitById()`, `unitTodayCounts()` and friends | `tests/test_unit_tree_js.py` |
 | Field validation | `validateField()`, `normalizeField()` | `tests/test_validation.py` (also mirrors `validation.py`) |
 
@@ -91,15 +94,16 @@ The duty day is the organization's, not the phone's: use `/api/me`'s
 
 ## Phases
 
-**Phase 0: spike (prove the plumbing, nothing else).** New project, Clerk SDK,
+**Phase 0: spike (prove the plumbing, nothing else). Done.** New project, Clerk SDK,
 email + Google sign-in, `POST /api/auth/sync`, `GET /api/me`, then list the
 roster for the user's unit as plain text. Ship to TestFlight as the next build
 number. If `azp` or the redirect fails, stop and fix the setup above.
 
-**Phase 1: the morning.** Native look throughout: large titles, system
+**Phase 1: the morning. Built** (see `native/README.md`). Native look throughout: large titles, system
 font, SF Symbols, haptics, pull-to-refresh, swipe actions.
 - Home: the unit tree with today's present/assigned and unaccounted badges.
-- Accountability roster: sections Needs Action, Present, Away, FTR, Scheduled.
+- Accountability roster: sections Unaccounted, Present for Duty, Away but
+  Accounted For, FTR, Scheduled (the web app's names).
   Swipe right (or tap the tick) to mark present, with undo.
 - Set status sheet: status, native date range, reason (from `REASON_FIELDS`).
 - Soldier detail: status, absence history, edit/cancel an absence.
@@ -113,10 +117,13 @@ to history), report history. When Phase 2 is on TestFlight, delete
 **Phase 3: the rest of daily use.** Directory (tap to call/text), availability,
 duty roster, profile editing, notification preferences, quick add.
 
-Everything else opens the website in `SFSafariViewController`.
+Everything else stays on the website.
 
 ## Testing
 
 - XCTest for every ported rule, using the JS tests' cases.
-- A UI test that signs in with a test account and marks one soldier present.
+- The roster store against a stand-in server (`Demo/DemoServer.swift`) that
+  answers like `server.py`, failures included.
+- A UI test in demo mode: open a unit, mark present, undo, book leave. It never
+  signs in, so no test can touch real data.
 - Each phase ends with a TestFlight build installed on a real phone.
