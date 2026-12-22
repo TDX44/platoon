@@ -164,7 +164,8 @@ in demo mode by itself when it hosts unit tests. CI runs none of these.
 
 1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`. It must be **higher than
    every build already uploaded** for `com.platoonmanager.app`, whichever
-   project made it: the Capacitor app reached **8**, so native starts at **9**.
+   project made it: the Capacitor app reached **8**, native **9** was Phase 1 and
+   **10** is Phase 2.
    Run `xcodegen` again.
 2. Run destination **Any iOS Device (arm64)** → **Product → Archive**.
 3. Organizer → **Distribute App → App Store Connect → Upload**, defaults.
