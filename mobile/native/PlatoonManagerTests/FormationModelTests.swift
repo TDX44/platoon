@@ -377,6 +377,22 @@ final class FormationFailureTests: FormationTestCase {
         XCTAssertEqual(model.phase, .finished)
     }
 
+    func testABookingOverAnAbsenceThatHeldWithoutAnAnswerMovesOn() async {
+        server.book(id("Fairmount"), "leave", from: store.today, to: server.day(14))
+        await store.refresh()
+        book("late")
+        for _ in 0..<400 where model.busy != nil { try? await Task.sleep(for: .milliseconds(5)) }
+        guard case .replace(let running, let draft, let person)? = model.question else { return XCTFail("no question") }
+        model.question = nil
+        server.fault = .lost
+        model.endAndBook(running, draft, person)
+        await answered()
+        XCTAssertEqual(server.person(named: "Fairmount").status, "late")
+        XCTAssertNil(model.problems[id("Fairmount")])
+        XCTAssertEqual(card, "Greystone", "it is saved, so the next soldier is up")
+        XCTAssertEqual(model.step, .card)
+    }
+
     func testASoldierBeingSavedCannotBeAnsweredTwice() async {
         let gate = Gate()
         server.onArrival = { if $0.isWrite { await gate.hold() } }
@@ -455,6 +471,34 @@ final class FormationFailureTests: FormationTestCase {
         tap(model.present)
         await answered()
         XCTAssertTrue(model.isComplete)
+    }
+
+    func testExitDoesNotStopEveryoneElse() async throws {
+        var isOpen = false
+        server.onArrival = { if $0.isWrite { while !isOpen { try? await Task.sleep(for: .milliseconds(5)) } } }
+        let ids = try XCTUnwrap(everyoneIds())
+        let marking = model.everyonePresent(ids)
+        for _ in 0..<400 where requests("PUT").count < FormationModel.requestsAtOnce { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(requests("PUT").count, FormationModel.requestsAtOnce, "the others are still waiting")
+        model.close()
+        isOpen = true
+        await marking?.value
+        await settle()
+        for id in ids { XCTAssertTrue(isPresentToday(store.person(id)!, today: store.today)) }
+        XCTAssertEqual(requests("PUT").count, ids.count)
+    }
+
+    func testANewDutyDayStopsEveryoneElse() async throws {
+        var isOpen = false
+        server.onArrival = { if $0.isWrite { while !isOpen { try? await Task.sleep(for: .milliseconds(5)) } } }
+        let ids = try XCTUnwrap(everyoneIds())
+        let marking = model.everyonePresent(ids)
+        for _ in 0..<400 where requests("PUT").count < FormationModel.requestsAtOnce { try? await Task.sleep(for: .milliseconds(5)) }
+        clock.now = clock.now.addingTimeInterval(24 * 3600)
+        isOpen = true
+        await marking?.value
+        await settle()
+        XCTAssertLessThanOrEqual(requests("PUT").count, FormationModel.requestsAtOnce, "yesterday's yes marks nobody today")
     }
 
     func testActuallyHereAsksFirst() async throws {

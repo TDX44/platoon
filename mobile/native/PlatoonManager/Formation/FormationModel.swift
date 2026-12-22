@@ -114,8 +114,8 @@ final class FormationModel: Identifiable {
         return Task { await load(saying: "It's a new duty day, \(label). The queue starts again from today's roster.") }
     }
 
-    /// The screen is gone. What is still being saved goes on, and what fails is
-    /// said on the roster.
+    /// The screen is gone. What is still being saved goes on, the rest of
+    /// "Everyone else present" included, and what fails is said on the roster.
     func close() { round += 1 }
 
     var current: Person? { run.current.flatMap(store.person) }
@@ -300,7 +300,7 @@ final class FormationModel: Identifiable {
             guard mine == round else { return }
             busy = nil
             problems[p.id] = why
-            if why != nil { show(.card) } else if case .saved = outcome { next() }
+            if why != nil { show(.card) } else if outcome != .sessionEnded { next() }
         }
     }
 
@@ -350,13 +350,16 @@ final class FormationModel: Identifiable {
         if rest.count > 1 { question = .everyone(rest.map(\.id)) }
     }
 
-    /// Marks those the question counted, a few at a time.
+    /// Marks those the question counted, a few at a time. The leader has said
+    /// yes to all of them, so leaving the screen stops nobody's mark; only a new
+    /// duty day does: that was not what they agreed to.
     @discardableResult
     func everyonePresent(_ asked: [Int]) -> Task<Void, Never>? {
         guard phase == .asking, busy == nil, onToday() else { return nil }
         let rest = remaining.map(\.id).filter(asked.contains)
         guard !rest.isEmpty else { return nil }
         let mine = round
+        let confirmedOn = day
         busy = .marking(done: 0, of: rest.count)
         return Task {
             var waiting = rest[...]
@@ -365,7 +368,9 @@ final class FormationModel: Identifiable {
             var failed: [Int: String] = [:]
             let workers = (0..<Self.requestsAtOnce).map { _ in
                 Task {
-                    while mine == round, let id = waiting.popFirst() {
+                    while true {
+                        session.tick()
+                        guard session.today == confirmedOn, let id = waiting.popFirst() else { break }
                         // Anything but "started" is somebody accounted for since.
                         if case .started(let task) = store.markPresent(id, quietly: true) {
                             switch await task.value {
@@ -373,7 +378,7 @@ final class FormationModel: Identifiable {
                             // Newly away. They were not part of the question.
                             case .refused: session.notices.resolve(id)
                             case .failed(let why), .unknown(let why): failed[id] = why
-                            case .sessionEnded: break
+                            case .sessionEnded: waiting = []
                             }
                         }
                         done += 1
