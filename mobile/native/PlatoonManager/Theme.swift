@@ -99,6 +99,36 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+/// The way beside the primary one: same size, quiet fill.
+struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Color(uiColor: configuration.isPressed ? .systemFill : .tertiarySystemFill),
+                        in: RoundedRectangle(cornerRadius: 12))
+            .opacity(isEnabled ? 1 : 0.55)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Two or more buttons side by side, stacked at the accessibility text sizes.
+struct ButtonRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout { content() }
+    }
+}
+
 /// How much of a unit is accounted for. Decorative beside the number it draws.
 struct AccountedBar: View {
     let percent: Int
@@ -116,8 +146,8 @@ struct ChoiceGrid<Item: Hashable, Label: View>: View {
     let items: [Item]
     let isSelected: (Item) -> Bool
     let choose: (Item) -> Void
+    @ScaledMetric(relativeTo: .body) var minimum: CGFloat = 96
     @ViewBuilder let label: (Item) -> Label
-    @ScaledMetric(relativeTo: .body) private var minimum: CGFloat = 96
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: min(minimum, 260)), spacing: 8)], spacing: 8) {

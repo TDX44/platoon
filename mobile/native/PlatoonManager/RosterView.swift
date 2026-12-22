@@ -7,6 +7,7 @@ struct RosterView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let store: RosterStore
     let open: (Route) -> Void
+    let start: (RosterTask) -> Void
 
     @State private var actions = SoldierActionState()
     @State private var search = ""
@@ -45,6 +46,7 @@ struct RosterView: View {
         .autocorrectionDisabled()
         .refreshable { await store.refresh() }
         .soldierActions(actions, store: store)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu(isEmpty: everyone.isEmpty) } }
         .task {
             if store.needsRefresh { await store.refresh() }
         }
@@ -65,7 +67,40 @@ struct RosterView: View {
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
+            ButtonRow {
+                // Whichever comes next is the primary one.
+                formationButton(isNext: unaccounted > 0)
+                reportButton(isNext: unaccounted == 0)
+            }
+            .padding(.vertical, 4)
         }
+    }
+
+    @ViewBuilder
+    private func formationButton(isNext: Bool) -> some View {
+        let button = Button("Formation") { start(.formation(unitId: store.unitId)) }.accessibilityIdentifier("roster-formation")
+        if isNext { button.buttonStyle(PrimaryButtonStyle()) } else { button.buttonStyle(SecondaryButtonStyle()) }
+    }
+
+    @ViewBuilder
+    private func reportButton(isNext: Bool) -> some View {
+        let button = Button("Report") { start(.report(unitId: store.unitId)) }.accessibilityIdentifier("roster-report")
+        if isNext { button.buttonStyle(PrimaryButtonStyle()) } else { button.buttonStyle(SecondaryButtonStyle()) }
+    }
+
+    /// Also there while the list is scrolled down or searched.
+    private func menu(isEmpty: Bool) -> some View {
+        Menu {
+            if !isEmpty {
+                Button { start(.formation(unitId: store.unitId)) } label: { Label("Formation mode", systemImage: "person.fill.checkmark") }
+                Button { start(.report(unitId: store.unitId)) } label: { Label("Report", systemImage: "doc.text") }
+            }
+            Button { open(.history(unitId: store.unitId)) } label: { Label("Report history", systemImage: "clock.arrow.circlepath") }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Roster actions")
+        .accessibilityIdentifier("roster-menu")
     }
 
     @ViewBuilder

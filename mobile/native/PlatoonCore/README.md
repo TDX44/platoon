@@ -6,9 +6,13 @@ that live in the web client's `index.html`, ported to Swift:
 
 - rank order, who is unaccounted, same-day late/excused, `REASON_FIELDS`
 - the formation queue (`formationQueue`, `formationRemaining`, `formationToDate`)
+- one formation (`FormationRun`: whose card is up, who comes back; the finish
+  screen's `FormationTally`; `formationNow`; `formationDraft`)
 - the unit tree (`UnitTree`: children, subtree, tree order, rolled-up counts)
   and the home screen's card/status numbers
 - the report text (`buildReport`, Detailed and Strength, BY UNIT)
+- the report history: which texts are saved already (`ReportSavedLog`,
+  `reportTextKey`) and its models
 - profile field validation (`validateField`, `normalizeField`, phone helpers)
 - the roster's sections, search and away rows, and what marking a soldier present
   would do (`rosterSections`, `awayDetail`, `markPresentPlan`)

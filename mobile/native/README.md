@@ -1,6 +1,6 @@
 # Platoon Manager, native iOS app (SwiftUI)
 
-Phase 1 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), "the morning":
+Phases 1 and 2 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md):
 
 - **Home**: today's count for the top unit and the unit tree under it. A leader
   of a single unit starts on the roster instead.
@@ -9,14 +9,19 @@ Phase 1 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), "the morning":
   refresh, and a refresh whenever the app comes back to the front.
 - **Set / edit status**: leave, pass, TDY, late, excused, other, FTR.
 - **Soldier**: today's status, scheduled and past absences, edit and cancel.
+- **Formation mode**: one soldier at a time, Not here or Present, saved while the
+  next card is already up. From Home or the roster.
+- **Report**: Detailed or Strength, the same text as the website's, to copy or
+  share. Saved to the report history. From the roster or after formation.
+- **Report history**: what was sent, by whom and when. In the roster's menu.
 
 It talks to the same server API as the website, with
-`Authorization: Bearer <Clerk session token>`. Not here yet: formation mode,
-reports, quick add and repeating absences (Phases 2 and 3; an existing repeating
-absence is shown, and one occurrence of it can be edited or cancelled).
+`Authorization: Bearer <Clerk session token>`. Not here yet: quick add
+and repeating absences (Phase 3; an existing repeating absence is shown, and one
+occurrence of it can be edited or cancelled).
 
 The Capacitor shell in [`../ios`](../ios) stays, and keeps shipping, until the
-native app reaches Phase 2; it is deleted then, in its own PR. Both use the
+native app's Phase 2 is on TestFlight; it is deleted then, in its own PR. Both use the
 bundle ID `com.platoonmanager.app`, so a native build simply replaces the
 Capacitor one on TestFlight.
 
@@ -26,8 +31,10 @@ Capacitor one on TestFlight.
 | --- | --- |
 | `project.yml` | XcodeGen spec: target, settings, Info.plist keys, packages. **Edit this, not the Xcode project.** |
 | `PlatoonManager/` | The app's Swift sources and its `Assets.xcassets` (app icon copied from `../ios`, brand blue as `AccentColor`) |
+| `PlatoonManager/Formation/` | Formation mode: the queue and its saves (`FormationModel`), the card, the finish screen |
+| `PlatoonManager/Reports/` | Making a report, saving it once, the history |
 | `PlatoonManager/Demo/` | Demo mode: an invented company and a stand-in server. All of it is inside `#if DEBUG` |
-| `PlatoonManagerTests/` | The roster store against the stand-in server |
+| `PlatoonManagerTests/` | The roster store, formation and reports against the stand-in server |
 | `PlatoonManagerUITests/` | A leader's morning, tapped through in demo mode |
 | `PlatoonCore/` | The shared rules and API models, a Foundation-only Swift package |
 
@@ -36,8 +43,9 @@ Capacitor one on TestFlight.
 gitignored.
 
 Where things are decided: rules in `PlatoonCore`, one roster's rows and saves in
-`RosterStore`, the session (who, which units, what day it is, 401/402/403) in
-`SessionModel`, and nothing in the views.
+`RosterStore`, a formation in `FormationModel`, a report in `ReportModel` and what
+of it is saved in `ReportHistory`, the session (who, which units, what day it is,
+401/402/403) in `SessionModel`, and nothing in the views.
 
 **Saving.** A tick shows at once, over the server's rows and not in them, so a
 failed save goes back to exactly what was there. Each write is sent once. If the
@@ -46,6 +54,18 @@ loads the roster again and says what the server has, and never sends it again by
 itself (`APIError.outcomeUnknown`). Anything that would end an absence (marking
 someone present, or booking another absence over it) asks first, and checks with
 the server that the absence it is about to end is the one the leader was shown.
+
+**Formation** starts only from a roster it has just loaded, and answers go through
+the same store. An answer that fails, is refused or has an unknown outcome puts its
+soldier back at the end of the queue with the reason, or on the finish screen once
+the queue is done. "Accountability complete" means that the server has every
+answer. At midnight on the organization's clock the queue is built again.
+
+**A report** waits for unfinished saves and loads the roster first; from an older
+one it says how old, and only goes on when told to. It is saved to the history when
+shown, copied or shared, once per distinct text per unit per duty day. What was
+saved is remembered on the phone per account (`UserDefaults`). A save whose answer
+never came is remembered as unsure and is only sent again by a tap.
 
 ## Prerequisites (on the Mac)
 
@@ -114,12 +134,12 @@ xcrun simctl launch booted com.platoonmanager.app -demo
 | `-demo` | A company with platoons and squads |
 | `-demo-roster company\|single\|empty` | Or one squad, or a unit with nobody in it |
 | `-demo-fail offline\|500\|502\|lost\|409\|402\|429\|503\|inactive` | Make requests fail. `lost`: saved, but the answer never arrives |
-| `-demo-fail-on writes\|reads\|all` | Which requests fail (default `writes`) |
+| `-demo-fail-on writes\|reads\|all\|patchy\|reports` | Which requests fail (default `writes`). `patchy`: every third write. `reports`: only saving a report |
 | `-demo-slow` | Every answer takes a second and a half |
 
 The failures can also be switched on and off from the account menu while it
-runs. `Demo/DemoServer.swift` copies the behaviour of `server.py`'s personnel
-and schedule routes; when one of those changes, change it there too.
+runs. `Demo/DemoServer.swift` copies the behaviour of `server.py`'s personnel,
+schedule and report routes; when one of those changes, change it there too.
 
 To check that a build to ship has none of it (prints 0):
 
@@ -144,7 +164,8 @@ in demo mode by itself when it hosts unit tests. CI runs none of these.
 
 1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`. It must be **higher than
    every build already uploaded** for `com.platoonmanager.app`, whichever
-   project made it: the Capacitor app reached **8**, so native starts at **9**.
+   project made it: the Capacitor app reached **8**, native **9** was Phase 1 and
+   **10** is Phase 2.
    Run `xcodegen` again.
 2. Run destination **Any iOS Device (arm64)** → **Product → Archive**.
 3. Organizer → **Distribute App → App Store Connect → Upload**, defaults.

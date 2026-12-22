@@ -49,6 +49,13 @@ enum JSExpected {
     static let edgeDetailed = "HHC\n17 Mar 2026\n13 Assigned\n\nPDY 4\n      Norank\nXYZ   Unknownrank, A\nCPT   Alvarez, A\nCPT   álvarez, A\n\nLeave & Pass 3\nPFC   Leave2, A  1MAR-18MAR\nPFC   Pass1, A  -18MAR\nPFC   leave1, A  1MAR-\n\nTDY 1\nSPC   Tdy2, A  Ranger School | 2MAR-1APR\n\nLATE 1\nSPC   Late2, A\n\nEXCUSED 1\nSPC   Exc, A\n\nOTHER 2\nSGT   Other1, A  Other: Quarters | 16MAR-\nSGT   Other2, A  Other\n\nFTR 1\nSPC   Ftr, A"
     static let edgeStrength = "HHC\n17 Mar 2026\n\n13 Assigned, 4 PDY, 1 TDY, 3 Leave & Pass, 1 Late, 1 Excused, 2 Other, 1 FTR"
     static let edgeSplitGrouped = "HHC\n17 Mar 2026\n13 Assigned\n\nBY UNIT\nA: 13 Assigned, 4 PDY, 1 TDY, 2 Leave, 1 Pass, 1 Late, 1 Excused, 2 Other, 1 FTR\nTOTAL: 13 Assigned, 4 PDY, 1 TDY, 2 Leave, 1 Pass, 1 Late, 1 Excused, 2 Other, 1 FTR\n\nPDY 4\n      Norank\nXYZ   Unknownrank, A\nCPT   Alvarez, A\nCPT   álvarez, A\n\nLeave 2\nPFC   Leave2, A  1MAR-18MAR\nPFC   leave1, A  1MAR-\n\nPass 1\nPFC   Pass1, A  -18MAR\n\nTDY 1\nSPC   Tdy2, A  Ranger School | 2MAR-1APR\n\nLATE 1\nSPC   Late2, A\n\nEXCUSED 1\nSPC   Exc, A\n\nOTHER 2\nSGT   Other1, A  Other: Quarters | 16MAR-\nSGT   Other2, A  Other\n\nFTR 1\nSPC   Ftr, A"
+    /// (text, reportTextKey(7, text)).
+    static let textKeys: [(String, String)] = [
+        ("", "7:0:45h"),
+        ("HHC", "7:3:376giu"),
+        ("Álvarez – 1MAR 😀", "7:17:bigec3"),
+        ("HHC\n17 Mar 2026\n9 Assigned\n\nBY UNIT\n1st PLT: 4 Assigned, 1 PDY, 1 Leave & Pass, 1 Late, 1 FTR\n2nd PLT: 4 Assigned, 1 PDY, 1 TDY, 1 Leave & Pass, 1 Unaccounted\nHQ: 1 Assigned, 1 PDY\nTOTAL: 9 Assigned, 3 PDY, 1 TDY, 2 Leave & Pass, 1 Late, 1 FTR, 1 Unaccounted\n\nPDY 3\n1SG   Hale, A\nSFC   Boone, A\nSGT   Crane, A\n\nLeave & Pass 2\nPFC   Dale, A  17MAR-18MAR\nSPC   Ash, A  10MAR-20MAR\n\nTDY 1\nSPC   Eve, A  Air Assault | Fort Example | 1MAR-30MAR\n\nLATE 1\nPV2   Fox, A  Traffic\n\nFTR 1\nSPC   Ivy, A\n\nUNACCOUNTED 1\nSPC   Gray, A", "7:518:oszj70"),
+    ]
     /// (field, value, validateField ('' = ok), normalizeField) for every CASES row.
     static let validation: [(String, String, String, String)] = [
         ("phone", "", "", ""),

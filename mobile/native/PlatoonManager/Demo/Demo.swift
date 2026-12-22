@@ -9,7 +9,8 @@ import SwiftUI
 ///   -demo                     a company with platoons and squads
 ///   -demo-roster <name>       company (default) | single | empty
 ///   -demo-fail <fault>        offline | 500 | 502 | lost | 409 | 402 | 429 | 503 | inactive
-///   -demo-fail-on <what>      writes (default) | reads | all
+///   -demo-fail-on <what>      writes (default) | reads | all | patchy (every third
+///                             write) | reports (only saving a report)
 ///   -demo-slow                every answer takes a second and a half
 ///
 /// The same faults can be switched while it runs, from the account menu.
@@ -20,11 +21,21 @@ final class Demo {
     /// The one the app was launched with; the account menu's switches act on it.
     private(set) static var running: Demo?
 
-    init(_ roster: DemoData.Roster = .company, clock: @escaping @Sendable () -> Date = { Date() }) {
+    /// What the phone remembers is as made up as the server, and as short-lived:
+    /// it never touches what the real app stored. A test passes one in to keep it.
+    static func freshDefaults(_ name: String = "demo.invalid") -> UserDefaults {
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    init(_ roster: DemoData.Roster = .company, defaults: UserDefaults? = nil, account: Int = 1,
+         clock: @escaping @Sendable () -> Date = { Date() }) {
         server = DemoServer(roster, clock: clock)
+        server.accountId = account
         // `.invalid` never resolves, should a request ever get past the stub.
         session = SessionModel(auth: DemoAuth(), transport: server, baseURL: URL(string: "https://demo.invalid")!,
-                               backoffSeconds: [0.2, 0.3], clock: clock)
+                               backoffSeconds: [0.2, 0.3], defaults: defaults ?? Self.freshDefaults(), clock: clock)
     }
 
     static func fromLaunch() -> Demo? {

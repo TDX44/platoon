@@ -52,6 +52,14 @@ res['edge'] = R.run([['d', detailed, []], ['s', {**detailed, 'format': 'strength
 res['edgePeople'] = edge
 res['roster'] = R.ROSTER
 
+# reportTextKey(): what keeps one report text from being saved twice.
+import re, shutil, subprocess
+texts = ['', 'HHC', 'Álvarez – 1MAR 😀', res['report']['tree']]
+fn = re.search(r'function reportTextKey\(.*?\n}', src, re.S).group(0)
+res['textKeys'] = json.loads(subprocess.run(
+    [shutil.which('node'), '-e', fn + '\nconsole.log(JSON.stringify(JSON.parse(process.argv[1]).map(t => [t, reportTextKey(7, t)])))',
+     json.dumps(texts)], capture_output=True, text=True, check=True).stdout)
+
 js = V.run_js(src)
 res['validation'] = [[f, v, e, n] for (f, v), (e, n) in zip(V.CASES, js)]
 d = res
@@ -94,6 +102,10 @@ out.append(f'    static let noFormationStrength = {lit(d["nf"]["s"])}')
 out.append(f'    static let edgeDetailed = {lit(d["edge"]["d"])}')
 out.append(f'    static let edgeStrength = {lit(d["edge"]["s"])}')
 out.append(f'    static let edgeSplitGrouped = {lit(d["edge"]["ds"])}')
+out.append('    /// (text, reportTextKey(7, text)).')
+out.append('    static let textKeys: [(String, String)] = [')
+for t, k in d['textKeys']: out.append(f'        ({lit(t)}, {lit(k)}),')
+out.append('    ]')
 out.append('    /// (field, value, validateField (\'\' = ok), normalizeField) for every CASES row.')
 out.append('    static let validation: [(String, String, String, String)] = [')
 for f, v, e, n in d['validation']:

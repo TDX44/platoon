@@ -6,13 +6,22 @@ enum Route: Hashable {
     case unit(Int)
     /// A soldier, seen from the roster of the unit they were opened on.
     case soldier(id: Int, unitId: Int)
+    /// The reports saved for a unit and those below it, and one of them.
+    case history(unitId: Int)
+    case savedReport(id: Int, unitId: Int)
 
     var unitId: Int {
         switch self {
         case .unit(let id): return id
-        case .soldier(_, let unitId): return unitId
+        case .soldier(_, let unitId), .history(let unitId), .savedReport(_, let unitId): return unitId
         }
     }
+}
+
+/// What is done to a whole roster, over whichever screen it was started from.
+enum RosterTask {
+    case formation(unitId: Int)
+    case report(unitId: Int)
 }
 
 /// The signed-in app: the home screen, or straight to the roster for a leader
@@ -24,6 +33,8 @@ struct MainView: View {
 
     @State private var path: [Route] = []
     @State private var wasInBackground = false
+    @State private var formation: FormationModel?
+    @State private var report: ReportModel?
 
     /// Decided by the units the session started with, so a refresh can't swap
     /// the root out from under an open form.
@@ -42,19 +53,23 @@ struct MainView: View {
         NavigationStack(path: $path) {
             Group {
                 if hasHome {
-                    HomeView(me: me, topId: rootUnit, open: { path.append($0) })
+                    HomeView(me: me, topId: rootUnit, open: { path.append($0) }, start: start)
                 } else {
-                    RosterView(store: session.roster(for: rootUnit), open: { path.append($0) })
+                    RosterView(store: session.roster(for: rootUnit), open: { path.append($0) }, start: start)
                 }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(me: me) } }
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .unit(let id): RosterView(store: session.roster(for: id), open: { path.append($0) })
+                case .unit(let id): RosterView(store: session.roster(for: id), open: { path.append($0) }, start: start)
                 case .soldier(let id, let unitId): SoldierView(store: session.roster(for: unitId), personId: id)
+                case .history(let unitId): ReportHistoryView(unitId: unitId, open: { path.append($0) })
+                case .savedReport(let id, _): SavedReportView(id: id)
                 }
             }
         }
+        .fullScreenCover(item: $formation) { FormationView(model: $0) { formation = nil } }
+        .sheet(item: $report) { ReportView(model: $0) { report = nil } }
         .task {
             while !Task.isCancelled {
                 session.tick()
@@ -72,6 +87,21 @@ struct MainView: View {
         }
         .onChange(of: path) { _, _ in if onHome { Task { await session.refreshUnits() } } }
         .onChange(of: session.savesSettled) { if onHome { Task { await session.refreshUnits() } } }
+    }
+
+    /// Formation from the home screen opens the roster under it, which is where
+    /// the leader lands afterwards. (The roster is also what coming back from the
+    /// background refreshes, under an open formation too.)
+    private func start(_ task: RosterTask) {
+        switch task {
+        case .formation(let unitId):
+            guard formation == nil else { return }
+            if onHome { path.append(.unit(unitId)) }
+            formation = FormationModel(store: session.roster(for: unitId))
+        case .report(let unitId):
+            guard report == nil else { return }
+            report = ReportModel(store: session.roster(for: unitId))
+        }
     }
 
     private func refreshVisible() async {
