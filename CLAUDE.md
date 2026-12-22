@@ -318,6 +318,14 @@ subscription sold in an app): CSS under `html.native-app`, plus
 search list. The pure billing renderers are untouched. The app icon and splash
 come out of `scripts/make-icons.py`. `mobile/` is in `.dockerignore`.
 
+`mobile/native/` is the SwiftUI app that will replace the shell (plan:
+`mobile/NATIVE_PLAN.md`; build steps: its `README.md`). **`PlatoonCore/`** ports
+the pure rules of `index.html` (formation queue, report text, rank order, unit
+tree, field validation) to Swift, and the JS tests are the specification: a
+change to one of those rules in `index.html` needs the same change there, then
+`PlatoonCore/scripts/gen_js_expected.py` and `swift test` (its README has the
+Docker command for Linux). CI does not run them.
+
 ### Data layer
 
 PostgreSQL at `DATABASE_URL`. The app connects as `platoon_app`, a non-owner

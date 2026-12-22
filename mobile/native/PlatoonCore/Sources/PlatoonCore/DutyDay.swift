@@ -1,0 +1,42 @@
+import Foundation
+
+/// The duty day: today's date as YYYY-MM-DD on the organization's clock
+/// (`Me.timezone`), never the phone's. The web client's `getTodayStr()`.
+///
+/// A phone in Germany is hours into tomorrow while the roster back home is
+/// still on today; every "today" the app compares against (`present_date`,
+/// formation, reports) must come from here.
+public struct DutyDay: Sendable {
+    /// `FALLBACK_TZ` in server.py / `APP_TZ`'s default in index.html: used
+    /// before /api/me has answered, and for a zone the device does not know.
+    public static let fallbackTimeZone = "America/Chicago"
+
+    public let timeZone: TimeZone
+    private let clock: @Sendable () -> Date
+
+    /// - Parameters:
+    ///   - timeZoneIdentifier: an IANA zone, normally `Me.timezone`.
+    ///   - clock: injectable for tests; defaults to the system clock.
+    public init(timeZoneIdentifier: String, clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.timeZone = TimeZone(identifier: timeZoneIdentifier)
+            ?? TimeZone(identifier: DutyDay.fallbackTimeZone)
+            ?? TimeZone(secondsFromGMT: -6 * 3600)!
+        self.clock = clock
+    }
+
+    /// Today's duty day, YYYY-MM-DD.
+    public func today() -> String { string(for: clock()) }
+
+    /// The duty day an instant falls on.
+    public func string(for date: Date) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// Convenience: today in `timeZoneIdentifier` at `now`.
+    public static func today(in timeZoneIdentifier: String, now: Date = Date()) -> String {
+        DutyDay(timeZoneIdentifier: timeZoneIdentifier).string(for: now)
+    }
+}
