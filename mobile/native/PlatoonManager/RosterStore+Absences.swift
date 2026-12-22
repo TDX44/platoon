@@ -25,12 +25,14 @@ extension RosterStore {
     }
 
     /// Books a new absence, or saves the edit of `draft.existing`. An edit is
-    /// always a PUT on that row, never a second booking.
-    func save(_ draft: AbsenceDraft, for personId: Int, ending acknowledged: Absence? = nil) async -> SaveOutcome {
+    /// always a PUT on that row, never a second booking. `quietly` and `showing`
+    /// are formation mode's: no confirmation, and the roster shows it at once.
+    func save(_ draft: AbsenceDraft, for personId: Int, ending acknowledged: Absence? = nil,
+              quietly: Bool = false, showing: Person? = nil) async -> SaveOutcome {
         session.tick()
         let day = today
         if let problem = draft.problem(today: day) { return .failed(problem) }
-        guard beginSaving(personId) else { return .failed("Still saving the last change. Try again in a moment.") }
+        guard beginSaving(personId, showing: showing) else { return .failed("Still saving the last change. Try again in a moment.") }
         // Not tied to the sheet: closing it must not cut a write short.
         return await Task { [self] in
             defer { endSaving(personId) }
@@ -46,17 +48,19 @@ extension RosterStore {
                 if let row = draft.existing {
                     let saved: Absence = try await session.api.write("PUT", "/api/schedules/\(row.id)", body: body).value
                     adopt(saved, replacing: row, for: personId)
-                    session.notices.confirm("\(name): \(absenceTitle(saved)) saved.")
+                    if !quietly { session.notices.confirm("\(name): \(absenceTitle(saved)) saved.") }
                 } else {
                     let (saved, status): (Absence, Int) = try await session.api.write(
                         "POST", "/api/personnel/\(personId)/schedule", body: body)
                     adopt(saved, replacing: nil, for: personId)
                     // 200 is the row that was already there: nothing was added.
-                    session.notices.confirm(status == 200
-                        ? "\(name): \(absenceTitle(saved)) was already booked."
-                        : "\(name): \(absenceTitle(saved)) saved.")
+                    if !quietly {
+                        session.notices.confirm(status == 200
+                            ? "\(name): \(absenceTitle(saved)) was already booked."
+                            : "\(name): \(absenceTitle(saved)) saved.")
+                    }
                 }
-                Haptics.marked()
+                if !quietly { Haptics.marked() }
                 // The server may have moved other absences too.
                 Task { await refresh() }
                 return .saved

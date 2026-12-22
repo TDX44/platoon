@@ -8,6 +8,7 @@ struct HomeView: View {
     let me: Me
     let topId: Int
     let open: (Route) -> Void
+    let start: (RosterTask) -> Void
 
     private struct Node: Identifiable {
         let unit: OrgUnit
@@ -45,7 +46,7 @@ struct HomeView: View {
             Section {
                 StatusCard(day: session.dutyDay.label(for: session.today),
                            status: homeStatus(headcount: tree.unitHeadcount(topId), today: session.todayCounts(topId)),
-                           start: { open(.unit(topId)) })
+                           openRoster: { open(.unit(topId)) }, startFormation: { start(.formation(unitId: topId)) })
             }
             Section("Units") {
                 ForEach(nodes(tree)) { node in
@@ -63,12 +64,13 @@ struct HomeView: View {
     }
 }
 
-/// `homeStatusHtml()`: the day, how many are accounted for, and the one way to
+/// `homeStatusHtml()`: the day, how many are accounted for, and the ways to
 /// start.
 private struct StatusCard: View {
     let day: String
     let status: HomeStatus
-    let start: () -> Void
+    let openRoster: () -> Void
+    let startFormation: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -91,9 +93,16 @@ private struct StatusCard: View {
                     Badge("Everyone accounted for", style: "present")
                 }
             }
-            Button(status.primaryAction, action: start)
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityIdentifier("open-top-unit")
+            VStack(spacing: 8) {
+                Button(status.primaryAction, action: openRoster)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("open-top-unit")
+                if status.offersFormation {
+                    Button("Formation mode", action: startFormation)
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("home-formation")
+                }
+            }
         }
         .padding(.vertical, 8)
     }

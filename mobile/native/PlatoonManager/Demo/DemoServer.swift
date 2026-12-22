@@ -26,7 +26,8 @@ final class DemoServer: Transport {
         case inactive
     }
 
-    enum FaultScope: String, CaseIterable { case writes, reads, all }
+    /// `patchy`: every third write. `reports`: only saving a report.
+    enum FaultScope: String, CaseIterable { case writes, reads, all, patchy, reports }
 
     struct Request: Equatable {
         let method: String
@@ -49,9 +50,13 @@ final class DemoServer: Transport {
 
     @ObservationIgnored var people: [Person]
     @ObservationIgnored var events: [Absence] = []
-    @ObservationIgnored private let units: [OrgUnit]
+    /// `report_history`, oldest first.
+    @ObservationIgnored var reports: [SavedReport] = []
+    @ObservationIgnored let units: [OrgUnit]
+    @ObservationIgnored private var writes = 0
     @ObservationIgnored private var nextId = 9000
-    @ObservationIgnored private let clock: @Sendable () -> Date
+    @ObservationIgnored let clock: @Sendable () -> Date
+    @ObservationIgnored var accountId = 1
     static let timezone = "America/Chicago"
 
     var today: String { DutyDay.today(in: Self.timezone, now: clock()) }
@@ -59,6 +64,7 @@ final class DemoServer: Transport {
     init(_ roster: DemoData.Roster, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.clock = clock
         units = DemoData.units(roster)
+        defer { if roster == .company { seedReports() } }
         people = DemoData.people(roster)
         for i in people.indices {
             if DemoData.marked.contains(people[i].last) { people[i].presentDate = today }
@@ -98,7 +104,7 @@ final class DemoServer: Transport {
     func reply(to request: URLRequest) async throws -> (Data, URLResponse) {
         let object = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
         let req = Request(method: request.httpMethod ?? "GET", path: request.url?.path ?? "",
-                          body: object.mapValues { $0 as? String ?? ($0 as? Bool == true ? "true" : "\($0)") })
+                          body: object.mapValues(Self.text))
         log.append(req)
         await onArrival?(req)
         if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
@@ -127,6 +133,13 @@ final class DemoServer: Transport {
         return (answer.data, HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: nil, headerFields: headers)!)
     }
 
+    /// A JSON value as text. `as? Bool` alone would take the number 1 for true.
+    private static func text(_ value: Any) -> String {
+        if let s = value as? String { return s }
+        if let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
+        return "\(value)"
+    }
+
     private func activeFault(_ req: Request) -> Fault? {
         // Signing in works whatever is switched on, or there is no demo to see.
         // A locked account signs in too; it is GET /api/units that says so.
@@ -135,6 +148,10 @@ final class DemoServer: Transport {
         case .writes: return req.isWrite ? fault : nil
         case .reads: return req.isWrite ? nil : fault
         case .all: return fault
+        case .patchy:
+            if req.isWrite { writes += 1 }
+            return req.isWrite && writes % 3 == 0 ? fault : nil
+        case .reports: return req.isWrite && req.path == "/api/reports" ? fault : nil
         }
     }
 
@@ -163,7 +180,7 @@ final class DemoServer: Transport {
         let id = parts.count > 2 ? Int(parts[2]) : nil
         switch (req.method, parts.dropFirst().first, id, parts.count > 3 ? parts[3] : nil) {
         case ("POST", "auth", _, _), ("GET", "me", _, _):
-            return .model(Me(id: 1, username: "demo", fullName: "Demo Leader", unitId: 1, unitName: units[0].name,
+            return .model(Me(id: accountId, username: "demo", fullName: "Demo Leader", unitId: 1, unitName: units[0].name,
                              unitSlug: units[0].slug, role: "owner", rootId: 1, timezone: Self.timezone))
         case ("GET", "units", _, _): return listUnits()
         case ("GET", "personnel", nil, _): return roster(unit)
@@ -182,6 +199,10 @@ final class DemoServer: Transport {
             return Reply(json: ["success": true])
         case ("GET", "settings", _, _):
             return .model(UnitSettings(tdySchools: DemoData.schools, tdyLocations: DemoData.locations, timezone: Self.timezone))
+        case ("GET", "reports", nil, _): return listReports(unit)
+        case ("POST", "reports", nil, _): return addReport(req.body)
+        case ("GET", "reports", let id?, nil):
+            return reports.first { $0.id == id }.map { .model($0) } ?? .error(404, "Not found")
         default: return .error(404, "Not found")
         }
     }

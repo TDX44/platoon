@@ -43,6 +43,10 @@ final class SessionModel {
     private(set) var savesSettled = 0
     /// Messages about saves, shown over whichever screen is open.
     let notices = Notices()
+    /// The reports saved on the server, and which texts this account saved today.
+    @ObservationIgnored private(set) lazy var reports = ReportHistory(session: self)
+    /// What the phone remembers about an account, each under its own key.
+    @ObservationIgnored let defaults: UserDefaults
     /// One store per unit for the life of the session, so a save still in
     /// flight when its screen closes is there when it is opened again.
     @ObservationIgnored private var rosters: [Int: RosterStore] = [:]
@@ -63,10 +67,11 @@ final class SessionModel {
     let api: APIClient
 
     init(auth: any AuthProvider, transport: any Transport = URLSession.shared,
-         baseURL: URL = AppConfig.apiBaseURL, backoffSeconds: [Double] = [1, 2, 4],
+         baseURL: URL = AppConfig.apiBaseURL, backoffSeconds: [Double] = [1, 2, 4], defaults: UserDefaults = .standard,
          clock: @escaping @Sendable () -> Date = { Date() }) {
         self.auth = auth
         self.clock = clock
+        self.defaults = defaults
         self.api = APIClient(baseURL: baseURL, transport: transport, backoffSeconds: backoffSeconds,
                              tokenProvider: { try await auth.token(forceRefresh: $0) })
         let duty = DutyDay(timeZoneIdentifier: DutyDay.fallbackTimeZone, clock: clock)
@@ -181,6 +186,7 @@ final class SessionModel {
         units = []
         unitsError = nil
         rosters = [:]
+        reports.forget()
         notices.clear()
     }
 
@@ -206,6 +212,12 @@ final class SessionModel {
 
     // MARK: - Units and rosters
 
+    /// The signed-in account; nil outside the signed-in app.
+    var accountId: Int? {
+        if case .ready(let me) = state { return me.id }
+        return nil
+    }
+
     var unitTree: UnitTree { UnitTree(units) }
 
     func roster(for unitId: Int) -> RosterStore {
@@ -213,6 +225,15 @@ final class SessionModel {
         let store = RosterStore(unitId: unitId, session: self)
         rosters[unitId] = store
         return store
+    }
+
+    /// Returns once no roster has a save under way. A soldier can be being saved
+    /// from another unit's roster than the one a report is about.
+    func savesFinished() async {
+        while rosters.values.contains(where: { !$0.saving.isEmpty }) {
+            try? await Task.sleep(for: .milliseconds(50))
+            if Task.isCancelled { return }
+        }
     }
 
     /// Today's counts, or nil when they are from before midnight: "everyone

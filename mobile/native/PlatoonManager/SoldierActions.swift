@@ -96,16 +96,17 @@ private struct SoldierActionPresenter: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { prompt in
-                Text(question(prompt.person))
+                Text(endAbsenceQuestion(prompt.person))
             }
             .sheet(item: $state.form) { StatusSheet(store: store, target: $0) }
     }
+}
 
-    private func question(_ p: Person) -> String {
-        let range = absenceRange(from: p.fromDate, to: p.toDate)
-        let what = [statusLabel(p.status), p.notes, range].filter { !$0.isEmpty }.joined(separator: ", ")
-        return "\(what).\n\nThis ends it now. It can't be undone."
-    }
+/// What marking somebody present would end, for the question before it.
+func endAbsenceQuestion(_ p: Person) -> String {
+    let range = absenceRange(from: p.fromDate, to: p.toDate)
+    let what = [statusLabel(p.status), p.notes, range].filter { !$0.isEmpty }.joined(separator: ", ")
+    return "\(what).\n\nThis ends it now. It can't be undone."
 }
 
 /// "leave", "TDY", "absence": the status as a noun in a sentence.

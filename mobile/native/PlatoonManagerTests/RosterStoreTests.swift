@@ -70,7 +70,7 @@ class DemoTestCase: XCTestCase {
         guard case .started(let task) = store.markPresent(id(last)) else {
             return XCTFail("\(last) was not sent", file: file, line: line)
         }
-        await task.value
+        _ = await task.value
     }
 
     /// Lets tasks nobody waits on (the refresh after a save) run out.
@@ -91,7 +91,7 @@ final class MarkPresentTests: DemoTestCase {
         await gate.untilReached()
         XCTAssertEqual(server.person(named: "Juniper").presentDate, "")
         gate.open()
-        await task.value
+        _ = await task.value
         XCTAssertEqual(server.person(named: "Juniper").presentDate, store.today)
         XCTAssertTrue(isPresentToday(shown("Juniper"), today: store.today))
         XCTAssertTrue(store.saving.isEmpty)
@@ -166,7 +166,7 @@ final class MarkPresentTests: DemoTestCase {
         // A failed undo leaves them present, and says so.
         await mark("Juniper")
         server.fault = .offline
-        await store.unmarkPresent(id("Juniper"))?.value
+        _ = await store.unmarkPresent(id("Juniper"))?.value
         XCTAssertTrue(isPresentToday(shown("Juniper"), today: store.today))
         XCTAssertTrue(session.notices.problems.first?.text.contains("still marked present") == true)
     }
@@ -175,7 +175,7 @@ final class MarkPresentTests: DemoTestCase {
         guard case .started(let first) = store.markPresent(id("Juniper")) else { return XCTFail() }
         guard case .nothingToDo = store.markPresent(id("Juniper")) else { return XCTFail("a second one was sent") }
         XCTAssertNil(store.unmarkPresent(id("Juniper")))
-        await first.value
+        _ = await first.value
         XCTAssertEqual(requests("PUT").count, 1)
     }
 
@@ -193,7 +193,7 @@ final class MarkPresentTests: DemoTestCase {
         XCTAssertTrue(store.saving.contains(slow))
         server.fault = nil
         gate.open()
-        await task.value
+        _ = await task.value
         XCTAssertTrue(isPresentToday(shown("Juniper"), today: store.today))
     }
 
@@ -209,7 +209,7 @@ final class MarkPresentTests: DemoTestCase {
         await store.refresh()   // the server still has them unaccounted
         XCTAssertTrue(isPresentToday(shown("Juniper"), today: store.today))
         gate.open()
-        await task.value
+        _ = await task.value
         XCTAssertTrue(isPresentToday(shown("Juniper"), today: store.today))
     }
 
@@ -275,7 +275,7 @@ final class EndingAnAbsenceTests: DemoTestCase {
     func testConfirmedItEndsAndCannotBeUndone() async {
         guard case .needsConfirmation(let prompt) = store.markPresent(id("Dunmore")) else { return XCTFail() }
         let leave = prompt.person
-        await store.endAbsence(prompt)?.value
+        _ = await store.endAbsence(prompt)?.value
         XCTAssertEqual(requests("PUT").first?.body, [
             "status": "present", "present_date": store.today, "notes": "",
             "seen_status": "leave", "seen_from_date": leave.fromDate, "seen_to_date": leave.toDate])
@@ -320,7 +320,7 @@ final class EndingAnAbsenceTests: DemoTestCase {
         let before = shown("Dunmore")
         server.fault = .error500
         guard case .needsConfirmation(let prompt) = store.markPresent(id("Dunmore")) else { return XCTFail() }
-        await store.endAbsence(prompt)?.value
+        _ = await store.endAbsence(prompt)?.value
         XCTAssertEqual(shown("Dunmore"), before)
         XCTAssertEqual(session.notices.problems.count, 1)
     }

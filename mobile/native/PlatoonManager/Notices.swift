@@ -63,5 +63,7 @@ final class Notices {
 @MainActor
 enum Haptics {
     static func marked() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    /// Every answer at formation, one after another: light, so it is not a buzz.
+    static func answered() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     static func failed() { UINotificationFeedbackGenerator().notificationOccurred(.error) }
 }

@@ -117,13 +117,26 @@ final class RosterStore {
 
     /// What a tap on "Mark present" led to.
     enum MarkStart {
-        /// Sent; the task ends when it is settled. (Tests wait on it.)
-        case started(Task<Void, Never>)
+        /// Sent; the task ends when it is settled.
+        case started(Task<MarkResult, Never>)
         /// It would end this absence for good. Nothing was sent: ask, then call
         /// `endAbsence(_:)`.
         case needsConfirmation(EndAbsencePrompt)
         /// Already marked, already saving, or no longer on the roster.
         case nothingToDo
+    }
+
+    /// How it ended. The notices have been told already.
+    enum MarkResult: Equatable {
+        /// The server has it.
+        case saved
+        /// The server left the soldier as they are: somebody booked them away.
+        case refused(String)
+        case failed(String)
+        /// No answer came back, and the roster can't say or says otherwise.
+        case unknown(String)
+        /// The session screen has taken over.
+        case sessionEnded
     }
 
     /// The question before an absence is ended, holding what the leader saw.
@@ -132,36 +145,40 @@ final class RosterStore {
         var id: Int { person.id }
     }
 
+    /// `quietly` leaves out the confirmation and its haptic, for formation mode,
+    /// whose next card says it. Failures are never quiet.
     @discardableResult
-    func markPresent(_ id: Int) -> MarkStart {
+    func markPresent(_ id: Int, quietly: Bool = false) -> MarkStart {
         session.tick()
         guard let p = person(id), !saving.contains(id) else { return .nothingToDo }
         switch markPresentPlan(p, today: today) {
         case .alreadyPresent: return .nothingToDo
-        case .guarded: return .started(sendMark(p, guarded: true))
-        case .arrived: return .started(sendMark(p, guarded: false))
+        case .guarded: return .started(sendMark(p, guarded: true, quietly: quietly))
+        case .arrived: return .started(sendMark(p, guarded: false, quietly: quietly))
         case .endsAbsence: return .needsConfirmation(EndAbsencePrompt(person: p))
         }
     }
 
     /// The leader has read the question and said yes.
     @discardableResult
-    func endAbsence(_ prompt: EndAbsencePrompt) -> Task<Void, Never>? {
+    func endAbsence(_ prompt: EndAbsencePrompt, quietly: Bool = false) -> Task<MarkResult, Never>? {
         guard !saving.contains(prompt.id), person(prompt.id) != nil else { return nil }
-        return sendMark(prompt.person, guarded: false)
+        return sendMark(prompt.person, guarded: false, quietly: quietly)
     }
 
     /// Takes today's mark back: Undo, and "Unmark present" in the row's menu.
     @discardableResult
-    func unmarkPresent(_ id: Int) -> Task<Void, Never>? {
+    func unmarkPresent(_ id: Int) -> Task<MarkResult, Never>? {
         guard let p = person(id), !saving.contains(id), isPresentToday(p, today: today) else { return nil }
         var shown = p
         shown.presentDate = ""
-        return save(p, showing: shown, failed: "\(personLabel(p)) is still marked present.") { [self] in
+        let undone: (Person) -> Bool = { [self] in !isPresentToday($0, today: today) }
+        return save(p, showing: shown, failed: "\(personLabel(p)) is still marked present.", quietly: false, isDone: undone) { [self] in
             let reply: PersonReply = try await session.api.write(
                 "PUT", "/api/personnel/\(id)", body: UnmarkBody()).value
             adopt(reply.person)
             session.notices.confirm("\(personLabel(p)) is no longer marked present.")
+            return .saved
         }
     }
 
@@ -185,40 +202,46 @@ final class RosterStore {
     }
 
     /// `p` is the soldier as the leader saw them when they tapped.
-    private func sendMark(_ p: Person, guarded: Bool) -> Task<Void, Never> {
+    private func sendMark(_ p: Person, guarded: Bool, quietly: Bool) -> Task<MarkResult, Never> {
         let day = today
         var shown = p
         shown.status = "present"; shown.presentDate = day
         shown.fromDate = ""; shown.toDate = ""; shown.notes = guarded ? p.notes : ""
-        Haptics.marked()
-        return save(p, showing: shown, failed: "\(personLabel(p)) was not marked present.") { [self] in
+        if !quietly { Haptics.marked() }
+        let done: (Person) -> Bool = { isPresentToday($0, today: day) }
+        return save(p, showing: shown, failed: "\(personLabel(p)) was not marked present.", quietly: quietly, isDone: done) { [self] in
             if !guarded { try await checkStillRunning(p) }
             let body = guarded ? MarkBody(present_date: day, only_if_unaccounted: true)
                                : MarkBody(present_date: day, notes: "", seen_status: p.status,
                                           seen_from_date: p.fromDate, seen_to_date: p.toDate)
             let reply: PersonReply = try await session.api.write("PUT", "/api/personnel/\(p.id)", body: body).value
             adopt(reply.person)
-            settleMark(p, reply, day: day, undoable: guarded)
+            return settleMark(p, reply, day: day, undoable: guarded, quietly: quietly)
         }
     }
 
     /// Says what the server did with a mark, which is not always what was asked.
-    private func settleMark(_ p: Person, _ reply: PersonReply, day: String, undoable: Bool) {
+    private func settleMark(_ p: Person, _ reply: PersonReply, day: String, undoable: Bool, quietly: Bool) -> MarkResult {
         let who = personLabel(p)
         let row = reply.person
         if reply.skipReason == "already_accounted" {
-            session.notices.confirm("\(who) was already marked present.")
+            if !quietly { session.notices.confirm("\(who) was already marked present.") }
         } else if reply.skipped || row.status != "present" {
             // Somebody booked an absence this roster had not seen yet.
             let range = absenceRange(from: row.fromDate, to: row.toDate)
-            session.notices.report(p.id, "\(who) was not marked present: now on the roster as \(statusLabel(row.status))"
-                                   + (range.isEmpty ? "." : ", \(range)."))
+            let message = "\(who) was not marked present: now on the roster as \(statusLabel(row.status))"
+                + (range.isEmpty ? "." : ", \(range).")
+            session.notices.report(p.id, message)
+            return .refused(message)
         } else if row.presentDate != day {
-            session.notices.report(p.id, "\(who) was not marked present for today. Try again.")
-        } else {
+            let message = "\(who) was not marked present for today. Try again."
+            session.notices.report(p.id, message)
+            return .failed(message)
+        } else if !quietly {
             let undo: @MainActor () -> Void = { [weak self] in _ = self?.unmarkPresent(p.id) }
             session.notices.confirm("\(who) marked present.", undo: undoable ? undo : nil)
         }
+        return .saved
     }
 
     /// A roster from before somebody booked two weeks of leave over a "late"
@@ -242,18 +265,20 @@ final class RosterStore {
 
     /// Runs one write on one soldier: shows `showing` until it is settled, lets
     /// nothing else write to them meanwhile, and on any failure puts the row
-    /// back and says so. The task is not tied to a screen.
-    private func save(_ p: Person, showing: Person, failed: String,
-                      _ write: @escaping @MainActor () async throws -> Void) -> Task<Void, Never> {
+    /// back and says so. The task is not tied to a screen. `isDone` tells from a
+    /// refreshed row whether a write that got no answer went through.
+    private func save(_ p: Person, showing: Person, failed: String, quietly: Bool, isDone: @escaping (Person) -> Bool,
+                      _ write: @escaping @MainActor () async throws -> MarkResult) -> Task<MarkResult, Never> {
         saving.insert(p.id)
         overlays[p.id] = showing
         return Task {
             do {
-                try await write()
+                let result = try await write()
                 release(p.id)
+                return result
             } catch {
                 release(p.id)
-                await explain(error, personId: p.id, failed: failed)
+                return await explain(error, personId: p.id, failed: failed, quietly: quietly, isDone: isDone)
             }
         }
     }
@@ -265,27 +290,38 @@ final class RosterStore {
 
     /// Tells the leader what a failed write means and, unless the phone is
     /// plainly offline, gets the roster the server really has.
-    private func explain(_ error: Error, personId: Int, failed: String) async {
+    private func explain(_ error: Error, personId: Int, failed: String, quietly: Bool,
+                         isDone: (Person) -> Bool) async -> MarkResult {
         if let changed = error as? ChangedMeanwhile {
-            session.notices.report(personId, "\(failed) The absence changed: now \(absenceTitle(changed.now)). The roster has been refreshed.")
+            let message = "\(failed) The absence changed: now \(absenceTitle(changed.now)). The roster has been refreshed."
+            session.notices.report(personId, message)
             await refresh()
-            return
+            return .refused(message)
         }
         let unknown = error is CancellationError || error as? APIError == .outcomeUnknown
         if unknown {
             let who = person(personId).map(personLabel) ?? "this soldier"
             session.notices.report(personId, "The connection dropped while saving \(who). Checking the roster…")
-            if await refresh() {
-                let now = person(personId).map { isUnaccounted($0, today: today) ? "still unaccounted" : statusLabel($0.status).lowercased() }
-                session.notices.reword(personId, "The connection dropped while saving \(who). On the server they are \(now ?? "no longer on this roster").")
-            } else {
-                session.notices.reword(personId, "The connection dropped while saving \(who), and the roster can't be refreshed. Pull down to refresh before you rely on it.")
+            guard await refresh() else {
+                let message = "The connection dropped while saving \(who), and the roster can't be refreshed. Pull down to refresh before you rely on it."
+                session.notices.reword(personId, message)
+                return .unknown(message)
             }
-            return
+            let row = person(personId)
+            let done = row.map(isDone) ?? false
+            if done && quietly {
+                session.notices.resolve(personId)
+                return .saved
+            }
+            let now = row.map { isUnaccounted($0, today: today) ? "still unaccounted" : statusLabel($0.status).lowercased() }
+            let message = "The connection dropped while saving \(who). On the server they are \(now ?? "no longer on this roster")."
+            session.notices.reword(personId, message)
+            return done ? .saved : .unknown(message)
         }
-        guard let reason = await session.absorb(error) else { return }
+        guard let reason = await session.absorb(error) else { return .sessionEnded }
         session.notices.report(personId, "\(failed) \(reason)")
         if error as? APIError != .unavailable { await refresh() }
+        return .failed("\(failed) \(reason)")
     }
 
     // MARK: - Adopting what the server answered
@@ -313,8 +349,13 @@ final class RosterStore {
 
     // MARK: - Hooks for RosterStore+Absences
 
-    func beginSaving(_ id: Int) -> Bool { saving.insert(id).inserted }
-    func endSaving(_ id: Int) { saving.remove(id) }
+    /// `showing` lies over the row until the save is settled, as for a mark.
+    func beginSaving(_ id: Int, showing: Person? = nil) -> Bool {
+        guard saving.insert(id).inserted else { return false }
+        overlays[id] = showing
+        return true
+    }
+    func endSaving(_ id: Int) { release(id) }
 
     /// Rewrites one row from an absence the server has just saved, so the
     /// roster is right even if the refresh that follows can't get through.
