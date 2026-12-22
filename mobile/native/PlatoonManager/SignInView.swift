@@ -31,22 +31,6 @@ struct SignInView: View {
                 case .code(let type, let emailed):
                     codeSections(type: type, emailed: emailed)
                 }
-
-                // Set by SessionModel when it signed the user out on its own
-                // (the server refused the session Clerk had just issued).
-                if let notice = session.notice {
-                    Section {
-                        Label(notice, systemImage: "exclamationmark.octagon.fill")
-                            .foregroundStyle(.orange)
-                    }
-                }
-
-                if let errorMessage {
-                    Section {
-                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                    }
-                }
             }
             .navigationTitle("Platoon Manager")
             .disabled(busy)
@@ -57,6 +41,27 @@ struct SignInView: View {
     }
 
     // MARK: - Steps
+
+    /// What went wrong, right above the button that was tapped. At the end of
+    /// the form it was off screen at the accessibility text sizes.
+    @ViewBuilder
+    private var messageSections: some View {
+        // Set by SessionModel when it signed the user out on its own
+        // (the server refused the session Clerk had just issued).
+        if let notice = session.notice {
+            Section {
+                Label(notice, systemImage: "exclamationmark.octagon.fill")
+                    .foregroundStyle(.orange)
+            }
+        }
+
+        if let errorMessage {
+            Section {
+                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+            }
+        }
+    }
 
     @ViewBuilder
     private var credentialsSections: some View {
@@ -72,6 +77,8 @@ struct SignInView: View {
         } header: {
             Text("Sign in")
         }
+
+        messageSections
 
         Section {
             Button {
@@ -113,6 +120,8 @@ struct SignInView: View {
                  ? "We emailed you a code to confirm it's you. Enter it here."
                  : "Enter the code from your authenticator app.")
         }
+
+        messageSections
 
         Section {
             Button {
