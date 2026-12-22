@@ -42,8 +42,8 @@ public func rosterSections(_ people: [Person], today: String) -> RosterSections 
 }
 
 /// The roster search: rank, last, first and notes, case-insensitive, as
-/// `render()` filters. Each word has to match somewhere, so "SGT Boone" finds
-/// him too; the web matches the whole phrase against one field at a time.
+/// `render()` filters. Each word has to match somewhere, so "SGT Boone" works
+/// too; the web matches the whole phrase against one field at a time.
 public func matchesRosterSearch(_ p: Person, _ term: String) -> Bool {
     let fields = [p.rank, p.last, p.first, p.notes].map { $0.lowercased() }
     return term.lowercased().split(whereSeparator: \.isWhitespace)
