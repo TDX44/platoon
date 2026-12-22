@@ -21,6 +21,8 @@ struct SignInView: View {
     @State private var code = ""
     @State private var busy = false
     @State private var errorMessage: String?
+    /// Google's 20 pt logo, growing with the text beside it.
+    @ScaledMetric private var googleLogoSize: CGFloat = 20
 
     var body: some View {
         NavigationStack {
@@ -93,8 +95,17 @@ struct SignInView: View {
             Button {
                 Task { await signInWithGoogle() }
             } label: {
-                Label("Continue with Google", systemImage: "globe")
-                    .frame(maxWidth: .infinity)
+                // Google's branding rules: its own "G" (from its sign-in
+                // assets, never recoloured) beside neutral text.
+                HStack(spacing: 12) {
+                    Image("GoogleG")
+                        .resizable()
+                        .frame(width: googleLogoSize, height: googleLogoSize)
+                        .accessibilityHidden(true)
+                    Text("Continue with Google")
+                        .foregroundStyle(Color.primary)
+                }
+                .frame(maxWidth: .infinity)
             }
         }
 
