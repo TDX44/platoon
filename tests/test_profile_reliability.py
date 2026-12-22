@@ -215,6 +215,59 @@ def test_guarded_present_keeps_new_absence(page):
     assert result['skipped'] and result['status'] == 'leave' and result['present'] == ''
 
 
+def test_present_says_what_was_on_screen(page):
+    # The server compares this with the roster before it ends an absence.
+    result = page.evaluate("""async () => {
+      const sent = [];
+      window.api = async (method, path, body) => { sent.push(body); return null; };
+      const i = personnel.findIndex(p => p.id === 2);
+      const states = [
+        { status: 'present', from: '', to: '', notes: '', present_date: '' },
+        { status: 'leave', from: '2026-03-01', to: '2026-03-14', notes: 'n', present_date: '' },
+        { status: 'ftr', from: '2026-03-01', to: '', notes: '', present_date: '' },
+      ];
+      const kept = [];
+      for (const s of states) {
+        Object.assign(personnel[i], s);
+        await markPresent(i);
+        kept.push(personnel[i].status);
+      }
+      Object.assign(personnel[i], states[0], { present_date: getTodayStr() });
+      await unmarkPresent(i);
+      return { sent: sent.map(b => [b.status, b.seen_status, b.seen_from_date, b.seen_to_date]), kept };
+    }""")
+    assert result['sent'] == [
+        ['present', 'present', None, None],
+        ['present', 'leave', '2026-03-01', '2026-03-14'],
+        ['present', 'ftr', '2026-03-01', ''],
+        ['present', 'present', None, None],
+    ], result
+    assert result['kept'] == ['present', 'leave', 'ftr'], 'a refused mark puts the row back'
+
+
+def test_formation_shows_an_absence_booked_meanwhile(page):
+    # The first tap is refused; the card then has to say why, or the second
+    # tap ends an absence nobody saw.
+    page.evaluate("""async () => {
+      personnel.forEach(p => Object.assign(p, { status: 'present', from: '', to: '', present_date: '' }));
+      await startFormation();
+      const id = formation.ids[0];
+      window.__puts = [];
+      window.api = async (method, path, body) => {
+        if (method === 'PUT') { window.__puts.push(body); apiError('Refused', method); return null; }
+        if (path.startsWith('/personnel?')) return personnel.map(p => ({ ...p,
+          status: p.id === id ? 'leave' : 'present', from_date: p.id === id ? '2026-03-01' : '',
+          to_date: p.id === id ? '2026-03-14' : '' }));
+        return window.__fixtureApi(method, path, body);
+      };
+    }""")
+    page.get_by_role('button', name='Present', exact=True).click()
+    page.wait_for_function("document.querySelector('#formationOverlay').innerText.includes('Now: Leave, 1MAR')")
+    page.get_by_role('button', name='Present', exact=True).click()
+    page.wait_for_function('window.__puts.length === 2')
+    assert page.evaluate('window.__puts.map(b => b.seen_status)') == ['present', 'leave']
+
+
 def test_focus_refresh_preserves_open_profile(page):
     open_profile(page)
     edit_profile(page)

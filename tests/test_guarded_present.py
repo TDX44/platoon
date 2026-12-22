@@ -57,6 +57,61 @@ def main():
     response = client.put(url, json={'status': 'present', 'present_date': today})
     assert response.status_code == 200 and response.get_json()['status'] == 'present'
 
+    # A mark that says what its sender was looking at never ends anything else.
+    def reset():
+        with dbharness.owner_conn() as conn:
+            conn.execute('DELETE FROM scheduled_events WHERE person_id = %s', (pid,))
+            conn.execute("UPDATE personnel SET present_date = '', status = 'present', from_date = '', "
+                         "to_date = '', notes = '' WHERE id = %s", (pid,))
+
+    def book(status, start, end):
+        r = client.post(f'{url}/schedule', json={'status': status, 'from_date': start, 'to_date': end})
+        assert r.status_code == 201, r.get_json()
+        return r.get_json()['id']
+
+    def stored(eid):
+        with dbharness.owner_conn() as conn:
+            row = conn.execute('SELECT state, to_date FROM scheduled_events WHERE id = %s', (eid,)).fetchone()
+            return row['state'], row['to_date']
+
+    mark = {'status': 'present', 'present_date': today}
+    saw_late = {**mark, 'seen_status': 'late', 'seen_from_date': today, 'seen_to_date': today}
+    reset()
+    assert client.put(url, json={**mark, 'seen_status': 'present'}).status_code == 200
+    reset()
+    leave = book('leave', today, tomorrow)
+    # Undo of a mark goes out with status 'present' too, so it is held to it as well.
+    for body in ({**mark, 'seen_status': 'present'}, saw_late,
+                 {'status': 'present', 'present_date': '', 'seen_status': 'present'},
+                 {**mark, 'seen_status': 'leave', 'seen_from_date': today, 'seen_to_date': today},
+                 {**mark, 'seen_status': 'leave'}):
+        response = client.put(url, json=body)
+        assert response.status_code == 409, (body, response.get_json())
+        assert response.get_json()['code'] == 'absence_changed'
+        assert 'SGT Fixture, Alex' in response.get_json()['error'] and 'leave' in response.get_json()['error']
+        assert stored(leave) == ('active', tomorrow), body
+    with dbharness.owner_conn() as conn:
+        row = conn.execute('SELECT status, present_date FROM personnel WHERE id = %s', (pid,)).fetchone()
+        assert (row['status'], row['present_date']) == ('leave', ''), row
+    # The one that was on screen ends, as asked.
+    response = client.put(url, json={**mark, 'seen_status': 'leave', 'seen_from_date': today,
+                                     'seen_to_date': tomorrow})
+    assert response.status_code == 200 and response.get_json()['status'] == 'present', response.get_json()
+    assert stored(leave)[0] == 'completed'
+    # Late, seen as late; and an open-ended one, whose end is ''.
+    reset()
+    late = book('late', today, today)
+    assert client.put(url, json=saw_late).status_code == 200
+    assert stored(late)[0] == 'completed'
+    reset()
+    ftr = book('ftr', today, '')
+    assert client.put(url, json={**mark, 'seen_status': 'ftr', 'seen_from_date': today,
+                                 'seen_to_date': ''}).status_code == 200
+    assert stored(ftr)[0] == 'completed'
+    # Whatever they saw is over already: nothing is left to protect.
+    assert client.put(url, json=saw_late).status_code == 200
+    assert client.put(url, json={**mark, 'seen_status': 5}).status_code == 400
+
     # A due event must be detected even before a roster read reconciles it.
     with dbharness.owner_conn() as conn:
         conn.execute('DELETE FROM scheduled_events WHERE person_id = %s', (pid,))

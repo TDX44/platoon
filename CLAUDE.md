@@ -433,7 +433,15 @@ the current status on every save, so marking a TDY soldier present-for-today
 still PUTs `status='tdy'` and must stay a no-op. That route accepts **only**
 `present` or the soldier's current status (anything else is a 400 pointing at
 `POST .../schedule`) and never writes `from_date`/`to_date`/`notes` from the
-body while an absence is cached. `POST .../schedule` is
+body while an absence is cached. A present mark also says **what its sender
+was looking at** (`seen_status`, plus `seen_from_date` / `seen_to_date` for an
+absence): if the roster now holds a different absence, booked or changed by
+another leader since, `_ends_unseen_absence()` answers **409**
+`absence_changed` under the row lock and nothing is written, because ending an
+absence cannot be undone. `apiUpdate(p, { seen: before })` sends it for every
+mark and unmark; a body without `seen_status` (an older client) is not checked.
+Formation mode's card shows "Now: Leave, ..." for a soldier who is away, so the
+tap after a refusal is an informed one. `POST .../schedule` is
 idempotent on (person, status, from_date, to_date) so a double-tapped Save
 cannot book the same absence twice — enforced by the partial unique index
 `scheduled_events_live_dedupe` (`WHERE state != 'completed'`) and `ON
@@ -464,6 +472,11 @@ chars, added idempotently by `init_db()`), which exists only so `DELETE
 a running one and history stay. The live dedupe index applies row by row, so a
 double-tapped recurring Save books nothing more. One `SCHEDULE_SERIES` /
 `DELETE_SERIES` audit row each. Tests: `tests/test_recurring_absences.py`.
+
+Because the newest window wins, an absence that covers today but starts
+**before** the running one would be filed as history the moment it was saved.
+`_filed_at_once()` refuses it with a **409** `starts_before_current` on both
+schedule routes and on every occurrence of a repeat.
 
 Two rules it deliberately keeps: `completed` is terminal (history is never
 resurrected), and the cache is only overwritten when it already holds an absence
@@ -1060,8 +1073,7 @@ whose role is not in `ROLES` (or is `owner` below the root) is skipped, an
 `org_timezone` that is not a real IANA zone and a personnel `status` that is
 not `present` or an absence drop their own row into `skipped_rows`, like the
 logo; so do an absence whose status, state or dates (canonical, `to_date` may
-be `''`) the app would not write, a profile row that fails
-`validation.validate_profile()`, a unit with no string slug or name (its name
+be `''`) the app would not write, a unit with no string slug or name (its name
 is cut to 80 like `create_unit`; an unknown `kind` becomes `platoon`), a
 setting without a string key and value, anything that is not an object, and
 any row the database refuses (each insert runs under a savepoint). A hand-edited
