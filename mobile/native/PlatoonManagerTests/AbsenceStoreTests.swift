@@ -80,6 +80,18 @@ final class AbsenceStoreTests: DemoTestCase {
         XCTAssertEqual(server.event(leave.id)?.state, "completed")
     }
 
+    func testABookingThatStartsBeforeTheRunningOneIsNotSent() async throws {
+        // The server would file the new one as history and keep the old one.
+        let leave = try await running("Dunmore")
+        var draft = AbsenceDraft(today: store.today)
+        draft.status = "tdy"; draft.setFrom(server.day(-6)); draft.setTo(server.day(20))
+        guard case .failed(let message) = await store.save(draft, for: id("Dunmore")) else { return XCTFail("it was not refused") }
+        XCTAssertTrue(message.contains(absenceTitle(leave)), message)
+        XCTAssertTrue(requests("POST", "schedule").isEmpty)
+        XCTAssertEqual(server.event(leave.id)?.state, "active")
+        XCTAssertFalse(store.saving.contains(id("Dunmore")))
+    }
+
     func testTheQuestionAlsoCoversLeaveTheRosterHasNotSeen() async {
         let leave = server.book(id("Juniper"), "leave", from: store.today, to: server.day(14))
         var draft = AbsenceDraft(today: store.today)

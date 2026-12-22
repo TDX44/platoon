@@ -125,6 +125,31 @@ final class AbsenceFormTests: XCTestCase {
         XCTAssertNil(AbsenceDraft(editing: running, today: today).wouldEnd(running, today: today))
     }
 
+    func testAnAbsenceThatStartsBeforeTheRunningOneIsBlocked() {
+        // server.py's _sync_person_status(): the latest start wins, then the highest id.
+        let running = Absence(id: 9, personId: 1, status: "tdy", fromDate: "2026-03-10", toDate: "2026-03-24", state: "active")
+        var d = AbsenceDraft(today: today)
+        d.status = "leave"; d.setFrom("2026-03-05"); d.setTo("2026-03-30")
+        XCTAssertNil(d.wouldEnd(running, today: today), "it is the new one that would end")
+        XCTAssertEqual(d.blocked(by: running, today: today)?.contains("TDY, 10MAR – 24MAR"), true)
+        d.setFrom("2026-03-10")
+        XCTAssertEqual(d.wouldEnd(running, today: today)?.id, 9, "same start: the newer row wins")
+        XCTAssertNil(d.blocked(by: running, today: today))
+        d.setFrom("2026-03-05"); d.setTo("2026-03-08")
+        XCTAssertNil(d.blocked(by: running, today: today), "over already: it belongs in the history")
+        XCTAssertNil(d.blocked(by: nil, today: today))
+
+        // An edited row keeps its id.
+        let scheduled = Absence(id: 4, personId: 1, status: "leave", fromDate: "2026-04-01", toDate: "2026-04-05", state: "scheduled")
+        var e = AbsenceDraft(editing: scheduled, today: today)
+        XCTAssertNil(e.blocked(by: running, today: today))
+        e.setFrom("2026-03-10")
+        XCTAssertNotNil(e.blocked(by: running, today: today))
+        e.setFrom("2026-03-11")
+        XCTAssertEqual(e.wouldEnd(running, today: today)?.id, 9)
+        XCTAssertNil(AbsenceDraft(editing: running, today: today).blocked(by: running, today: today))
+    }
+
     func testAbsenceTitle() {
         XCTAssertEqual(absenceTitle(row("leave", "2026-03-10", "2026-03-24")), "Leave, 10MAR – 24MAR")
         XCTAssertEqual(absenceTitle(row("excused", today, today)), "Excused, 17MAR")

@@ -148,12 +148,33 @@ public struct AbsenceDraft: Sendable, Hashable {
     /// current: `_sync_person_status()` files the older one as history the
     /// moment another covers today, and history is never brought back.
     public func wouldEnd(_ running: Absence?, today: String) -> Absence? {
+        guard let running = rival(running, today: today), !losesTo(running, today: today) else { return nil }
+        return running
+    }
+
+    /// Why this can't be saved while `running` is current, or nil. The server
+    /// keeps the current absence that starts last (then the newest row), so one
+    /// that starts before it would be filed as history the moment it is saved.
+    public func blocked(by running: Absence?, today: String) -> String? {
+        guard let running = rival(running, today: today), losesTo(running, today: today) else { return nil }
+        return "This starts before their current absence (\(absenceTitle(running))), so it would go straight to their history. "
+            + "Edit or end that one first, or choose a later start."
+    }
+
+    /// `running`, when it and this one would both cover today.
+    private func rival(_ running: Absence?, today: String) -> Absence? {
         guard let running, running.id != existing?.id else { return nil }
         let w = window(today: today)
         guard absenceCovers(from: w.from, to: w.to, day: today) else { return nil }
         // The same booking again: the server hands back the row it has.
         if existing == nil, running.status == status, running.fromDate == w.from, running.toDate == w.to { return nil }
         return running
+    }
+
+    /// `_sync_person_status()`'s order: from_date, then id. A new booking gets
+    /// the highest id.
+    private func losesTo(_ running: Absence, today: String) -> Bool {
+        (window(today: today).from, existing?.id ?? .max) < (running.fromDate, running.id)
     }
 }
 

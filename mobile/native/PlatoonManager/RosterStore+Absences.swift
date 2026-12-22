@@ -37,6 +37,7 @@ extension RosterStore {
             do {
                 // The roster may not have seen the latest booking; ask.
                 let running = try await absences(of: personId, retrying: false).first { $0.state == "active" }
+                if let problem = draft.blocked(by: running, today: day) { return .failed(problem) }
                 if let running = draft.wouldEnd(running, today: day), running != acknowledged {
                     return .wouldEnd(running)
                 }
