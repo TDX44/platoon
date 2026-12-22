@@ -159,7 +159,5 @@ public struct AbsenceDraft: Sendable, Hashable {
 
 /// "Leave, 1MAR – 14MAR", for a question that has to name an absence.
 public func absenceTitle(_ a: Absence) -> String {
-    let sameDay = SAME_DAY_STATUSES.contains(a.status) && a.fromDate == a.toDate
-    let range = sameDay ? formatDateShort(a.fromDate) : absenceRange(from: a.fromDate, to: a.toDate)
-    return [statusLabel(a.status), range].filter { !$0.isEmpty }.joined(separator: ", ")
+    [statusLabel(a.status), absenceRange(from: a.fromDate, to: a.toDate)].filter { !$0.isEmpty }.joined(separator: ", ")
 }

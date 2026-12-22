@@ -23,6 +23,7 @@ struct SoldierView: View {
                                        description: Text("They may have moved to another unit."))
             }
         }
+        .noticeBar(session.notices)
         .navigationBarTitleDisplayMode(.inline)
         .soldierActions(actions, store: store)
         // Any refresh or saved change is a reason to look at the absences again.
@@ -85,7 +86,7 @@ struct SoldierView: View {
         if !rows.isEmpty {
             Section("\(title) (\(rows.count))") {
                 ForEach(rows) { absence in
-                    AbsenceRow(absence: absence,
+                    AbsenceRow(absence: absence, today: store.today,
                                edit: editable.map { p in { actions.form = .row(p, absence) } },
                                cancel: editable.map { _ in { cancelling = absence } })
                         .disabled(store.saving.contains(personId))
@@ -148,7 +149,9 @@ private struct SoldierHeader: View {
             }
             if person.status != "present" {
                 let text = [d.notes, d.range].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !text.isEmpty { Text(text).font(.subheadline).foregroundStyle(.secondary) }
+                if !text.isEmpty {
+                    Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if person.noFormation {
                 Text("Doesn't attend formation").font(.subheadline).foregroundStyle(.secondary)
@@ -162,8 +165,16 @@ private struct SoldierHeader: View {
 /// One absence, with Edit and Cancel in a menu when it can still change.
 private struct AbsenceRow: View {
     let absence: Absence
+    let today: String
     let edit: (() -> Void)?
     let cancel: (() -> Void)?
+
+    /// " 2025" on history from another year: "23OCT" alone would read as the last one.
+    private var otherYear: String {
+        guard absence.state == "completed", !absence.fromDate.isEmpty,
+              absence.fromDate.prefix(4) != today.prefix(4) else { return "" }
+        return " \(absence.fromDate.prefix(4))"
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -171,12 +182,19 @@ private struct AbsenceRow: View {
                 FlowRow {
                     Badge(status: absence.status)
                     let range = absenceRange(from: absence.fromDate, to: absence.toDate)
-                    if !range.isEmpty { Text(range).font(.subheadline.weight(.medium)) }
+                    if !range.isEmpty { Text(range + otherYear).font(.subheadline.weight(.medium)) }
                 }
                 let text = [absence.notes, absence.location].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !text.isEmpty { Text(text).font(.subheadline).foregroundStyle(.secondary) }
+                if !text.isEmpty {
+                    Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if absence.seriesId != nil {
-                    Label("Repeats", systemImage: "repeat").font(.caption).foregroundStyle(.secondary)
+                    // Not a Label: a List lines the row's rule up with one.
+                    HStack(spacing: 4) {
+                        Image(systemName: "repeat").accessibilityHidden(true)
+                        Text("Repeats")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,9 +205,9 @@ private struct AbsenceRow: View {
                     Button(role: .destructive, action: cancel) { Label("Cancel absence…", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -198,5 +216,6 @@ private struct AbsenceRow: View {
             }
         }
         .padding(.vertical, 2)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 }

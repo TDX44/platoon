@@ -57,7 +57,11 @@ struct SoldierActionButtons: View {
             if plan == .alreadyPresent {
                 Button { store.unmarkPresent(person.id) } label: { Label("Unmark present", systemImage: "arrow.uturn.backward") }
             } else {
-                Button { state.markPresent(person.id, in: store) } label: { Label("Mark present", systemImage: "checkmark") }
+                Button { state.markPresent(person.id, in: store) } label: {
+                    // The dots mean it asks first. A bare tick in a menu would
+                    // read as "already on".
+                    Label(plan == .endsAbsence ? "Mark present…" : "Mark present", systemImage: "checkmark.circle")
+                }
             }
             // Away: change the absence that is running. A second booking would
             // end it.

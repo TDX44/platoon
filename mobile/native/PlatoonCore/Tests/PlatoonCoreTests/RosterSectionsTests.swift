@@ -72,6 +72,7 @@ final class RosterSectionsTests: XCTestCase {
         XCTAssertEqual(absenceRange(from: "2026-03-10", to: ""), "from 10MAR")
         XCTAssertEqual(absenceRange(from: "", to: "2026-03-10"), "until 10MAR")
         XCTAssertEqual(absenceRange(from: "", to: ""), "")
+        XCTAssertEqual(absenceRange(from: "2026-03-10", to: "2026-03-10"), "10MAR")
     }
 
     func testWhatTheTickMayDo() {

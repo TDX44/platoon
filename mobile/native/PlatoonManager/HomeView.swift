@@ -29,6 +29,12 @@ struct HomeView: View {
         return out
     }
 
+    /// An empty unit says "0 personnel": "0 / 0" reads as a unit that is short.
+    private func counts(_ id: Int, _ tree: UnitTree) -> UnitCardCounts {
+        let n = tree.unitHeadcount(id)
+        return n == 0 ? .headcount(0) : unitCardCounts(headcount: n, today: session.todayCounts(id))
+    }
+
     var body: some View {
         let tree = session.unitTree
         let top = tree.unitById(topId)
@@ -44,8 +50,7 @@ struct HomeView: View {
             Section("Units") {
                 ForEach(nodes(tree)) { node in
                     NavigationLink(value: Route.unit(node.id)) {
-                        UnitRow(unit: node.unit, depth: node.depth,
-                                counts: unitCardCounts(headcount: tree.unitHeadcount(node.id), today: session.todayCounts(node.id)))
+                        UnitRow(unit: node.unit, depth: node.depth, counts: counts(node.id, tree))
                     }
                     .accessibilityIdentifier("unit-\(node.id)")
                 }
@@ -53,6 +58,7 @@ struct HomeView: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
+        .noticeBar(session.notices)
         .refreshable { await Task { await session.refreshUnits() }.value }
     }
 }

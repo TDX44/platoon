@@ -69,14 +69,17 @@ struct PersonRow: View {
     private var tick: some View {
         Button { actions.markPresent(person.id, in: store) } label: {
             Image(systemName: "checkmark")
-                .font(.system(size: 17, weight: .bold))
+                .font(.body.weight(.bold))
                 .foregroundStyle(Color.accentColor)
-                .frame(width: 44, height: 44)
+                .padding(8)
+                .frame(minWidth: 44, minHeight: 44)
                 .background(Theme.accentSoft, in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Mark \(personLabel(person)) present")
+        // The symbol alone makes VoiceOver say "selected", as if it were done.
+        .accessibilityRemoveTraits(.isSelected)
         .accessibilityIdentifier("tick-\(person.id)")
     }
 
@@ -86,9 +89,9 @@ struct PersonRow: View {
             Button(action: open) { Label("View soldier", systemImage: "person") }
         } label: {
             Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 44, height: 44)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.secondary)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
@@ -96,10 +99,14 @@ struct PersonRow: View {
         .accessibilityIdentifier("menu-\(person.id)")
     }
 
+    private var nameText: Text {
+        if person.rank.isEmpty { return Text(lastFirst(person)) }
+        return Text("\(Text(person.rank).foregroundStyle(.secondary)) \(lastFirst(person))")
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(person.rank.isEmpty ? lastFirst(person) : "\(Text(person.rank).foregroundStyle(.secondary)) \(lastFirst(person))")
-                .font(.body.weight(.medium))
+            nameText.font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             switch kind {
             case .unaccounted, .present:
                 detail([unitName, person.noFormation ? "Doesn't attend formation" : nil])
@@ -142,9 +149,11 @@ struct PersonRow: View {
 
     @ViewBuilder
     private func detail(_ parts: [String?]) -> some View {
-        let text = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let text = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\u{00A0}· ")
+            .replacingOccurrences(of: " – ", with: "\u{00A0}–\u{00A0}")   // a date range stays on one line
         if !text.isEmpty {
             Text(text).font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)   // never cut short
         }
     }
 }

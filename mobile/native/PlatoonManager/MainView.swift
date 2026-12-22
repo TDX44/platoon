@@ -55,7 +55,6 @@ struct MainView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(notices: session.notices) }
         .task {
             while !Task.isCancelled {
                 session.tick()
@@ -185,6 +184,14 @@ struct NoticeBar: View {
     }
 }
 
+extension View {
+    /// Every screen carries the bar itself: around the navigation stack it would
+    /// sit on top of the search field.
+    func noticeBar(_ notices: Notices) -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(notices: notices) }
+    }
+}
+
 private extension View {
     func card() -> some View {
         background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
@@ -205,7 +212,7 @@ struct StaleSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label(message, systemImage: "wifi.exclamationmark").foregroundStyle(Theme.warning)
                 if let since {
-                    Text("Showing \(since.formatted(date: .omitted, time: .shortened)). It may have changed since.")
+                    Text("Showing what was loaded at \(since.formatted(date: .omitted, time: .shortened)). It may have changed since.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }

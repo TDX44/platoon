@@ -60,9 +60,10 @@ public func statusLabel(_ status: String) -> String {
     STATUS_LABELS[status] ?? (status.isEmpty ? "Unknown" : status)
 }
 
-/// "1MAR – 14MAR", or "from 1MAR" / "until 14MAR" with one end open; "" with
-/// no dates. (The web prints a bare dash for the open end.)
+/// "1MAR – 14MAR"; "1MAR" for a single day; "from 1MAR" / "until 14MAR" with one
+/// end open; "" with no dates. (The web prints "1MAR – 1MAR" and "1MAR – ".)
 public func absenceRange(from: String, to: String) -> String {
+    if from == to { return formatDateShort(from) }
     switch (from.isEmpty, to.isEmpty) {
     case (false, false): return "\(formatDateShort(from)) – \(formatDateShort(to))"
     case (false, true): return "from \(formatDateShort(from))"

@@ -38,6 +38,7 @@ struct RosterView: View {
         }
         .listStyle(.insetGrouped)
         .animation(reduceMotion ? nil : .default, value: shown)
+        .noticeBar(session.notices)
         .overlay { placeholder(isEmpty: everyone.isEmpty) }
         .navigationTitle(session.unitTree.unitById(store.unitId)?.name ?? "Roster")
         .searchable(text: $search, prompt: "Name or rank")

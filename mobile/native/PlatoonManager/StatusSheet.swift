@@ -24,7 +24,7 @@ struct StatusSheet: View {
         NavigationStack {
             Group {
                 if let draft {
-                    StatusForm(draft: Binding(get: { self.draft ?? draft }, set: { self.draft = $0; changed = true; saveError = nil }),
+                    StatusForm(draft: Binding(get: { self.draft ?? draft }, set: { edit($0) }),
                                store: store, person: person)
                         .disabled(saving)
                         .safeAreaInset(edge: .bottom, spacing: 0) { saveBar }
@@ -87,6 +87,15 @@ struct StatusSheet: View {
 
     // MARK: - Work
 
+    private func edit(_ new: AbsenceDraft) {
+        // A text field writes its value again as it loses focus, which is what
+        // happens during a save. That must not wipe the error the save left.
+        guard new != draft else { return }
+        draft = new
+        changed = true
+        saveError = nil
+    }
+
     private func start() async {
         guard draft == nil else { return }
         switch target {
@@ -114,7 +123,11 @@ struct StatusSheet: View {
     }
 
     private func save(ending acknowledged: Absence? = nil) {
-        guard let draft, !saving else { return }
+        guard draft != nil, !saving else { return }
+        // Finish the typing first: a field that is disabled while it has the
+        // keyboard writes its text back in the middle of the view update.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        guard let draft else { return }
         saveError = draft.problem(today: store.today)
         guard saveError == nil else { return }
         saving = true
@@ -124,7 +137,8 @@ struct StatusSheet: View {
             switch outcome {
             case .saved: dismiss()
             case .wouldEnd(let running): wouldEnd = running
-            case .failed(let message), .unknown(let message): saveError = message
+            case .failed(let message): saveError = "Not saved. \(message)"
+            case .unknown(let message): saveError = message
             case .sessionEnded: dismiss()
             }
         }
@@ -145,9 +159,13 @@ private struct StatusForm: View {
         Form {
             Section {
                 ChoiceGrid(items: ABSENCE_STATUSES, isSelected: { $0 == draft.status }, choose: { draft.status = $0 }) { status in
-                    Label(statusLabel(status), systemImage: Theme.symbol(status))
-                        .labelStyle(.titleAndIcon)
-                        .font(.subheadline.weight(.medium))
+                    // Not a Label: a Form spaces one for a full-width row, and
+                    // "Excused" then breaks in two on a small phone.
+                    HStack(spacing: 6) {
+                        Image(systemName: Theme.symbol(status)).accessibilityHidden(true)
+                        Text(statusLabel(status))
+                    }
+                    .font(.subheadline.weight(.medium))
                 }
                 .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
             } header: {
