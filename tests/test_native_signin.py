@@ -1,7 +1,11 @@
-"""The iOS app's sign-in handoff — run with: python tests/test_native_signin.py
+"""The old iOS app's sign-in handoff — run with: python tests/test_native_signin.py
 
-Google refuses to sign anybody in inside an embedded web view, so the iOS app
-(mobile/) opens /?native-signin=<nonce> in an in-app Safari sheet; once the
+Up to build 8 the iOS app was this site in a web view (mobile/README.md). Its
+project is gone, but those builds run until they expire on 2027-03-22, so what
+the website does for them is still tested here. The native app uses none of it.
+
+Google refuses to sign anybody in inside an embedded web view, so that app
+opens /?native-signin=<nonce> in an in-app Safari sheet; once the
 user is signed in there, POST /api/auth/native-ticket mints a short-lived Clerk
 sign-in token and the page hands it back through the app's URL scheme. The app
 redeems it only when the nonce is the one it sent.
@@ -10,12 +14,11 @@ Server: the route mints for the caller's own Clerk id and nobody else's, only
 when signed in, rate-limited, 503 (never a 500) when Clerk is unreachable, and
 outside the 402 gate. Frontend (lifted out of index.html and run under node):
 the nonce rule, and the stash that carries the nonce across Google's redirect.
-Wiring: the scheme, user-agent token and bundle id agree between index.html
-and the native project, which nothing else would notice drifting apart.
+Wiring: index.html still answers to the user-agent token and the URL scheme
+that those builds were shipped with.
 """
 import json
 import os
-import plistlib
 import re
 import shutil
 import subprocess
@@ -35,7 +38,9 @@ T = dbharness.make_tree('Native Co')
 LEADER = dbharness.make_user(T['child'], 'leader', 'nativesarge')
 OTHER = dbharness.make_user(T['child'], 'leader', 'nativeother')
 STRANGER = dbharness.make_user(None, 'leader', 'nativestranger')
-MOBILE = os.path.join(ROOT, 'mobile')
+# Fixed for ever: compiled into the builds people have installed.
+SHELL_USER_AGENT = 'PlatoonManagerApp/1'
+SHELL_SCHEME = 'platoonmanager'
 
 minted = []
 
@@ -208,19 +213,12 @@ def check_wiring(src):
     assert 'nativeSignInWithBrowser()' in extract(src, r'async function authOAuth\(.*?\n\}', 'authOAuth()'), \
         'Google inside the app goes to accounts.google.com in the web view, which Google refuses'
 
-    cfg = json.load(open(os.path.join(MOBILE, 'capacitor.config.json')))
     token = re.search(r'const NATIVE_APP = /\\b(\w+)\\//', src)
-    assert token and cfg['appendUserAgent'].startswith(token.group(1) + '/'), \
-        'the app does not identify itself with the user-agent token index.html looks for'
+    assert token and SHELL_USER_AGENT.startswith(token.group(1) + '/'), \
+        'index.html no longer recognises the user agent of the installed app'
     scheme = extract(src, r"const NATIVE_SCHEME = '[^']+';", 'NATIVE_SCHEME').split("'")[1].rstrip(':')
+    assert scheme == SHELL_SCHEME, f'the installed app listens on {SHELL_SCHEME}, index.html uses {scheme}'
     assert f'{scheme}://signin?' in src, 'the handoff link is not on the scheme the app listens for'
-    plist = plistlib.load(open(os.path.join(MOBILE, 'ios', 'App', 'App', 'Info.plist'), 'rb'))
-    schemes = [s for t in plist.get('CFBundleURLTypes', []) for s in t.get('CFBundleURLSchemes', [])]
-    assert schemes == [scheme], f'Info.plist registers {schemes}, index.html hands back on {scheme}'
-    pbx = open(os.path.join(MOBILE, 'ios', 'App', 'App.xcodeproj', 'project.pbxproj')).read()
-    ids = set(re.findall(r'PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);', pbx))
-    assert ids == {cfg['appId']}, f'bundle ids {ids} != capacitor.config.json {cfg["appId"]}'
-    assert cfg['server']['url'].startswith('https://'), 'the app must load the site over https'
 
     # The app sells nothing (Apple wants in-app purchase for that): every way
     # into Stripe is hidden under html.native-app.

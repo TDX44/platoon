@@ -19,7 +19,7 @@ settings:
     MARKETING_VERSION: "1.0"
     # Build number. It MUST be higher than the last build uploaded to
     # TestFlight for com.platoonmanager.app, whichever project uploaded it:
-    # the Capacitor shell (mobile/ios) reached build 8, so native started at 9.
+    # the Capacitor shell before it reached build 8, so native started at 9.
     # Bump it for every upload; App Store Connect refuses a number it has seen.
     CURRENT_PROJECT_VERSION: "11"
     DEVELOPMENT_TEAM: 687CJND9M7
@@ -91,7 +91,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.platoonmanager.app
         PRODUCT_NAME: PlatoonManager
-        # iPhone and iPad, like the Capacitor build it replaces.
+        # iPhone and iPad, like the Capacitor build it replaced.
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

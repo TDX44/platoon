@@ -1,9 +1,8 @@
 # Native iOS app (SwiftUI): plan
 
-The TestFlight app today is the Capacitor shell in `mobile/ios/`: the website
-in a web view. This plan replaces it with a real SwiftUI app that talks to the
-same server API. It is built and tested on a Mac; nothing here can be compiled
-in a Linux session.
+The first TestFlight app was a Capacitor shell: the website in a web view. This
+plan replaced it with a real SwiftUI app that talks to the same server API. It is
+built and tested on a Mac; nothing here can be compiled in a Linux session.
 
 ## Decisions
 
@@ -18,11 +17,11 @@ in a Linux session.
   and Google both native (Google through `ASWebAuthenticationSession`, which
   Google allows). That retires the Safari-sheet ticket handoff for this app.
 - **Same bundle ID** `com.platoonmanager.app`, RESYRV team `687CJND9M7`, so a
-  native build simply replaces the Capacitor build on TestFlight. Build
-  numbers keep counting up (the Capacitor upload was build 1).
+  native build simply replaced the Capacitor build on TestFlight. Build
+  numbers keep counting up (the last Capacitor build was 8).
 - **Location:** a new Xcode project at `mobile/native/` (`PlatoonManager.xcodeproj`).
-  The Capacitor shell in `mobile/ios/` stays until the native app reaches the
-  Phase 2 line below, then is deleted in its own PR.
+  The Capacitor shell that was in `mobile/ios/` was deleted once Phase 2 was on
+  TestFlight (`README.md` says what the website still keeps for it).
 - **Not native, ever (use the website, on a computer; the app says so in words
   and never links there, because the site would open with billing reachable):**
   billing (Apple wants in-app purchase for anything sold inside an app, so the
@@ -115,8 +114,7 @@ font, SF Symbols, haptics, pull-to-refresh, swipe actions.
 **Phase 2: replaces the Capacitor app. On TestFlight** (build 10, 2026-12-22; see
 `native/README.md`). Formation mode (full screen, one card
 at a time, "Everyone else present"), reports (generate, copy, share sheet, save
-to history), report history. Next: delete `mobile/ios/` and the Capacitor files in
-its own PR.
+to history), report history.
 
 **Phase 3: the rest of daily use. On TestFlight** (build 11, 2026-12-22;
 see `native/README.md`). Directory (tap to call/text), availability, duty roster, profile
