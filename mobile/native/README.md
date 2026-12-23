@@ -1,7 +1,7 @@
 # Platoon Manager, native iOS app (SwiftUI)
 
-Phases 1 to 3 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md). Phase 2 is on TestFlight
-(build 10, 2026-12-22); Phase 3 is built and not yet on TestFlight.
+Phases 1 to 3 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), all built. On TestFlight,
+Phase 2 is build 10 and Phase 3 build 11 (both 2026-12-22).
 
 - **Home**: today's count for the top unit and the unit tree under it. A leader
   of a single unit starts on the roster instead.
@@ -206,7 +206,7 @@ in demo mode by itself when it hosts unit tests. CI runs none of these.
 1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`. It must be **higher than
    every build already uploaded** for `com.platoonmanager.app`, whichever
    project made it: the Capacitor app reached **8**, native **9** was Phase 1 and
-   **10** is Phase 2.
+   **10** Phase 2, **11** is Phase 3.
    Run `xcodegen` again.
 2. Run destination **Any iOS Device (arm64)** → **Product → Archive**.
 3. Organizer → **Distribute App → App Store Connect → Upload**, defaults.

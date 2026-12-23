@@ -124,6 +124,7 @@ final class ProfileEditTests: DemoTestCase {
         let third = await model.save()
         XCTAssertEqual(third, .notSaved(nil))
         XCTAssertTrue(model.saveError!.contains("can't be loaded to check"))
+        XCTAssertFalse(model.saveError!.contains("Not saved"), "nobody knows that")
     }
 
     func testDiscardingTheOldAddress() async {

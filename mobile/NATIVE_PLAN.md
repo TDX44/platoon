@@ -118,8 +118,8 @@ at a time, "Everyone else present"), reports (generate, copy, share sheet, save
 to history), report history. Next: delete `mobile/ios/` and the Capacitor files in
 its own PR.
 
-**Phase 3: the rest of daily use. Built, not yet on TestFlight** (see
-`native/README.md`). Directory (tap to call/text), availability, duty roster, profile
+**Phase 3: the rest of daily use. On TestFlight** (build 11, 2026-12-22;
+see `native/README.md`). Directory (tap to call/text), availability, duty roster, profile
 editing, notification preferences, quick add. The last planned phase.
 
 Everything else stays on the website.

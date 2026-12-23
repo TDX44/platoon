@@ -21,7 +21,7 @@ settings:
     # TestFlight for com.platoonmanager.app, whichever project uploaded it:
     # the Capacitor shell (mobile/ios) reached build 8, so native started at 9.
     # Bump it for every upload; App Store Connect refuses a number it has seen.
-    CURRENT_PROJECT_VERSION: "10"
+    CURRENT_PROJECT_VERSION: "11"
     DEVELOPMENT_TEAM: 687CJND9M7
     CODE_SIGN_STYLE: Automatic
     # Swift 5 language mode on the Swift 6.2 compiler, with complete

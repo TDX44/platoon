@@ -44,6 +44,7 @@ struct DutyAddView: View {
                         }
                     }
                     if cantTell { CantTellWhoIsAway { await model.loadAway() } }
+                    if isChecking, person != nil { DetailText(["Checking whether they are away that day…"]) }
                 }
                 Section {
                     TextField("Notes (optional)", text: Binding(get: { notes }, set: { notes = dutyNotesCut($0) }), axis: .vertical)
@@ -73,7 +74,10 @@ struct DutyAddView: View {
     private var away: [Int: DutyConflict] { sameDay ? model.away.value ?? [:] : [:] }
     private var onDuty: Set<Int> { sameDay ? model.onDuty(type) : [] }
     private var cantTell: Bool { !sameDay || (model.away.value == nil && model.away.error != nil) }
-    private var note: String? { cantTell ? "Can't check who is away that day." : nil }
+    private var isChecking: Bool { sameDay && model.away.value == nil && model.away.error == nil }
+    private var note: String? {
+        cantTell ? "Can't check who is away that day." : isChecking ? "Still checking who is away that day…" : nil
+    }
 
     /// The free first. Somebody away is marked before they are picked.
     private var groups: (Person) -> SoldierPicker.Group {

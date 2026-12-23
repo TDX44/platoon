@@ -125,7 +125,7 @@ final class ProfileEditModel {
                     self.identity = IdentityDraft(row)
                     before = Self.halfSaved + " "
                 case .failed(let message, let field): return refuse(message, field)
-                case .unknown(let message): return refuse(message, nil)
+                case .unknown(let message): return refuse(message, nil, known: false)
                 case .sessionEnded: return .sessionEnded
                 }
             }
@@ -151,7 +151,7 @@ final class ProfileEditModel {
                     now = try await fetch(retrying: false)
                 } catch {
                     guard await session.absorb(error) != nil else { return .sessionEnded }
-                    return refuse(before + "The connection dropped while saving, and the profile can't be loaded to check. Your changes are still here: saving them again is safe.", nil)
+                    return refuse((before.isEmpty ? "" : "Rank and name are saved. ") + "The connection dropped while saving, and the profile can't be loaded to check. Your changes are still here: saving them again is safe.", nil, known: false)
                 }
                 let left = draft.rebased(on: now)
                 if !left.isDirty { return adopt(now) }
@@ -175,10 +175,12 @@ final class ProfileEditModel {
         return .saved
     }
 
-    private func refuse(_ message: String, _ field: String?) -> Outcome {
+    /// `known` is false when nobody can say whether it was saved: then neither
+    /// does this.
+    private func refuse(_ message: String, _ field: String?, known: Bool = true) -> Outcome {
         Haptics.failed()
         if let field, Self.order.contains(field) { refused[field] = message }
-        saveError = message.hasPrefix(Self.halfSaved) ? message : "Not saved. \(message)"
+        saveError = !known || message.hasPrefix(Self.halfSaved) ? message : "Not saved. \(message)"
         return .notSaved(field)
     }
 }
