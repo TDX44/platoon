@@ -24,7 +24,11 @@ final class Notices {
     private(set) var toast: Toast?
     private(set) var problems: [Problem] = []
 
+    /// The session it belonged to is over: whatever still ends says nothing.
+    private var isRetired = false
+
     func confirm(_ text: String, undo: (@MainActor () -> Void)? = nil) {
+        guard !isRetired else { return }
         toast = Toast(text: text, undo: undo)
         announce(text)
     }
@@ -34,6 +38,7 @@ final class Notices {
     }
 
     func report(_ personId: Int, _ text: String) {
+        guard !isRetired else { return }
         problems.removeAll { $0.personId == personId }
         problems.append(Problem(personId: personId, text: text))
         announce(text)
@@ -53,6 +58,11 @@ final class Notices {
     func clear() {
         toast = nil
         problems = []
+    }
+
+    func retire() {
+        clear()
+        isRetired = true
     }
 
     private func announce(_ text: String) {

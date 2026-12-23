@@ -9,11 +9,15 @@ enum Route: Hashable {
     /// The reports saved for a unit and those below it, and one of them.
     case history(unitId: Int)
     case savedReport(id: Int, unitId: Int)
+    case directory(unitId: Int)
+    case availability(unitId: Int)
+    case duty(unitId: Int)
 
     var unitId: Int {
         switch self {
         case .unit(let id): return id
-        case .soldier(_, let unitId), .history(let unitId), .savedReport(_, let unitId): return unitId
+        case .soldier(_, let unitId), .history(let unitId), .savedReport(_, let unitId),
+             .directory(let unitId), .availability(let unitId), .duty(let unitId): return unitId
         }
     }
 }
@@ -22,6 +26,7 @@ enum Route: Hashable {
 enum RosterTask {
     case formation(unitId: Int)
     case report(unitId: Int)
+    case quickAdd(unitId: Int)
 }
 
 /// The signed-in app: the home screen, or straight to the roster for a leader
@@ -35,6 +40,8 @@ struct MainView: View {
     @State private var wasInBackground = false
     @State private var formation: FormationModel?
     @State private var report: ReportModel?
+    @State private var quickAdd: QuickAddModel?
+    @State private var showsNotifications = false
 
     /// Decided by the units the session started with, so a refresh can't swap
     /// the root out from under an open form.
@@ -58,18 +65,23 @@ struct MainView: View {
                     RosterView(store: session.roster(for: rootUnit), open: { path.append($0) }, start: start)
                 }
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(me: me) } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu(me: me) { showsNotifications = true } } }
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .unit(let id): RosterView(store: session.roster(for: id), open: { path.append($0) }, start: start)
                 case .soldier(let id, let unitId): SoldierView(store: session.roster(for: unitId), personId: id)
                 case .history(let unitId): ReportHistoryView(unitId: unitId, open: { path.append($0) })
                 case .savedReport(let id, _): SavedReportView(id: id)
+                case .directory(let unitId): DirectoryView(session: session, unitId: unitId) { path.append($0) }
+                case .availability(let unitId): AvailabilityView(session: session, unitId: unitId) { path.append($0) }
+                case .duty(let unitId): DutyView(store: session.roster(for: unitId)) { path.append($0) }
                 }
             }
         }
         .fullScreenCover(item: $formation) { FormationView(model: $0) { formation = nil } }
         .sheet(item: $report) { ReportView(model: $0) { report = nil } }
+        .sheet(item: $quickAdd) { QuickAddView(model: $0) { quickAdd = nil } }
+        .sheet(isPresented: $showsNotifications) { NotificationsView(session: session) }
         .task {
             while !Task.isCancelled {
                 session.tick()
@@ -101,10 +113,14 @@ struct MainView: View {
         case .report(let unitId):
             guard report == nil else { return }
             report = ReportModel(store: session.roster(for: unitId))
+        case .quickAdd(let unitId):
+            guard quickAdd == nil, session.offersQuickAdd else { return }
+            quickAdd = QuickAddModel(store: session.roster(for: unitId))
         }
     }
 
     private func refreshVisible() async {
+        session.woke()
         if onHome {
             await session.refreshUnits()
         } else {
@@ -118,10 +134,12 @@ struct MainView: View {
 struct AccountMenu: View {
     @Environment(SessionModel.self) private var session
     let me: Me
+    let openNotifications: () -> Void
 
     var body: some View {
         Menu {
             Section(me.fullName.isEmpty ? me.username : me.fullName) {
+                Button(action: openNotifications) { Label("Email notifications", systemImage: "envelope") }
                 Button(role: .destructive) {
                     Task { await session.signOut() }
                 } label: {

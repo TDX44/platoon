@@ -51,7 +51,7 @@ public func matchesRosterSearch(_ p: Person, _ term: String) -> Bool {
 }
 
 /// "SGT Boone": `personLabel(p)`, without the gap when there is no rank.
-public func personLabel(_ p: Person) -> String {
+public func personLabel(_ p: some Ranked) -> String {
     p.rank.isEmpty ? p.last : "\(p.rank) \(p.last)"
 }
 

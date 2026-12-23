@@ -41,8 +41,15 @@ final class SessionModel {
     private(set) var dutyDay: DutyDay
     /// Counts settled saves; the home screen reloads its counts when it moves.
     private(set) var savesSettled = 0
-    /// Messages about saves, shown over whichever screen is open.
-    let notices = Notices()
+    /// Messages about saves, shown over whichever screen is open. A new one after
+    /// each sign-out: a save that ends later speaks to the one it began with, not
+    /// to whoever signs in next.
+    private(set) var notices = Notices()
+    /// Counts returns to the app and new duty days: what is on screen is loaded
+    /// again when it moves.
+    private(set) var wakes = 0
+    /// The server says quick add is not there for this account after all.
+    private var quickAddIsGone = false
     /// The reports saved on the server, and which texts this account saved today.
     @ObservationIgnored private(set) lazy var reports = ReportHistory(session: self)
     /// What the phone remembers about an account, each under its own key.
@@ -66,7 +73,7 @@ final class SessionModel {
     let auth: any AuthProvider
     let api: APIClient
 
-    init(auth: any AuthProvider, transport: any Transport = URLSession.shared,
+    init(auth: any AuthProvider, transport: any Transport = URLSession.inMemory,
          baseURL: URL = AppConfig.apiBaseURL, backoffSeconds: [Double] = [1, 2, 4], defaults: UserDefaults = .standard,
          clock: @escaping @Sendable () -> Date = { Date() }) {
         self.auth = auth
@@ -141,6 +148,7 @@ final class SessionModel {
             }
             units = try await api.get("/api/units")
             rosters = [:]
+            quickAddIsGone = false
             unitsLoadedAt = clock()
             unitsError = nil
             state = .ready(me)
@@ -187,7 +195,8 @@ final class SessionModel {
         unitsError = nil
         rosters = [:]
         reports.forget()
-        notices.clear()
+        notices.retire()
+        notices = Notices()
     }
 
     // MARK: - The duty day
@@ -219,6 +228,22 @@ final class SessionModel {
     }
 
     var unitTree: UnitTree { UnitTree(units) }
+
+    /// Whether to offer quick add at all (`/api/me`'s `quick_add`).
+    var offersQuickAdd: Bool {
+        if case .ready(let me) = state { return me.quickAdd && !quickAddIsGone }
+        return false
+    }
+
+    func quickAddGone() { quickAddIsGone = true }
+
+    /// The unit somebody belongs to, on a list that covers more than one; HQ for
+    /// anybody directly in `listUnit`, as on the report.
+    func subUnit(_ unitId: Int, on listUnit: Int) -> String? {
+        let tree = unitTree
+        guard !tree.unitChildren(listUnit).isEmpty else { return nil }
+        return unitId == listUnit ? "HQ" : tree.unitById(unitId)?.name
+    }
 
     func roster(for unitId: Int) -> RosterStore {
         if let store = rosters[unitId] { return store }
@@ -260,7 +285,11 @@ final class SessionModel {
         }
     }
 
-    /// A save changed somebody's status, so the home screen's counts are behind.
+    /// Back in the app, or a new duty day.
+    func woke() { wakes += 1 }
+
+    /// A save changed somebody, so the home screen's counts and every open list
+    /// they are on are behind.
     func countsChanged() { savesSettled += 1 }
 
     /// Applies the errors that change which screen is showing (401, 402, 403

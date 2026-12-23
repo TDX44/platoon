@@ -2,7 +2,8 @@
 
 Runs index.html's buildReport() and validateField()/normalizeField() under
 node, through the harnesses in tests/test_report_js.py and
-tests/test_validation.py, and writes their output as Swift literals.
+tests/test_validation.py, and the soldier page's and the date helpers on their
+own, and writes their output as Swift literals.
 
 Run from anywhere: python3 mobile/native/PlatoonCore/scripts/gen_js_expected.py
 """
@@ -62,6 +63,38 @@ res['textKeys'] = json.loads(subprocess.run(
 
 js = V.run_js(src)
 res['validation'] = [[f, v, e, n] for (f, v), (e, n) in zip(V.CASES, js)]
+
+# The soldier page: groups and labels, phones, addresses, weapons, dates.
+def js_fn(name):
+    return re.search(r'function ' + name + r'\(.*?\n}', src, re.S).group(0)
+def js_const(name):
+    return re.search(r'const ' + name + r' = .*?\];', src, re.S).group(0)
+phones = ['', '3125550142', '(312) 555-0142', '1-312-555-0142', '+1 312 555 0142', '312-555-014', '31255501425',
+          '+44 20 7946 0958', '+49 30 12345678', '+351 912 345 678', '+999 123 4567', '+', 'DSN 312-555-0100',
+          '312-555-0142 x204', '555-0142', ' 3125550142 ']
+quals = ['', '[]', '[{"weapon":"M4","date":"2026-03-14"},{"weapon":"M9","date":""}]', '[{"weapon":"","date":"2026-03-14"}]',
+         'M4 qual 14MAR26', '[{"weapon":"M4"', '{"weapon":"M4"}']
+rows = [[{'weapon': 'M4', 'date': '2026-03-14'}, {'weapon': 'M240B', 'date': ''}], [{'weapon': 'A "b" \\ /é', 'date': ''}]]
+addresses = [{}, {'address': ' 12 Old Rd '}, {'address': '12 Old Rd', 'address_city': 'Killeen'},
+             {'address_street': '100 Demo St', 'address_street2': 'Apt 2', 'address_city': 'Killeen', 'address_state': 'TX', 'address_zip': '76544'},
+             {'address_street': '100 Demo St'}, {'address_state': 'TX'}, {'address_zip': '76544', 'address_street2': 'Apt 2'}]
+moves = [['2026-03-07', 1], ['2026-12-31', 1], ['2028-02-28', 1], ['2027-02-28', 1], ['2026-03-01', -1], ['2026-01-01', 365]]
+probe = '\n'.join(
+    [js_const(c) for c in ('PHONE_COUNTRIES', 'MONTHS_UPPER', 'WEAPONS', 'PERSON_DETAIL_GROUPS', 'PROFILE_FIELD_IDS')]
+    + [re.search(r'const ' + c + r' = .*?;\n', src, re.S).group(0) for c in ('DIAL_CODES', 'NANP_DIGITS', 'E164_MAX', 'ISO_DATE_RE')]
+    + [js_fn(f) for f in ('hasLetters', 'phoneSplit', 'phoneJoin', 'maxNationalDigits', 'nationalDigits', 'formatPhone', 'phoneE164',
+                          'isRealDate', 'parseWeapons', 'formatDateWithYear', 'weaponsText', 'addressText', 'addDaysStr')]
+    + ['const I = ' + json.dumps({'phones': phones, 'quals': quals, 'rows': rows, 'addresses': addresses, 'moves': moves}) + ';',
+       """console.log(JSON.stringify({
+         groups: PERSON_DETAIL_GROUPS, ids: PROFILE_FIELD_IDS,
+         phones: I.phones.map(p => [p, formatPhone(p), phoneE164(p)]),
+         quals: I.quals.map(q => [q, weaponsText(q)]),
+         rows: I.rows.map(r => [r, JSON.stringify(r)]),
+         addresses: I.addresses.map(a => [a, addressText(a)]),
+         moves: I.moves.map(([d, n]) => [d, n, addDaysStr(d, n)]),
+         years: ['', '2026-03-14', '2026-12-01'].map(d => [d, formatDateWithYear(d)]) }));"""])
+res['soldier'] = json.loads(subprocess.run([shutil.which('node'), '-e', probe], capture_output=True, text=True, check=True).stdout)
+res['duty'] = re.findall(r'<option value="([^"]*)"', re.search(r'<select id="dutyType">.*?</select>', src, re.S).group(0))
 d = res
 
 def lit(s):
@@ -111,6 +144,25 @@ out.append('    static let validation: [(String, String, String, String)] = [')
 for f, v, e, n in d['validation']:
     out.append(f'        ({lit(f)}, {lit(v)}, {lit(e)}, {lit(n)}),')
 out.append('    ]')
+g = d['soldier']
+def swift_list(name, doc, type_, items):
+    out.append('    /// ' + doc)
+    out.append(f'    static let {name}: {type_} = [')
+    for i in items: out.append('        ' + i + ',')
+    out.append('    ]')
+def swift_dict(m):
+    return '[' + ', '.join(f'{lit(k)}: {lit(v)}' for k, v in m.items()) + ']' if m else '[:]'
+swift_list('detailGroups', 'PERSON_DETAIL_GROUPS: "title: field=label, ..."', '[String]',
+           [lit(title + ': ' + ', '.join(f'{k}={label}' for k, label in fields)) for title, fields in g['groups']])
+swift_list('profileFields', 'PROFILE_FIELD_IDS', '[String]', [lit(i) for i in g['ids']])
+swift_list('dutyTypes', "#dutyType's options", '[String]', [lit(i) for i in d['duty']])
+swift_list('phones', '(value, formatPhone, phoneE164)', '[(String, String, String)]', [f'({lit(a)}, {lit(b)}, {lit(c)})' for a, b, c in g['phones']])
+swift_list('weaponTexts', '(weapons_qual, weaponsText)', '[(String, String)]', [f'({lit(a)}, {lit(b)})' for a, b in g['quals']])
+swift_list('weaponRows', '(weapon and date pairs, JSON.stringify)', '[([(String, String)], String)]',
+           ['([' + ', '.join(f"({lit(r['weapon'])}, {lit(r['date'])})" for r in a) + f'], {lit(b)})' for a, b in g['rows']])
+swift_list('addresses', '(profile, addressText)', '[([String: String], String)]', [f'({swift_dict(a)}, {lit(b)})' for a, b in g['addresses']])
+swift_list('moves', '(day, n, addDaysStr)', '[(String, Int, String)]', [f'({lit(a)}, {n}, {lit(b)})' for a, n, b in g['moves']])
+swift_list('years', '(day, formatDateWithYear)', '[(String, String)]', [f'({lit(a)}, {lit(b)})' for a, b in g['years']])
 out.append('}')
 text = '\n'.join(out) + '\n'
 for n in (300, 201):

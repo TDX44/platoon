@@ -4,18 +4,7 @@ import XCTest
 /// What a tap does to the data is covered in PlatoonManagerTests; this checks
 /// that the screens are wired to it.
 @MainActor
-final class MorningUITests: XCTestCase {
-    private let app = XCUIApplication()
-
-    override func setUp() async throws {
-        continueAfterFailure = false
-    }
-
-    private func launch(_ arguments: String...) {
-        app.launchArguments = ["-demo"] + arguments
-        app.launch()
-    }
-
+final class MorningUITests: DemoUITestCase {
     func testMarkPresentUndoAndBookLeave() {
         launch()
         // Open the unit from home.
@@ -131,36 +120,10 @@ final class MorningUITests: XCTestCase {
         tap(app.buttons["report-close"])
         tap(app.buttons["formation-exit"])
         expect("23 of 24 accounted")
-        tap(app.buttons["roster-menu"])
+        tap(app.buttons["unit-menu"])
         tap(app.buttons["Report history"])
         tap(app.buttons["saved-504"])
         XCTAssertTrue(text.waitForExistence(timeout: 10))
         XCTAssertTrue((text.value as? String)?.contains("LATE 2") == true)
-    }
-
-    // MARK: - Helpers
-
-    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) is not on screen", file: file, line: line)
-        element.tap()
-    }
-
-    /// The card is one element that says who, where in the queue, and what the
-    /// books have.
-    private func expectCard(_ name: String, _ detail: String, file: StaticString = #filePath, line: UInt = #line) {
-        let card = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier == 'formation-card' AND label BEGINSWITH %@ AND label CONTAINS %@", name, detail)).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "no card for \(name), \(detail)", file: file, line: line)
-    }
-
-    /// The soldier's row, which says more than the name.
-    private func row(_ name: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-    }
-
-    /// The summary card reads as one element.
-    private func expect(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
-        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(found.waitForExistence(timeout: 10), "no “\(text)”", file: file, line: line)
     }
 }

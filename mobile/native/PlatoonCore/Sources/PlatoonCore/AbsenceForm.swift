@@ -54,10 +54,28 @@ public struct AbsenceDraft: Sendable, Hashable {
     public var location: String
     /// The row being edited, or nil for a new booking.
     public let existing: Absence?
+    /// What quick add read, or nil. Its dates are the leader's own words.
+    private let proposal: QuickProposal?
+    /// Quick add could not tell when it starts: the leader has to say, because
+    /// a blank start is booked as today.
+    public private(set) var needsStart = false
 
     /// A blank form for a new absence starting today.
     public init(today: String) {
-        status = ""; from = today; to = ""; reason = ""; school = ""; location = ""; existing = nil
+        status = ""; from = today; to = ""; reason = ""; school = ""; location = ""; existing = nil; proposal = nil
+    }
+
+    /// `fillQuickProposal()`: the form filled from what quick add read.
+    public init(proposal p: QuickProposal, today: String) {
+        existing = nil
+        proposal = p
+        status = p.status
+        needsStart = p.fromDate.isEmpty
+        from = needsStart ? today : p.fromDate
+        to = p.toDate
+        school = p.status == "tdy" ? p.school : ""
+        location = p.status == "tdy" ? p.location : ""
+        reason = REASON_FIELDS[p.status] == nil ? "" : p.reason
     }
 
     /// `openAbsenceModal(eventId)`: the form filled from the row being edited.
@@ -65,6 +83,7 @@ public struct AbsenceDraft: Sendable, Hashable {
     /// location in its own column instead.
     public init(editing row: Absence, today: String) {
         existing = row
+        proposal = nil
         status = row.status
         from = row.fromDate.isEmpty ? today : row.fromDate
         to = row.toDate
@@ -85,6 +104,7 @@ public struct AbsenceDraft: Sendable, Hashable {
     /// Moves the start; an end left before it is cleared (`onAwayDateChange()`).
     public mutating func setFrom(_ day: String) {
         from = day
+        needsStart = false
         if !to.isEmpty && to < from { to = "" }
     }
 
@@ -92,9 +112,13 @@ public struct AbsenceDraft: Sendable, Hashable {
 
     /// Late and excused are today only, so the form shows no dates for them.
     /// The exception is a row already booked as one on other days (a repeating
-    /// weekly appointment): editing its reason must not move it to today.
+    /// weekly appointment): editing its reason must not move it to today. Nor
+    /// may "a dental appointment on Friday" from quick add become today's.
     public func datesFixedToToday(_ today: String) -> Bool {
         guard SAME_DAY_STATUSES.contains(status) else { return false }
+        if let proposal, proposal.status == status {
+            return proposal.fromDate == today && (proposal.toDate.isEmpty || proposal.toDate == today)
+        }
         guard let row = existing, row.status == status else { return true }
         return row.fromDate == today && row.toDate == today
     }
@@ -109,6 +133,7 @@ public struct AbsenceDraft: Sendable, Hashable {
     /// Why it cannot be saved, or nil.
     public func problem(today: String) -> String? {
         let w = window(today: today)
+        if needsStart && !status.isEmpty && !datesFixedToToday(today) { return "Pick a start date." }
         let message = absenceFormProblem(status, w.from, w.to)
         if !message.isEmpty { return message }
         if !w.to.isEmpty && w.to < w.from { return "The absence ends before it starts." }

@@ -28,7 +28,7 @@ final class APIClient {
     private static let maxAutoRetryAfter: Double = 10
 
     init(baseURL: URL = AppConfig.apiBaseURL,
-         transport: any Transport = URLSession.shared,
+         transport: any Transport = URLSession.inMemory,
          backoffSeconds: [Double] = [1, 2, 4],
          tokenProvider: @escaping TokenProvider) {
         self.backoffSeconds = backoffSeconds
@@ -73,6 +73,17 @@ final class APIClient {
         }
     }
 
+    /// A POST that costs money each time it is answered: one request, whatever
+    /// happens to it. It starts with a fresh token, so that not even a stale one
+    /// makes a second. It writes nothing, so a lost answer needs no looking up.
+    func once<T: Decodable, Body: Encodable>(_ path: String, body: Body, as type: T.Type = T.self) async throws -> T {
+        let payload = try encoder.encode(body)
+        let grace = BackgroundGrace()
+        defer { grace.end() }
+        let (data, _) = try await send(method: "POST", path: path, query: [], body: payload, policy: .once)
+        return try decode(type, from: data)
+    }
+
     // MARK: - Internals
 
     /// What to do when the server can't be reached.
@@ -83,6 +94,8 @@ final class APIClient {
         case readOnce
         /// Never repeat once it may have arrived.
         case write
+        /// Never repeat, for any reason.
+        case once
     }
 
     /// Failures from before a request could have left the phone.
@@ -123,13 +136,13 @@ final class APIClient {
 
     private func send(method: String, path: String, query: [URLQueryItem], body: Data?,
                       policy: Policy) async throws -> (Data, Int) {
-        var refreshedToken = false
+        var refreshedToken = policy == .once
         var unavailableRetries = 0
         var waitedOutRateLimit = false
 
         // Waits out one backoff step, or reports that the steps are used up.
         func backoff() async throws -> Bool {
-            guard policy != .readOnce, unavailableRetries < backoffSeconds.count else { return false }
+            guard policy != .readOnce, policy != .once, unavailableRetries < backoffSeconds.count else { return false }
             let seconds = backoffSeconds[unavailableRetries]
             unavailableRetries += 1
             try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
@@ -200,7 +213,7 @@ final class APIClient {
 
             case 429:
                 let wait = Self.retryAfter(http)
-                if !waitedOutRateLimit, let wait, wait <= Self.maxAutoRetryAfter {
+                if policy != .once, !waitedOutRateLimit, let wait, wait <= Self.maxAutoRetryAfter {
                     waitedOutRateLimit = true
                     try await Task.sleep(nanoseconds: UInt64(max(wait, 0) * 1_000_000_000))
                     continue
@@ -219,6 +232,7 @@ final class APIClient {
                     guard isJSON else { throw APIError.outcomeUnknown }
                     if status != 503 { throw serverError(status, data, isJSON: isJSON) }
                 }
+                if policy == .once, isJSON { throw serverError(status, data, isJSON: true) }
                 if try await backoff() { continue }
                 throw APIError.unavailable
 

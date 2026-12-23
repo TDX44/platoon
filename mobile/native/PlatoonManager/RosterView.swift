@@ -46,7 +46,11 @@ struct RosterView: View {
         .autocorrectionDisabled()
         .refreshable { await store.refresh() }
         .soldierActions(actions, store: store)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { menu(isEmpty: everyone.isEmpty) } }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                UnitMenu(unitId: store.unitId, onRoster: true, hasPeople: !everyone.isEmpty, open: open, start: start)
+            }
+        }
         .task {
             if store.needsRefresh { await store.refresh() }
         }
@@ -86,21 +90,6 @@ struct RosterView: View {
     private func reportButton(isNext: Bool) -> some View {
         let button = Button("Report") { start(.report(unitId: store.unitId)) }.accessibilityIdentifier("roster-report")
         if isNext { button.buttonStyle(PrimaryButtonStyle()) } else { button.buttonStyle(SecondaryButtonStyle()) }
-    }
-
-    /// Also there while the list is scrolled down or searched.
-    private func menu(isEmpty: Bool) -> some View {
-        Menu {
-            if !isEmpty {
-                Button { start(.formation(unitId: store.unitId)) } label: { Label("Formation mode", systemImage: "person.fill.checkmark") }
-                Button { start(.report(unitId: store.unitId)) } label: { Label("Report", systemImage: "doc.text") }
-            }
-            Button { open(.history(unitId: store.unitId)) } label: { Label("Report history", systemImage: "clock.arrow.circlepath") }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-        }
-        .accessibilityLabel("Roster actions")
-        .accessibilityIdentifier("roster-menu")
     }
 
     @ViewBuilder
@@ -197,17 +186,9 @@ struct RosterView: View {
     }
 
     private func row(_ p: Person, _ kind: PersonRow.Kind) -> some View {
-        PersonRow(person: p, kind: kind, unitName: subUnit(p), store: store, actions: actions) {
+        PersonRow(person: p, kind: kind, unitName: session.subUnit(p.unitId, on: store.unitId), store: store, actions: actions) {
             open(.soldier(id: p.id, unitId: store.unitId))
         }
-    }
-
-    /// Where the soldier belongs, when the roster covers more than one unit.
-    /// Somebody directly in it is HQ, as on the report.
-    private func subUnit(_ p: Person) -> String? {
-        let tree = session.unitTree
-        guard !tree.unitChildren(store.unitId).isEmpty else { return nil }
-        return p.unitId == store.unitId ? "HQ" : tree.unitById(p.unitId)?.name
     }
 
     // MARK: - Nothing to show

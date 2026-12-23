@@ -1,6 +1,7 @@
 # Platoon Manager, native iOS app (SwiftUI)
 
-Phases 1 and 2 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md):
+Phases 1 to 3 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), all built. On TestFlight,
+Phase 2 is build 10 and Phase 3 build 11 (both 2026-12-22).
 
 - **Home**: today's count for the top unit and the unit tree under it. A leader
   of a single unit starts on the roster instead.
@@ -13,16 +14,31 @@ Phases 1 and 2 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md):
   next card is already up. From Home or the roster.
 - **Report**: Detailed or Strength, the same text as the website's, to copy or
   share. Saved to the report history. From the roster or after formation.
-- **Report history**: what was sent, by whom and when. In the roster's menu.
+- **Report history**: what was sent, by whom and when.
+
+Phase 3. The first four are in the unit menu (the circled dots, on Home and on the
+roster), beside the report history:
+
+- **Directory**: everybody in the unit; search by name, rank or MOS; status, return
+  date and next absence. The phone button calls or texts.
+- **Who's available**: who is free on a day or on every day of a range (at most 366),
+  who is free part of the time and which days they are out, and who isn't free.
+- **Duty roster**: a day's duties, day by day; add and remove. Generating a rotation
+  stays on the website.
+- **Quick add absence**: a sentence in, absences out, each checked and saved in the
+  ordinary status form. Only for accounts the server offers it to.
+- **Profile**: on the soldier's page, with **Edit** for every field of the website's
+  profile, rank, name and "Doesn't attend formation".
+- **Email notifications**: in the account menu. Two switches and their times, on the
+  organization's clock.
 
 It talks to the same server API as the website, with
-`Authorization: Bearer <Clerk session token>`. Not here yet: quick add
-and repeating absences (Phase 3; an existing repeating absence is shown, and one
-occurrence of it can be edited or cancelled).
+`Authorization: Bearer <Clerk session token>`. Booking a repeating absence stays on
+the website; an existing one is shown, and one occurrence of it can be edited or
+cancelled.
 
-The Capacitor shell in [`../ios`](../ios) stays, and keeps shipping, until the
-native app's Phase 2 is on TestFlight; it is deleted then, in its own PR. Both use the
-bundle ID `com.platoonmanager.app`, so a native build simply replaces the
+The Capacitor shell in [`../ios`](../ios) is still in the repo. Phase 2 has
+replaced it on TestFlight, so it can be deleted, in its own PR. Both use the bundle ID `com.platoonmanager.app`, so a native build simply replaces the
 Capacitor one on TestFlight.
 
 ## Layout
@@ -33,9 +49,13 @@ Capacitor one on TestFlight.
 | `PlatoonManager/` | The app's Swift sources and its `Assets.xcassets` (app icon copied from `../ios`, brand blue as `AccentColor`) |
 | `PlatoonManager/Formation/` | Formation mode: the queue and its saves (`FormationModel`), the card, the finish screen |
 | `PlatoonManager/Reports/` | Making a report, saving it once, the history |
+| `PlatoonManager/Unit/` | The unit menu, directory, availability, duty roster |
+| `PlatoonManager/Profile/` | The profile on the soldier's page and its form |
+| `PlatoonManager/QuickAdd/` | Quick add: the text, then one absence after another in `StatusSheet` |
+| `PlatoonManager/Account/` | Email notifications |
 | `PlatoonManager/Demo/` | Demo mode: an invented company and a stand-in server. All of it is inside `#if DEBUG` |
-| `PlatoonManagerTests/` | The roster store, formation and reports against the stand-in server |
-| `PlatoonManagerUITests/` | A leader's morning, tapped through in demo mode |
+| `PlatoonManagerTests/` | The roster store and every screen's model against the stand-in server |
+| `PlatoonManagerUITests/` | A leader's morning and the Phase 3 screens, tapped through in demo mode |
 | `PlatoonCore/` | The shared rules and API models, a Foundation-only Swift package |
 
 `PlatoonManager.xcodeproj`, `PlatoonManager/Info.plist` and
@@ -44,7 +64,7 @@ gitignored.
 
 Where things are decided: rules in `PlatoonCore`, one roster's rows and saves in
 `RosterStore`, a formation in `FormationModel`, a report in `ReportModel` and what
-of it is saved in `ReportHistory`, the session (who, which units, what day it is,
+of it is saved in `ReportHistory`, one Phase 3 screen in the model beside its view, the session (who, which units, what day it is,
 401/402/403) in `SessionModel`, and nothing in the views.
 
 **Saving.** A tick shows at once, over the server's rows and not in them, so a
@@ -66,6 +86,24 @@ one it says how old, and only goes on when told to. It is saved to the history w
 shown, copied or shared, once per distinct text per unit per duty day. What was
 saved is remembered on the phone per account (`UserDefaults`). A save whose answer
 never came is remembered as unsure and is only sent again by a tap.
+
+**Loading.** The Phase 3 screens keep what they show in `Live`: the last answer, its
+age and why the latest try failed. Only the newest request counts, and a new
+question (another day, another range) clears the old answer first. They load on
+appearing, on a pull, on returning to the app, at midnight, and after any save.
+
+**A profile** is loaded when the form opens; without it there is no form. Only the
+changed fields are sent, so another leader's change to a different field stays. An
+address or weapons text from before those fields had parts is shown and kept until
+it is discarded (or, for weapons, replaced). Rank and name go to another route, first;
+if the profile then fails, the form says which half was saved.
+
+**Quick add** costs the operator money per request, so `APIClient.once` sends one
+request per tap and never repeats it, not even for a stale token.
+
+**Personal data** (phones, addresses, dates of birth, DOD IDs, notes, quick-add text)
+is held in memory only. The app's `URLSession` has no cache on disk, because the
+server's answers don't say `no-store`, and signing out drops every store and model.
 
 ## Prerequisites (on the Mac)
 
@@ -134,12 +172,15 @@ xcrun simctl launch booted com.platoonmanager.app -demo
 | `-demo` | A company with platoons and squads |
 | `-demo-roster company\|single\|empty` | Or one squad, or a unit with nobody in it |
 | `-demo-fail offline\|500\|502\|lost\|409\|402\|429\|503\|inactive` | Make requests fail. `lost`: saved, but the answer never arrives |
-| `-demo-fail-on writes\|reads\|all\|patchy\|reports` | Which requests fail (default `writes`). `patchy`: every third write. `reports`: only saving a report |
+| `-demo-fail-on writes\|reads\|all\|patchy\|reports\|quick` | Which requests fail (default `writes`). `patchy`: every third write. `reports`: only saving a report. `quick`: only quick add |
+| `-demo-no-quick` | An account that is not offered quick add |
+| `-demo-no-email` | An account without an email address |
 | `-demo-slow` | Every answer takes a second and a half |
 
 The failures can also be switched on and off from the account menu while it
-runs. `Demo/DemoServer.swift` copies the behaviour of `server.py`'s personnel,
-schedule and report routes; when one of those changes, change it there too.
+runs. `Demo/DemoServer*.swift` copies the behaviour of the `server.py` routes the app
+uses; when one of those changes, change it there too. Its quick add is a few rules, not
+an AI: it knows the demo's last names, "leave", "TDY" and the like.
 
 To check that a build to ship has none of it (prints 0):
 
@@ -165,7 +206,7 @@ in demo mode by itself when it hosts unit tests. CI runs none of these.
 1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`. It must be **higher than
    every build already uploaded** for `com.platoonmanager.app`, whichever
    project made it: the Capacitor app reached **8**, native **9** was Phase 1 and
-   **10** is Phase 2.
+   **10** Phase 2, **11** is Phase 3.
    Run `xcodegen` again.
 2. Run destination **Any iOS Device (arm64)** → **Product → Archive**.
 3. Organizer → **Distribute App → App Store Connect → Upload**, defaults.

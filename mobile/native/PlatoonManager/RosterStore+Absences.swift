@@ -48,14 +48,14 @@ extension RosterStore {
                 if let row = draft.existing {
                     let saved: Absence = try await session.api.write("PUT", "/api/schedules/\(row.id)", body: body).value
                     adopt(saved, replacing: row, for: personId)
-                    if !quietly { session.notices.confirm("\(name): \(absenceTitle(saved)) saved.") }
+                    if !quietly { notices.confirm("\(name): \(absenceTitle(saved)) saved.") }
                 } else {
                     let (saved, status): (Absence, Int) = try await session.api.write(
                         "POST", "/api/personnel/\(personId)/schedule", body: body)
                     adopt(saved, replacing: nil, for: personId)
                     // 200 is the row that was already there: nothing was added.
                     if !quietly {
-                        session.notices.confirm(status == 200
+                        notices.confirm(status == 200
                             ? "\(name): \(absenceTitle(saved)) was already booked."
                             : "\(name): \(absenceTitle(saved)) saved.")
                     }
@@ -83,7 +83,7 @@ extension RosterStore {
                     if absence.state == "active" { p.returnToDuty() }
                 }
                 let name = person(personId).map(personLabel) ?? "Absence"
-                session.notices.confirm("\(name): \(absenceTitle(absence)) cancelled.")
+                notices.confirm("\(name): \(absenceTitle(absence)) cancelled.")
                 Task { await refresh() }
                 return .saved
             } catch {

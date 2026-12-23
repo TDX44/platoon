@@ -166,4 +166,105 @@ enum JSExpected {
         ("profile_notes", String(repeating: "x", count: 300), "", String(repeating: "x", count: 300)),
         ("section", String(repeating: "x", count: 201), "Too long (max 200 characters).", String(repeating: "x", count: 201)),
     ]
+    /// PERSON_DETAIL_GROUPS: "title: field=label, ..."
+    static let detailGroups: [String] = [
+        "Contact: phone=Phone, email=Email, address=Home address",
+        "Emergency & family: emergency_name=Emergency contact, emergency_phone=Emergency phone, spouse_dependents=Spouse / dependents, next_of_kin=Next of kin",
+        "Administrative: dod_id=DOD ID, dob=Date of birth, date_of_rank=Date of rank, mos=MOS, clearance=Clearance, ets_date=ETS date, section=Section / team",
+        "Readiness: flags=Flags, medical_date=Medical, dental_date=Dental, weapons_qual=Weapons qual",
+        "Notes: profile_notes=Notes",
+    ]
+    /// PROFILE_FIELD_IDS
+    static let profileFields: [String] = [
+        "phone",
+        "email",
+        "address",
+        "emergency_name",
+        "emergency_phone",
+        "address_street",
+        "address_street2",
+        "address_city",
+        "address_state",
+        "address_zip",
+        "spouse_dependents",
+        "next_of_kin",
+        "dod_id",
+        "date_of_rank",
+        "mos",
+        "clearance",
+        "ets_date",
+        "section",
+        "profile_notes",
+        "flags",
+        "medical_date",
+        "dental_date",
+        "weapons_qual",
+        "dob",
+    ]
+    /// #dutyType's options
+    static let dutyTypes: [String] = [
+        "CQ",
+        "Staff Duty",
+        "Runner",
+        "Driver",
+    ]
+    /// (value, formatPhone, phoneE164)
+    static let phones: [(String, String, String)] = [
+        ("", "", ""),
+        ("3125550142", "(312) 555-0142", "+13125550142"),
+        ("(312) 555-0142", "(312) 555-0142", "+13125550142"),
+        ("1-312-555-0142", "(312) 555-0142", "+13125550142"),
+        ("+1 312 555 0142", "(312) 555-0142", "+13125550142"),
+        ("312-555-014", "312-555-014", ""),
+        ("31255501425", "31255501425", ""),
+        ("+44 20 7946 0958", "+44 20 7946 0958", "+442079460958"),
+        ("+49 30 12345678", "+49 30 12345678", "+493012345678"),
+        ("+351 912 345 678", "+351 912 345 678", "+351912345678"),
+        ("+999 123 4567", "+999 123 4567", ""),
+        ("+", "+", ""),
+        ("DSN 312-555-0100", "DSN 312-555-0100", ""),
+        ("312-555-0142 x204", "312-555-0142 x204", ""),
+        ("555-0142", "555-0142", ""),
+        (" 3125550142 ", "(312) 555-0142", "+13125550142"),
+    ]
+    /// (weapons_qual, weaponsText)
+    static let weaponTexts: [(String, String)] = [
+        ("", ""),
+        ("[]", ""),
+        ("[{\"weapon\":\"M4\",\"date\":\"2026-03-14\"},{\"weapon\":\"M9\",\"date\":\"\"}]", "M4 — 14MAR2026, M9"),
+        ("[{\"weapon\":\"\",\"date\":\"2026-03-14\"}]", ""),
+        ("M4 qual 14MAR26", "M4 qual 14MAR26"),
+        ("[{\"weapon\":\"M4\"", "[{\"weapon\":\"M4\""),
+        ("{\"weapon\":\"M4\"}", "{\"weapon\":\"M4\"}"),
+    ]
+    /// (weapon and date pairs, JSON.stringify)
+    static let weaponRows: [([(String, String)], String)] = [
+        ([("M4", "2026-03-14"), ("M240B", "")], "[{\"weapon\":\"M4\",\"date\":\"2026-03-14\"},{\"weapon\":\"M240B\",\"date\":\"\"}]"),
+        ([("A \"b\" \\ /é", "")], "[{\"weapon\":\"A \\\"b\\\" \\\\ /é\",\"date\":\"\"}]"),
+    ]
+    /// (profile, addressText)
+    static let addresses: [([String: String], String)] = [
+        ([:], ""),
+        (["address": " 12 Old Rd "], "12 Old Rd"),
+        (["address": "12 Old Rd", "address_city": "Killeen"], "Killeen"),
+        (["address_street": "100 Demo St", "address_street2": "Apt 2", "address_city": "Killeen", "address_state": "TX", "address_zip": "76544"], "100 Demo St, Apt 2\nKilleen, TX 76544"),
+        (["address_street": "100 Demo St"], "100 Demo St"),
+        (["address_state": "TX"], "TX"),
+        (["address_zip": "76544", "address_street2": "Apt 2"], "Apt 2\n76544"),
+    ]
+    /// (day, n, addDaysStr)
+    static let moves: [(String, Int, String)] = [
+        ("2026-03-07", 1, "2026-03-08"),
+        ("2026-12-31", 1, "2027-01-01"),
+        ("2028-02-28", 1, "2028-02-29"),
+        ("2027-02-28", 1, "2027-03-01"),
+        ("2026-03-01", -1, "2026-02-28"),
+        ("2026-01-01", 365, "2027-01-01"),
+    ]
+    /// (day, formatDateWithYear)
+    static let years: [(String, String)] = [
+        ("", ""),
+        ("2026-03-14", "14MAR2026"),
+        ("2026-12-01", "1DEC2026"),
+    ]
 }

@@ -60,6 +60,11 @@ struct HomeView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
         .noticeBar(session.notices)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                UnitMenu(unitId: topId, onRoster: false, hasPeople: tree.unitHeadcount(topId) > 0, open: open, start: start)
+            }
+        }
         .refreshable { await Task { await session.refreshUnits() }.value }
     }
 }
