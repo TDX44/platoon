@@ -10,7 +10,10 @@ import SwiftUI
 ///   -demo-roster <name>       company (default) | single | empty
 ///   -demo-fail <fault>        offline | 500 | 502 | lost | 409 | 402 | 429 | 503 | inactive
 ///   -demo-fail-on <what>      writes (default) | reads | all | patchy (every third
-///                             write) | reports (only saving a report)
+///                             write) | reports (only saving a report) | quick (only
+///                             quick add)
+///   -demo-no-quick            an account without quick add
+///   -demo-no-email            an account without an email address
 ///   -demo-slow                every answer takes a second and a half
 ///
 /// The same faults can be switched while it runs, from the account menu.
@@ -50,6 +53,8 @@ final class Demo {
         let demo = Demo(value("-demo-roster").flatMap(DemoData.Roster.init) ?? .company)
         demo.server.fault = value("-demo-fail").flatMap(DemoServer.Fault.init)
         demo.server.faultOn = value("-demo-fail-on").flatMap(DemoServer.FaultScope.init) ?? .writes
+        demo.server.offersQuickAdd = !info.arguments.contains("-demo-no-quick")
+        if info.arguments.contains("-demo-no-email") { demo.server.notifications.email = "" }
         demo.server.delay = info.arguments.contains("-demo-slow") ? 1.5 : 0.15
         running = demo
         return demo

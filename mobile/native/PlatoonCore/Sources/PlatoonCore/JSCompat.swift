@@ -108,7 +108,7 @@ extension Array {
     /// A stable sort with a JS-style comparator (negative, zero, positive),
     /// as `Array.prototype.sort` is required to be since ES2019. Swift's own
     /// `sort` makes no stability promise.
-    func jsSorted(_ cmp: (Element, Element) -> Int) -> [Element] {
+    public func jsSorted(_ cmp: (Element, Element) -> Int) -> [Element] {
         enumerated().sorted { l, r in
             let c = cmp(l.element, r.element)
             return c != 0 ? c < 0 : l.offset < r.offset

@@ -8,6 +8,20 @@ struct StatusSheet: View {
     @Environment(SessionModel.self) private var session
     let store: RosterStore
     let target: StatusFormTarget
+    /// Set when this is one of quick add's proposals.
+    var review: Review?
+
+    /// Quick add's proposals come through this form one after another, so
+    /// closing and saving mean something else there.
+    struct Review {
+        /// "2 of 5"
+        let position: String
+        let proposal: QuickProposal
+        let close: () -> Void
+        let skip: () -> Void
+        let changeSoldier: () -> Void
+        let saved: () -> Void
+    }
 
     /// Nil while the running absence is being looked up.
     @State private var draft: AbsenceDraft?
@@ -25,9 +39,11 @@ struct StatusSheet: View {
             Group {
                 if let draft {
                     StatusForm(draft: Binding(get: { self.draft ?? draft }, set: { edit($0) }),
-                               store: store, person: person)
+                               store: store, person: person, review: review)
                         .disabled(saving)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { saveBar }
+                        .safeAreaInset(edge: .bottom, spacing: 0) {
+                            SaveBar(title: "Save", saving: saving, error: saveError, identifier: "save-status") { save() }
+                        }
                 } else if let lookupError {
                     ContentUnavailableView {
                         Label("Can't open the current status", systemImage: "wifi.exclamationmark")
@@ -40,15 +56,20 @@ struct StatusSheet: View {
                     ProgressView("Finding the current absence…")
                 }
             }
-            .navigationTitle(target.isEdit ? "Edit status" : "Set status")
+            .navigationTitle(review?.position ?? (target.isEdit ? "Edit status" : "Set status"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(saving)
+                    Button(review == nil ? "Cancel" : "Close") { review?.close() ?? dismiss() }.disabled(saving)
+                }
+                if let review {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Skip", action: review.skip).disabled(saving).accessibilityIdentifier("skip-proposal")
+                    }
                 }
             }
         }
-        .interactiveDismissDisabled(changed || saving)
+        .interactiveDismissDisabled(changed || saving || review != nil)
         .task { await start() }
         .alert("End \(name)'s current absence?",
                isPresented: Binding(get: { wouldEnd != nil }, set: { if !$0 { wouldEnd = nil } }),
@@ -58,31 +79,6 @@ struct StatusSheet: View {
         } message: { running in
             Text("\([absenceTitle(running), running.notes].filter { !$0.isEmpty }.joined(separator: ", ")).\n\nOnly one absence can be current. Saving this ends that one now, and it can't be undone.")
         }
-    }
-
-    /// The error sits above the button that was pressed, and stays.
-    private var saveBar: some View {
-        VStack(spacing: 8) {
-            if let saveError {
-                Label(saveError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("save-error")
-            }
-            Button { save() } label: {
-                HStack(spacing: 8) {
-                    if saving { ProgressView().tint(Theme.onAccent) }
-                    Text(saving ? "Saving…" : "Save")
-                }
-            }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(saving)
-            .accessibilityIdentifier("save-status")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.bar)
     }
 
     // MARK: - Work
@@ -100,6 +96,7 @@ struct StatusSheet: View {
         guard draft == nil else { return }
         switch target {
         case .new: draft = AbsenceDraft(today: store.today)
+        case .proposal(_, let p): draft = AbsenceDraft(proposal: p, today: store.today)
         case .row(_, let row): draft = AbsenceDraft(editing: row, today: store.today)
         case .running: await findRunning()
         }
@@ -135,7 +132,7 @@ struct StatusSheet: View {
             let outcome = await store.save(draft, for: person.id, ending: acknowledged)
             saving = false
             switch outcome {
-            case .saved: dismiss()
+            case .saved: review?.saved() ?? dismiss()
             case .wouldEnd(let running): wouldEnd = running
             case .failed(let message): saveError = "Not saved. \(message)"
             case .unknown(let message): saveError = message
@@ -150,6 +147,7 @@ private struct StatusForm: View {
     @Binding var draft: AbsenceDraft
     let store: RosterStore
     let person: Person
+    let review: StatusSheet.Review?
 
     private var today: String { store.today }
     private var duty: DutyDay { store.session.dutyDay }
@@ -157,20 +155,21 @@ private struct StatusForm: View {
 
     var body: some View {
         Form {
+            if let review { reviewed(review) }
             Section {
                 ChoiceGrid(items: ABSENCE_STATUSES, isSelected: { $0 == draft.status }, choose: { draft.status = $0 }) { status in
                     // Not a Label: a Form spaces one for a full-width row, and
                     // "Excused" then breaks in two on a small phone.
                     HStack(spacing: 6) {
                         Image(systemName: Theme.symbol(status)).accessibilityHidden(true)
-                        Text(statusLabel(status))
+                        Text(statusLabel(status)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .font(.subheadline.weight(.medium))
                 }
                 .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
             } header: {
                 // Whose status this is: the mistake to avoid is the wrong row.
-                Text(person.rank.isEmpty ? lastFirst(person) : "\(person.rank) \(lastFirst(person))")
+                Text(fullLabel(person))
                     .font(.headline).foregroundStyle(.primary).textCase(nil)
             }
             if !draft.status.isEmpty { dates }
@@ -186,6 +185,18 @@ private struct StatusForm: View {
         .environment(\.timeZone, duty.timeZone)
     }
 
+    /// Before anything else: what quick add was unsure of, and who it took the
+    /// sentence to be about.
+    @ViewBuilder
+    private func reviewed(_ review: StatusSheet.Review) -> some View {
+        if !review.proposal.question.isEmpty { QuickQuestion(text: review.proposal.question) }
+        Section {
+            if !review.proposal.name.isEmpty { LabeledContent("You wrote", value: review.proposal.name) }
+            LabeledContent("Soldier", value: fullLabel(person))
+            Button("Change soldier", action: review.changeSoldier).accessibilityIdentifier("change-soldier")
+        }
+    }
+
     // MARK: - Dates
 
     private var dates: some View {
@@ -193,8 +204,14 @@ private struct StatusForm: View {
             if draft.datesFixedToToday(today) {
                 LabeledContent("Date", value: "Today, \(duty.label(for: today))")
             } else {
-                DatePicker("Starts", selection: day(draft.from) { draft.setFrom($0) }, displayedComponents: .date)
-                    .accessibilityIdentifier("starts")
+                if draft.needsStart {
+                    // A picker always shows a day, which would read as chosen.
+                    Button { draft.setFrom(today) } label: { Label("Choose start date (required)", systemImage: "calendar") }
+                        .accessibilityIdentifier("add-start")
+                } else {
+                    DatePicker("Starts", selection: day(draft.from) { draft.setFrom($0) }, displayedComponents: .date)
+                        .accessibilityIdentifier("starts")
+                }
                 if draft.to.isEmpty {
                     Button { draft.setTo(max(draft.from, today)) } label: {
                         Label(needsEnd ? "Choose end date (required)" : "Add end date", systemImage: "calendar")

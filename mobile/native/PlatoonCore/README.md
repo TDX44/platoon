@@ -17,6 +17,15 @@ that live in the web client's `index.html`, ported to Swift:
 - the roster's sections, search and away rows, and what marking a soldier present
   would do (`rosterSections`, `awayDetail`, `markPresentPlan`)
 - the status form: what is missing, the dates and the request (`AbsenceDraft`)
+- the directory: order, search, what a row says, and when a phone may be dialled
+  (`directorySort`, `matchesDirectorySearch`, `phoneUse`)
+- availability: the question (`AvailabilityQuestion`, at most 366 days) and the answer
+- the duty roster's types, notes limit, entries and conflicts
+- the profile: its groups and fields, and an edit of it that knows what changed
+  (`SoldierProfile`, `ProfileDraft`, `IdentityDraft`)
+- email notifications: the settings, a change to them, `HH:MM` (`NotificationPrefs`,
+  `ClockTime`)
+- quick add: the request, the proposals, and a status form filled from one
 - `DutyDay`: today's date on the organization's clock (`Me.timezone`)
 
 Foundation only, no UIKit or SwiftUI, so it builds and tests on Linux.
@@ -29,7 +38,9 @@ function in `index.html` that a test under `tests/` runs with node
 (`test_formation_order.py`, `test_report_js.py`, `test_unit_tree_js.py`,
 `test_org_chart_js.py`, `test_validation.py`). The XCTests port those cases
 one for one. (The roster sections and the status form have no JS test; their
-XCTests were written from `render()`, `dashAwayRow()` and the absence modal.) `Tests/PlatoonCoreTests/JSExpected.swift` holds output printed by
+XCTests were written from `render()`, `dashAwayRow()` and the absence modal; the
+Phase 3 rules, in `DailyTests` and `ProfileTests`, from their own pages, with values
+from the JS where it has a function.) `Tests/PlatoonCoreTests/JSExpected.swift` holds output printed by
 the JS itself (whole report texts, the validation table): if you change a rule
 in `index.html`, change it here too and regenerate those values from the JS
 with `python3 mobile/native/PlatoonCore/scripts/gen_js_expected.py`,

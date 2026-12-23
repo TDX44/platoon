@@ -72,6 +72,13 @@ public func formatDateShort(_ dateStr: String) -> String {
     return "\(d)\(MONTHS_UPPER[m - 1])"
 }
 
+/// `formatDateWithYear(dateStr)`: "14MAR2026", where the year carries meaning.
+/// Text that is no date comes back as it is, so it can be shown.
+public func formatDateWithYear(_ dateStr: String) -> String {
+    guard isRealDate(dateStr) else { return dateStr }
+    return formatDateShort(dateStr) + dateStr.prefix(4)
+}
+
 /// `formatDate(new Date())` for a duty day: "2026-03-17" -> "17 Mar 2026".
 public func reportDateLabel(day: String) -> String {
     guard let (y, m, d) = jsDateParts(day) else { return "" }

@@ -14,6 +14,8 @@ struct PlatoonManagerApp: App {
             return
         }
         #endif
+        // Earlier builds kept the server's answers in this cache, on disk.
+        URLCache.shared.removeAllCachedResponses()
         // Clerk is configured once, at launch, before anything touches
         // Clerk.shared (ClerkKit asserts otherwise). No key, no Clerk: the
         // session model then shows the "not configured" screen.

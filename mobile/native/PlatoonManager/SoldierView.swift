@@ -9,6 +9,8 @@ struct SoldierView: View {
     let personId: Int
 
     @State private var actions = SoldierActionState()
+    @State private var profile = Live<SoldierProfile>()
+    @State private var editing = false
     @State private var history: [Absence]?
     @State private var historyError: String?
     @State private var cancelling: Absence?
@@ -18,6 +20,10 @@ struct SoldierView: View {
         Group {
             if let person = store.person(personId) {
                 list(person)
+            } else if store.loadedAt == nil {
+                // Opened from the directory or a duty, before the roster.
+                LoadingOrFailed(loading: "Loading…", failed: "Can't load this soldier",
+                                error: store.loadError, isLoading: store.isRefreshing) { await store.refresh() }
             } else {
                 ContentUnavailableView("No longer on this roster", systemImage: "person.slash",
                                        description: Text("They may have moved to another unit."))
@@ -27,7 +33,13 @@ struct SoldierView: View {
         .navigationBarTitleDisplayMode(.inline)
         .soldierActions(actions, store: store)
         // Any refresh or saved change is a reason to look at the absences again.
-        .task(id: store.generation) { await load() }
+        .task(id: store.generation) { if store.loadedAt != nil { await load() } }
+        .task { if store.needsRefresh { await store.refresh() } }
+        .task { if profile.isBehind(session) { await loadProfile() } }
+        .onChange(of: session.wakes) { Task { await loadProfile() } }
+        .sheet(isPresented: $editing) {
+            ProfileEditView(store: store, personId: personId) { profile.set($0) }
+        }
     }
 
     private func list(_ p: Person) -> some View {
@@ -46,10 +58,21 @@ struct SoldierView: View {
                 Section { Label(cancelError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger) }
             }
             absences(p)
+            ProfileSections(profile: profile, edit: { editing = true }) { await loadProfile() }
+            if let history { section("Past absences", history.filter { $0.state == "completed" }, nil) }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Edit") { editing = true }.accessibilityLabel("Edit profile").accessibilityIdentifier("edit-profile")
+            }
         }
         .listStyle(.insetGrouped)
         .navigationTitle(personLabel(p))
-        .refreshable { await store.refresh() }
+        .refreshable {
+            async let roster = store.refresh()
+            async let profile: Void = loadProfile()
+            _ = await (roster, profile)
+        }
         .alert(cancelling.map { "Cancel \(personLabel(p))'s \(absenceNoun($0.status))?" } ?? "",
                isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } }),
                presenting: cancelling) { absence in
@@ -67,12 +90,11 @@ struct SoldierView: View {
             }
         }
         if let history {
-            if history.isEmpty {
-                Section("Absences") { Text("No absences on record.").foregroundStyle(.secondary) }
+            if !history.contains(where: { $0.state != "completed" }) {
+                Section("Absences") { Text(history.isEmpty ? "No absences on record." : "None now, none scheduled.").foregroundStyle(.secondary) }
             }
             section("Current", history.filter { $0.state == "active" }, p)
             section("Scheduled", history.filter { $0.state == "scheduled" }.reversed(), p)
-            section("Past", history.filter { $0.state == "completed" }, nil)
         } else if historyError == nil {
             Section("Absences") {
                 HStack(spacing: 8) { ProgressView(); Text("Loading…").foregroundStyle(.secondary) }
@@ -117,6 +139,10 @@ struct SoldierView: View {
         }
     }
 
+    private func loadProfile() async {
+        await profile.load(session) { try await session.api.get("/api/personnel/\(personId)/profile") }
+    }
+
     private func load() async {
         do {
             history = try await store.absences(of: personId)
@@ -136,7 +162,7 @@ private struct SoldierHeader: View {
     var body: some View {
         let d = awayDetail(person, today: today)
         VStack(alignment: .leading, spacing: 8) {
-            Text(person.rank.isEmpty ? lastFirst(person) : "\(person.rank) \(lastFirst(person))").font(.title2.bold())
+            Text(fullLabel(person)).font(.title2.bold())
             if let unitName { Text(unitName).foregroundStyle(.secondary) }
             FlowRow {
                 if isUnaccounted(person, today: today) {

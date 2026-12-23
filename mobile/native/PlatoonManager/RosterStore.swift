@@ -12,6 +12,7 @@ import PlatoonCore
 final class RosterStore {
     let unitId: Int
     let session: SessionModel
+    let notices: Notices
 
     private(set) var rows: [Person] = []
     private var overlays: [Int: Person] = [:]
@@ -46,6 +47,7 @@ final class RosterStore {
     init(unitId: Int, session: SessionModel) {
         self.unitId = unitId
         self.session = session
+        notices = session.notices
     }
 
     var people: [Person] { rows.map { overlays[$0.id] ?? $0 } }
@@ -177,7 +179,7 @@ final class RosterStore {
             let reply: PersonReply = try await session.api.write(
                 "PUT", "/api/personnel/\(id)", body: UnmarkBody()).value
             adopt(reply.person)
-            session.notices.confirm("\(personLabel(p)) is no longer marked present.")
+            notices.confirm("\(personLabel(p)) is no longer marked present.")
             return .saved
         }
     }
@@ -225,21 +227,21 @@ final class RosterStore {
         let who = personLabel(p)
         let row = reply.person
         if reply.skipReason == "already_accounted" {
-            if !quietly { session.notices.confirm("\(who) was already marked present.") }
+            if !quietly { notices.confirm("\(who) was already marked present.") }
         } else if reply.skipped || row.status != "present" {
             // Somebody booked an absence this roster had not seen yet.
             let range = absenceRange(from: row.fromDate, to: row.toDate)
             let message = "\(who) was not marked present: now on the roster as \(statusLabel(row.status))"
                 + (range.isEmpty ? "." : ", \(range).")
-            session.notices.report(p.id, message)
+            notices.report(p.id, message)
             return .refused(message)
         } else if row.presentDate != day {
             let message = "\(who) was not marked present for today. Try again."
-            session.notices.report(p.id, message)
+            notices.report(p.id, message)
             return .failed(message)
         } else if !quietly {
             let undo: @MainActor () -> Void = { [weak self] in _ = self?.unmarkPresent(p.id) }
-            session.notices.confirm("\(who) marked present.", undo: undoable ? undo : nil)
+            notices.confirm("\(who) marked present.", undo: undoable ? undo : nil)
         }
         return .saved
     }
@@ -294,32 +296,32 @@ final class RosterStore {
                          isDone: (Person) -> Bool) async -> MarkResult {
         if let changed = error as? ChangedMeanwhile {
             let message = "\(failed) The absence changed: now \(absenceTitle(changed.now)). The roster has been refreshed."
-            session.notices.report(personId, message)
+            notices.report(personId, message)
             await refresh()
             return .refused(message)
         }
         let unknown = error is CancellationError || error as? APIError == .outcomeUnknown
         if unknown {
             let who = person(personId).map(personLabel) ?? "this soldier"
-            session.notices.report(personId, "The connection dropped while saving \(who). Checking the roster…")
+            notices.report(personId, "The connection dropped while saving \(who). Checking the roster…")
             guard await refresh() else {
                 let message = "The connection dropped while saving \(who), and the roster can't be refreshed. Pull down to refresh before you rely on it."
-                session.notices.reword(personId, message)
+                notices.reword(personId, message)
                 return .unknown(message)
             }
             let row = person(personId)
             let done = row.map(isDone) ?? false
             if done && quietly {
-                session.notices.resolve(personId)
+                notices.resolve(personId)
                 return .saved
             }
             let now = row.map { isUnaccounted($0, today: today) ? "still unaccounted" : statusLabel($0.status).lowercased() }
             let message = "The connection dropped while saving \(who). On the server they are \(now ?? "no longer on this roster")."
-            session.notices.reword(personId, message)
+            notices.reword(personId, message)
             return done ? .saved : .unknown(message)
         }
         guard let reason = await session.absorb(error) else { return .sessionEnded }
-        session.notices.report(personId, "\(failed) \(reason)")
+        notices.report(personId, "\(failed) \(reason)")
         if error as? APIError != .unavailable { await refresh() }
         return .failed("\(failed) \(reason)")
     }
@@ -341,7 +343,7 @@ final class RosterStore {
         sequence += 1
         changedAt[id] = sequence
         generation += 1
-        session.notices.resolve(id)
+        notices.resolve(id)
         let wasCurrent = savesSeen == session.savesSettled
         session.countsChanged()
         if wasCurrent { savesSeen = session.savesSettled }

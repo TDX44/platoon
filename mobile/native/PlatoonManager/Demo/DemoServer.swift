@@ -26,13 +26,17 @@ final class DemoServer: Transport {
         case inactive
     }
 
-    /// `patchy`: every third write. `reports`: only saving a report.
-    enum FaultScope: String, CaseIterable { case writes, reads, all, patchy, reports }
+    /// `patchy`: every third write. `reports`, `quick`: only saving a report,
+    /// only quick add.
+    enum FaultScope: String, CaseIterable { case writes, reads, all, patchy, reports, quick }
 
     struct Request: Equatable {
         let method: String
         let path: String
         let body: [String: String]
+        var query: [String: String] = [:]
+        /// The body as it was sent, for the ones with lists in them.
+        var raw: Data?
         var isWrite: Bool { method != "GET" }
         /// "PUT /api/personnel/7"
         var line: String { "\(method) \(path)" }
@@ -53,6 +57,18 @@ final class DemoServer: Transport {
     /// `report_history`, oldest first.
     @ObservationIgnored var reports: [SavedReport] = []
     @ObservationIgnored let units: [OrgUnit]
+    /// `personnel_profile`, and what the app may ask of it: DemoServer+Profile.
+    @ObservationIgnored var profiles: [Int: [String: String]] = [:]
+    /// A field rule the server has and the app does not know, for the tests.
+    @ObservationIgnored var profileRefusal: (field: String, message: String)?
+    /// `duty_roster`: DemoServer+Unit.
+    @ObservationIgnored var duties: [DutyEntry] = []
+    @ObservationIgnored var notifications = NotificationPrefs(accountabilityEnabled: true, accountabilityTime: "09:00",
+                                                              email: "demo.leader@demo.invalid")
+    /// `QUICK_ADD_ROOTS`: DemoServer+QuickAdd.
+    @ObservationIgnored var offersQuickAdd = true
+    @ObservationIgnored var quickCooldown = 3.0
+    @ObservationIgnored var lastQuickAdd: Date?
     @ObservationIgnored private var writes = 0
     @ObservationIgnored private var nextId = 9000
     @ObservationIgnored let clock: @Sendable () -> Date
@@ -74,6 +90,8 @@ final class DemoServer: Transport {
             guard let p = people.first(where: { $0.last == last }) else { continue }
             book(p.id, status, from: day(from), to: to.map(day) ?? "", notes: notes, location: location, series: series)
         }
+        seedProfiles()
+        seedDuties()
     }
 
     /// A duty day `offset` days from today.
@@ -103,13 +121,13 @@ final class DemoServer: Transport {
 
     func reply(to request: URLRequest) async throws -> (Data, URLResponse) {
         let object = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any] ?? [:]
-        let req = Request(method: request.httpMethod ?? "GET", path: request.url?.path ?? "",
-                          body: object.mapValues(Self.text))
+        let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let req = Request(method: request.httpMethod ?? "GET", path: request.url?.path ?? "", body: object.mapValues(Self.text),
+                          query: Dictionary(query.map { ($0.name, $0.value ?? "") }) { $1 }, raw: request.httpBody)
         log.append(req)
         await onArrival?(req)
         if delay > 0 { try await Task.sleep(for: .seconds(delay)) }
-        let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        let unit = query.first { $0.name == "unit" }?.value.flatMap(Int.init)
+        let unit = req.query["unit"].flatMap(Int.init)
         let answer: Reply
         switch activeFault(req) {
         case nil: answer = handle(req, unit: unit)
@@ -152,6 +170,7 @@ final class DemoServer: Transport {
             if req.isWrite { writes += 1 }
             return req.isWrite && writes % 3 == 0 ? fault : nil
         case .reports: return req.isWrite && req.path == "/api/reports" ? fault : nil
+        case .quick: return req.path == "/api/absences/quick" ? fault : nil
         }
     }
 
@@ -170,7 +189,9 @@ final class DemoServer: Transport {
         static func model<T: Encodable>(_ value: T, status: Int = 200) -> Reply {
             Reply(status: status, data: (try? JSONEncoder().encode(value)) ?? Data(), type: "application/json")
         }
-        static func error(_ status: Int, _ message: String) -> Reply { Reply(status: status, json: ["error": message]) }
+        static func error(_ status: Int, _ message: String, field: String? = nil) -> Reply {
+            Reply(status: status, json: ["error": message].merging(field.map { ["field": $0] } ?? [:]) { $1 })
+        }
     }
 
     // MARK: - Routes
@@ -179,9 +200,20 @@ final class DemoServer: Transport {
         let parts = req.path.split(separator: "/").map(String.init)
         let id = parts.count > 2 ? Int(parts[2]) : nil
         switch (req.method, parts.dropFirst().first, id, parts.count > 3 ? parts[3] : nil) {
+        case ("GET", "me", nil, _) where parts.last == "notifications": return .model(notifications)
+        case ("PUT", "me", nil, _) where parts.last == "notifications": return saveNotifications(req)
+        case ("GET", "directory", _, _): return directory(unit)
+        case ("GET", "availability", _, _): return availability(unit, req.query)
+        case ("GET", "duty", nil, _):
+            return parts.last == "conflicts" ? dutyConflicts(unit, req.query["date"] ?? "") : duty(unit, req.query["date"] ?? "")
+        case ("POST", "duty", nil, _) where parts.last == "bulk": return addDuties(req)
+        case ("DELETE", "duty", let id?, nil): return deleteDuty(id)
+        case ("GET", "personnel", let id?, "profile"): return profile(id)
+        case ("PUT", "personnel", let id?, "profile"): return updateProfile(id, req)
+        case ("POST", "absences", nil, _) where parts.last == "quick": return quickAdd(req)
         case ("POST", "auth", _, _), ("GET", "me", _, _):
-            return .model(Me(id: accountId, username: "demo", fullName: "Demo Leader", unitId: 1, unitName: units[0].name,
-                             unitSlug: units[0].slug, role: "owner", rootId: 1, timezone: Self.timezone))
+            return .model(Me(id: accountId, username: "demo", email: notifications.email, fullName: "Demo Leader", unitId: 1, unitName: units[0].name,
+                             unitSlug: units[0].slug, role: "owner", rootId: 1, timezone: Self.timezone, quickAdd: offersQuickAdd))
         case ("GET", "units", _, _): return listUnits()
         case ("GET", "personnel", nil, _): return roster(unit)
         case ("PUT", "personnel", let id?, nil): return updatePerson(id, req.body)
@@ -234,6 +266,7 @@ final class DemoServer: Transport {
 
     /// `update_person()`.
     private func updatePerson(_ id: Int, _ body: [String: String]) -> Reply {
+        if let refused = nameError(body) { return refused }
         let guarded = body["only_if_unaccounted"] == "true"
         if guarded, body["status"] != "present" || body["present_date"] != today {
             return .error(400, "A guarded present mark must be for today.")
@@ -262,6 +295,10 @@ final class DemoServer: Transport {
             return .error(400, "Book an absence with POST /api/personnel/<id>/schedule; this route only marks a soldier present.")
         }
         if let day = body["present_date"] { people[i].presentDate = day }
+        if let rank = body["rank"] { people[i].rank = rank }
+        if let last = body["last"] { people[i].last = last }
+        if let first = body["first"] { people[i].first = first }
+        if let skips = body["no_formation"] { people[i].noFormation = skips == "true" }
         if status == "present" {
             if before.status != "present" { people[i].clearAbsence() }
             if let notes = body["notes"] { people[i].notes = notes }
@@ -325,7 +362,7 @@ final class DemoServer: Transport {
 
     // MARK: - The absence lifecycle
 
-    private func reconcile() { for p in people { syncStatus(p.id) } }
+    func reconcile() { for p in people { syncStatus(p.id) } }
 
     private func state(_ e: Absence) -> String {
         if !e.toDate.isEmpty && e.toDate < today { return "completed" }

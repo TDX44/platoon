@@ -99,14 +99,9 @@ struct PersonRow: View {
         .accessibilityIdentifier("menu-\(person.id)")
     }
 
-    private var nameText: Text {
-        if person.rank.isEmpty { return Text(lastFirst(person)) }
-        return Text("\(Text(person.rank).foregroundStyle(.secondary)) \(lastFirst(person))")
-    }
-
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            nameText.font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            NameText(person)
             switch kind {
             case .unaccounted, .present:
                 detail([unitName, person.noFormation ? "Doesn't attend formation" : nil])
@@ -147,15 +142,7 @@ struct PersonRow: View {
         }
     }
 
-    @ViewBuilder
-    private func detail(_ parts: [String?]) -> some View {
-        let text = parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\u{00A0}· ")
-            .replacingOccurrences(of: " – ", with: "\u{00A0}–\u{00A0}")   // a date range stays on one line
-        if !text.isEmpty {
-            Text(text).font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)   // never cut short
-        }
-    }
+    private func detail(_ parts: [String?]) -> some View { DetailText(parts) }
 }
 
 /// Side by side when they fit, stacked when they don't.

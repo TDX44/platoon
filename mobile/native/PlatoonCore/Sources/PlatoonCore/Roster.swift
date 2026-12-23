@@ -19,9 +19,19 @@ public let STATUS_LABELS: [String: String] = [
     "ftr": "FTR", "late": "Late", "excused": "Excused",
 ]
 
+/// Anybody with a rank and a name: a roster row, a directory row, somebody on
+/// the availability answer.
+public protocol Ranked {
+    var rank: String { get }
+    var last: String { get }
+    var first: String { get }
+}
+
+extension Person: Ranked {}
+
 /// `rankSort(a, b)`: rank (senior first), then last name (`localeCompare`).
 /// Negative, zero or positive, like the JS comparator.
-public func rankSort(_ a: Person, _ b: Person) -> Int {
+public func rankSort<T: Ranked>(_ a: T, _ b: T) -> Int {
     let ai = RANK_ORDER.firstIndex(of: a.rank) ?? -1
     let bi = RANK_ORDER.firstIndex(of: b.rank) ?? -1
     if ai != bi { return ai - bi }
@@ -53,8 +63,13 @@ public func isSameDayState(_ p: Person) -> Bool {
 }
 
 /// `lastFirst(p)`: "Last, First", or "Last" with no first name.
-public func lastFirst(_ p: Person) -> String {
+public func lastFirst(_ p: some Ranked) -> String {
     p.first.isEmpty ? p.last : "\(p.last), \(p.first)"
+}
+
+/// "SGT Boone, Riley": how a row names somebody.
+public func fullLabel(_ p: some Ranked) -> String {
+    p.rank.isEmpty ? lastFirst(p) : "\(p.rank) \(lastFirst(p))"
 }
 
 /// One entry of `REASON_FIELDS`: the free-text reason box for a status.

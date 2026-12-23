@@ -65,3 +65,19 @@ public struct DutyDay: Sendable {
         DutyDay(timeZoneIdentifier: timeZoneIdentifier).string(for: now)
     }
 }
+
+/// `addDaysStr(day, n)`: a YYYY-MM-DD moved by whole days; "" for no date.
+public func addDays(_ day: String, _ n: Int) -> String {
+    guard let date = plainDays.date(from: day),
+          let moved = plainDays.calendar.date(byAdding: .day, value: n, to: date) else { return "" }
+    return plainDays.string(for: moved)
+}
+
+/// Whole days from one YYYY-MM-DD to another; 0 when either is no date.
+public func daysBetween(_ from: String, _ to: String) -> Int {
+    guard let a = plainDays.date(from: from), let b = plainDays.date(from: to) else { return 0 }
+    return plainDays.calendar.dateComponents([.day], from: a, to: b).day ?? 0
+}
+
+/// Dates without a place: a zone whose days are all 24 hours long.
+private let plainDays = DutyDay(timeZoneIdentifier: "GMT")

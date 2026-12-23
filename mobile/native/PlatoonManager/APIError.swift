@@ -54,6 +54,14 @@ protocol Transport: Sendable {
 }
 
 extension URLSession: Transport {
+    /// Rosters, phone numbers and addresses are kept in memory only.
+    /// `URLSession.shared` writes answers to a cache on disk.
+    static let inMemory: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
     func reply(to request: URLRequest) async throws -> (Data, URLResponse) {
         try await data(for: request)
     }

@@ -59,8 +59,8 @@ Responses are JSON. Errors are `{"error": "...", "field"?: "..."}`.
 | Soldier profile | `GET`/`PUT /api/personnel/<id>/profile` |
 | TDY lists, settings | `GET /api/settings` |
 | Reports | `GET`/`POST /api/reports`, `GET`/`DELETE /api/reports/<id>` |
-| Directory, availability | `GET /api/directory`, `GET /api/availability?platoon=&date=[&to=]` |
-| Duty roster | `GET`/`POST /api/duty`, `DELETE /api/duty/<id>`, `GET /api/duty/conflicts` |
+| Directory, availability | `GET /api/directory?unit=`, `GET /api/availability?unit=&date=[&to=]` |
+| Duty roster | `GET /api/duty?unit=&date=`, `GET /api/duty/conflicts?unit=&date=`, `POST /api/duty/bulk` with one entry (it skips one that is there already; plain `POST /api/duty` books a repeat twice), `DELETE /api/duty/<id>` |
 | Notifications prefs | `GET`/`PUT /api/me/notifications` |
 | Quick add | `POST /api/absences/quick` (only when `/api/me` says `quick_add`) |
 
@@ -88,6 +88,8 @@ drift; the JS tests are the specification.
 | The absence form and its payload | `absenceFormProblem()`, `saveTdyLeave()` | none; `AbsenceFormTests` is the Swift side |
 | Saving a report once | `reportTextKey()`, `saveToHistory()` | `reportTextKey()` through `gen_js_expected.py`; `ReportHistoryTests` is the Swift side |
 | Unit tree helpers, rolled-up counts | `unitById()`, `unitTodayCounts()` and friends | `tests/test_unit_tree_js.py` |
+| Directory order and search | `renderDirectory()` | none; `DailyTests` is the Swift side |
+| Profile groups, old weapons and addresses, phones with a country | `PERSON_DETAIL_GROUPS`, `parseWeapons()`, `phoneE164()` and friends | `gen_js_expected.py`; `ProfileTests` is the Swift side |
 | Field validation | `validateField()`, `normalizeField()` | `tests/test_validation.py` (also mirrors `validation.py`) |
 
 The duty day is the organization's, not the phone's: use `/api/me`'s
@@ -110,14 +112,15 @@ font, SF Symbols, haptics, pull-to-refresh, swipe actions.
 - Soldier detail: status, absence history, edit/cancel an absence.
 - Locked / inactive / needs-unit screens.
 
-**Phase 2: replaces the Capacitor app. Built, not yet on TestFlight** (see
+**Phase 2: replaces the Capacitor app. On TestFlight** (build 10, 2026-12-22; see
 `native/README.md`). Formation mode (full screen, one card
 at a time, "Everyone else present"), reports (generate, copy, share sheet, save
-to history), report history. When Phase 2 is on TestFlight, delete
-`mobile/ios/` and the Capacitor files in its own PR.
+to history), report history. Next: delete `mobile/ios/` and the Capacitor files in
+its own PR.
 
-**Phase 3: the rest of daily use.** Directory (tap to call/text), availability,
-duty roster, profile editing, notification preferences, quick add.
+**Phase 3: the rest of daily use. Built, not yet on TestFlight** (see
+`native/README.md`). Directory (tap to call/text), availability, duty roster, profile
+editing, notification preferences, quick add. The last planned phase.
 
 Everything else stays on the website.
 
@@ -127,6 +130,6 @@ Everything else stays on the website.
 - The roster store against a stand-in server (`Demo/DemoServer.swift`) that
   answers like `server.py`, failures included.
 - UI tests in demo mode: open a unit, mark present, undo, book leave; a formation
-  through the finish screen to a copied report. They never
+  through the finish screen to a copied report; each Phase 3 screen. They never
   sign in, so no test can touch real data.
 - Each phase ends with a TestFlight build installed on a real phone.

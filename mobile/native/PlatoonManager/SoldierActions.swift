@@ -23,16 +23,20 @@ enum StatusFormTarget: Identifiable {
     case running(Person)
     /// This row, from the soldier's page.
     case row(Person, Absence)
+    /// A new absence, filled in from what quick add read.
+    case proposal(Person, QuickProposal)
 
     var person: Person {
         switch self {
-        case .new(let p), .running(let p), .row(let p, _): return p
+        case .new(let p), .running(let p), .row(let p, _), .proposal(let p, _): return p
         }
     }
 
     var isEdit: Bool {
-        if case .new = self { return false }
-        return true
+        switch self {
+        case .new, .proposal: return false
+        case .running, .row: return true
+        }
     }
 
     var id: String {
@@ -40,6 +44,7 @@ enum StatusFormTarget: Identifiable {
         case .new(let p): return "new-\(p.id)"
         case .running(let p): return "running-\(p.id)"
         case .row(_, let a): return "row-\(a.id)"
+        case .proposal(let p, _): return "proposal-\(p.id)"
         }
     }
 }

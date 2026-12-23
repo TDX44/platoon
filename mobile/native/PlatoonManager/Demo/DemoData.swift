@@ -68,6 +68,32 @@ enum DemoData {
                                       "Quillfeather", "Northgate", "Stonebridge"]
     static let skipsFormation: Set<String> = ["Yarrow", "Brandt-Example"]
 
+    /// (days from today, duty, last name, notes). Somebody on leave has duty
+    /// today; that is what the warning is for.
+    static let duties: [(Int, String, String, String)] = [
+        (0, "CQ", "Larkspur", "0600 to 0600"), (0, "CQ", "Dunmore", ""), (0, "Runner", "Northgate", ""),
+        (1, "Staff Duty", "Kingsford", ""), (1, "Driver", "Stonebridge", "Bring the logbook"),
+    ]
+
+    /// What each of these has besides an email, an MOS and a 555-01xx number:
+    /// every shape the profile has to cope with.
+    static let profiles: [String: [String: String]] = [
+        "Fairmount": [
+            "address_street": "100 Example Street", "address_street2": "Apt 2", "address_city": "Sampleton", "address_state": "TX",
+            "address_zip": "76500", "emergency_name": "Robin Fairmount", "emergency_phone": "+44 20 7946 0123",
+            "spouse_dependents": "", "next_of_kin": "Robin Fairmount", "dod_id": "0000000101", "dob": "1994-02-28", "date_of_rank": "2024-06-01",
+            "clearance": "Secret", "ets_date": "2028-05-31", "section": "Alpha Team", "medical_date": "2026-08-14", "dental_date": "2026-09-02",
+            "weapons_qual": #"[{"weapon":"M4","date":"2026-03-14"},{"weapon":"M249","date":""}]"#,
+            "profile_notes": "Prefers a text before 0900.",
+        ],
+        // From before addresses had parts and weapons were a list.
+        "Greystone": ["address": "12 Placeholder Road, Sampleton", "weapons_qual": "M4 expert, spring range", "phone": "DSN 312-555-0100",
+                      "clearance": "Yankee White", "date_of_rank": "early 2025"],
+        "Larkspur": ["phone": "+44 20 7946 0958"],
+        "Juniper": ["phone": ""],
+        "Kingsford": ["phone": "254-555-0110 x204"],
+    ]
+
     /// Deliberately not alphabetical: the app must keep the unit's order.
     static let schools = ["Basic Leader Course", "Air Assault School", "Airborne School", "Advanced Leader Course"]
     static let locations = ["Fort Sample", "Camp Placeholder", "Fort Example"]
