@@ -33,11 +33,9 @@ different things:
     artwork is scaled down until it clears the crop.
   * 32px favicon — a plain downscale of the whole mark.
 
-The iOS shell in mobile/ gets two more, written into its asset catalog: the
-1024px app icon (full-bleed like apple-touch, and opaque, because App Store
-Connect rejects an icon with an alpha channel) and the launch splash, the mark
-centred on the field colour so the launch screen and the app's own login
-screen read as one.
+The iOS app in mobile/native/ gets one more, written into its asset catalog:
+the 1024px app icon (full-bleed like apple-touch, and opaque, because App Store
+Connect rejects an icon with an alpha channel).
 """
 import os
 import sys
@@ -46,12 +44,8 @@ from PIL import Image
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMAGES = os.path.join(REPO, 'images')
-IOS_ASSETS = os.path.join(REPO, 'mobile', 'ios', 'App', 'App', 'Assets.xcassets')
+IOS_ASSETS = os.path.join(REPO, 'mobile', 'native', 'PlatoonManager', 'Assets.xcassets')
 IOS_ICON_PX = 1024
-# LaunchScreen.storyboard aspect-fills this square, so only its middle shows on
-# a phone; the mark is small enough to survive that crop at every size.
-IOS_SPLASH_PX = 2732
-IOS_SPLASH_MARK_PX = 400
 MASTER = os.path.join(IMAGES, 'app-logo.png')
 MASTER_PX = 512
 
@@ -131,14 +125,6 @@ def save_opaque(im, path):
     print(f'  {os.path.relpath(path, REPO):<26} {im.width}x{im.height}  {os.path.getsize(path):>7,} B')
 
 
-def splash(master, size, mark):
-    """The rounded square drawn on its own field colour, so only the artwork
-    shows: the launch screen's one image."""
-    out = Image.new('RGBA', (size, size), field_colour(master))
-    out.alpha_composite(transparent(master, mark), ((size - mark) // 2, (size - mark) // 2))
-    return out
-
-
 def transparent(master, size):
     """The rounded square as drawn, corners still transparent."""
     return master.resize((size, size), Image.LANCZOS)
@@ -188,8 +174,6 @@ def main():
     if os.path.isdir(IOS_ASSETS):
         save_opaque(full_bleed(master, box, IOS_ICON_PX, APPLE_INK_SPAN),
                     os.path.join(IOS_ASSETS, 'AppIcon.appiconset', 'AppIcon-1024.png'))
-        save_opaque(splash(master, IOS_SPLASH_PX, IOS_SPLASH_MARK_PX),
-                    os.path.join(IOS_ASSETS, 'Splash.imageset', 'splash.png'))
 
 
 if __name__ == '__main__':

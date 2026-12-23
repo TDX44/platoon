@@ -69,7 +69,7 @@ python tests/test_import_js.py        # the CSV/TSV parser and column mapping, u
 python tests/test_recurring_absences.py # repeating absences: expansion limits, series cancel, backup
 python tests/test_duty_rotation.py    # duty_rotation.propose() fairness + the rotation/bulk routes
 python tests/test_notifications.py    # email alerts: prefs, the cron gate, per-tenant timer, at-most-once
-python tests/test_native_signin.py    # iOS app: the native-ticket route, the nonce rule, scheme/UA/bundle-id wiring
+python tests/test_native_signin.py    # the old iOS web-view app (until 2027-03-22): native-ticket, the nonce rule, scheme/UA
 python tests/test_quick_add.py        # quick add: the org gate, roster scoping, writes nothing, 429/503
 python tests/test_last_route_js.py    # a cold start at / returns to the page the user left
 ```
@@ -301,30 +301,25 @@ which opens the unit and, once its roster has loaded, starts the task. Tests:
 
 ### iOS app
 
-`mobile/` is a Capacitor 8 shell (Swift Package Manager, no CocoaPods) whose web
-view loads `https://app.platoonmanager.com` (`server.url`), so a deploy of the
-site is a deploy of the app; build and TestFlight steps are in
-`mobile/README.md`. It appends `PlatoonManagerApp/1` to its user agent, and
-`index.html` sets `NATIVE_APP` and `html.native-app` from that. Two things
-differ in the app. **Google sign-in** cannot run in an embedded web view, so
-`authOAuth()` opens `/?native-signin=<nonce>` in an in-app Safari sheet; once
-signed in there, `routeAfterLogin()` hands off first thing
-(`completeNativeSignin()`), `POST /api/auth/native-ticket` mints a 60-second
-Clerk sign-in token for the caller's own Clerk id, and the page sends it back
-on `platoonmanager://signin`; the app redeems it (`ticket` strategy) only if
-the nonce is its own. **Billing** is hidden (Apple wants in-app purchase for a
-subscription sold in an app): CSS under `html.native-app`, plus
-`showBillingScreen()`, `maybeShowBillingModal()`, `openBillingPage()` and the
-search list. The pure billing renderers are untouched. The app icon and splash
-come out of `scripts/make-icons.py`. `mobile/` is in `.dockerignore`.
-
-`mobile/native/` is the SwiftUI app that will replace the shell (plan:
-`mobile/NATIVE_PLAN.md`; build steps: its `README.md`). **`PlatoonCore/`** ports
+`mobile/native/` is the iOS app: SwiftUI, talking to this server's API with a
+Clerk bearer token (plan: `mobile/NATIVE_PLAN.md`; build, test and TestFlight
+steps: its `README.md`). A deploy of the site does not change it. It has no
+billing and no link into the website, because Apple wants in-app purchase for a
+subscription sold in an app. **`PlatoonCore/`** ports
 the pure rules of `index.html` (formation queue, report text, rank order, unit
 tree, field validation) to Swift, and the JS tests are the specification: a
 change to one of those rules in `index.html` needs the same change there, then
 `PlatoonCore/scripts/gen_js_expected.py` and `swift test` (its README has the
-Docker command for Linux). CI does not run them.
+Docker command for Linux). CI does not run them. The app icon comes out of
+`scripts/make-icons.py`. `mobile/` is in `.dockerignore`.
+
+Up to build 8 the app was a Capacitor shell, this site in a web view. Its
+project is deleted, but installed copies run until 2027-03-22, so these stay
+until then (`mobile/README.md`): `NATIVE_APP` / `html.native-app` (set from
+`PlatoonManagerApp/` in the user agent; hides billing) and the Google sign-in
+handoff, `/?native-signin=<nonce>` -> `completeNativeSignin()` -> `POST
+/api/auth/native-ticket` -> `platoonmanager://signin`, redeemed only if the
+nonce is the app's own. `routeAfterLogin()` must hand off first thing.
 
 ### Data layer
 

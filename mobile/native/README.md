@@ -37,16 +37,15 @@ It talks to the same server API as the website, with
 the website; an existing one is shown, and one occurrence of it can be edited or
 cancelled.
 
-The Capacitor shell in [`../ios`](../ios) is still in the repo. Phase 2 has
-replaced it on TestFlight, so it can be deleted, in its own PR. Both use the bundle ID `com.platoonmanager.app`, so a native build simply replaces the
-Capacitor one on TestFlight.
+It replaced a Capacitor shell with the same bundle ID; what the website still does
+for installed copies of that is in [`../README.md`](../README.md).
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `project.yml` | XcodeGen spec: target, settings, Info.plist keys, packages. **Edit this, not the Xcode project.** |
-| `PlatoonManager/` | The app's Swift sources and its `Assets.xcassets` (app icon copied from `../ios`, brand blue as `AccentColor`) |
+| `PlatoonManager/` | The app's Swift sources and its `Assets.xcassets` (app icon from `scripts/make-icons.py`, brand blue as `AccentColor`) |
 | `PlatoonManager/Formation/` | Formation mode: the queue and its saves (`FormationModel`), the card, the finish screen |
 | `PlatoonManager/Reports/` | Making a report, saving it once, the history |
 | `PlatoonManager/Unit/` | The unit menu, directory, availability, duty roster |
