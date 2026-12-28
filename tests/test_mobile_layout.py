@@ -557,9 +557,14 @@ def check_roster_header_and_dates(page, width):
       }).map(l => l.textContent);
       return { row1: filter.top < title.bottom && more.top < title.bottom && filter.left >= title.right - 1,
                order: more.bottom <= formation.top + 1 && formation.bottom <= metrics.top + 1,
-               tap: Math.min(filter.width, filter.height), cut };
+               tap: Math.min(filter.width, filter.height), cut,
+               undated: [...document.querySelectorAll('.dash-row-mobileline:has(.p-sched)')]
+                 .filter(l => !/\\d/.test((l.querySelector('.dash-row-dates') || {}).textContent || '')).map(l => l.textContent),
+               sched: document.querySelectorAll('.dash-row-mobileline .p-sched').length };
     }
     """)
+    # The dates never go in the note, the one part of the line that may be cut.
+    assert r['sched'] and not r['undated'], f'@ {width}px: a scheduled absence without its dates: {r}'
     assert r['row1'] and r['order'], f'roster header @ {width}px: Filters/More left the title row: {r}'
     assert r['tap'] >= THUMB_TARGET_PX, f'filter button @ {width}px: {r["tap"]}px'
     assert not r['cut'], f'@ {width}px: status and dates are not on one uncut line: {r["cut"]}'

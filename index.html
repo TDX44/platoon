@@ -10532,11 +10532,11 @@ function dashSchedRow(p) {
   const i = personnel.indexOf(p);
   const labels = STATUS_LABELS;
   const events = scheduledEventsFor(p);
-  const eventLines = events.map(event => {
+  const eventWhen = events.map(event => {
     const dateRange = rosterDateRange(event.from_date, event.to_date);
-    const notes = event.notes ? ` · ${escapeHtml(event.notes)}` : '';
-    return `${labels[event.status] || escapeHtml(event.status || '')}${dateRange ? ` ${dateRange}` : ''}${notes}`;
+    return `${labels[event.status] || escapeHtml(event.status || '')}${dateRange ? ` ${dateRange}` : ''}`;
   });
+  const eventLines = events.map((event, n) => eventWhen[n] + (event.notes ? ` · ${escapeHtml(event.notes)}` : ''));
   const now = isUnaccounted(p) ? 'Unaccounted' : statusLabel(p.status);
   return `<div class="dash-row">
     ${dashCheckbox(p)}
@@ -10551,7 +10551,7 @@ function dashSchedRow(p) {
       p.status === 'present' ? ['Set status…', `openTdyLeave(${i})`] : ['Edit status…', `openUpdateStatus(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
-    ${dashMobileLine(`<span class="dash-pill p-sched">${events.length} Scheduled</span>`, '', eventLines[0])}
+    ${dashMobileLine(`<span class="dash-pill p-sched">${events.length} Scheduled</span>`, eventWhen[0], escapeHtml((events[0] && events[0].notes) || ''))}
   </div>`;
 }
 
