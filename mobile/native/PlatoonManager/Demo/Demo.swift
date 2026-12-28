@@ -15,6 +15,7 @@ import SwiftUI
 ///   -demo-no-quick            an account without quick add
 ///   -demo-no-email            an account without an email address
 ///   -demo-slow                every answer takes a second and a half
+///   -demo-check               a full accountability check under way
 ///
 /// The same faults can be switched while it runs, from the account menu.
 @MainActor
@@ -55,6 +56,7 @@ final class Demo {
         demo.server.faultOn = value("-demo-fail-on").flatMap(DemoServer.FaultScope.init) ?? .writes
         demo.server.offersQuickAdd = !info.arguments.contains("-demo-no-quick")
         if info.arguments.contains("-demo-no-email") { demo.server.notifications.email = "" }
+        if info.arguments.contains("-demo-check") { demo.server.seedOpenCheck() }
         demo.server.delay = info.arguments.contains("-demo-slow") ? 1.5 : 0.15
         running = demo
         return demo

@@ -32,6 +32,8 @@ enum Theme {
         case "ftr": return (dynamic(0xffffff, 0x1a0503), dynamic(0xb42318, 0xf07a72))
         case "scheduled": return (dynamic(0xa0266f, 0xec8fc6), dynamic(0xfbe9f3, 0x321527))
         case "unaccounted": return (danger, dangerSoft)
+        // A full accountability check: reached, needs assistance.
+        case "help": return (warning, warningSoft)
         default: return (dynamic(0x4b5563, 0xb4bec9), dynamic(0xeef0f3, 0x232a33))
         }
     }
@@ -89,12 +91,14 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .multilineTextAlignment(.center)
-            .foregroundStyle(Theme.onAccent)
+            // Not a faded accent: white on pale blue can't be read, and what the
+            // button is waiting for is on it.
+            .foregroundStyle(isEnabled ? Theme.onAccent : Color.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 12))
-            .opacity(isEnabled ? 1 : 0.55)
+            .background(isEnabled ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1) : Color(uiColor: .secondarySystemFill),
+                        in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
     }
 }

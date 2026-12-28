@@ -4,7 +4,8 @@ import SwiftUI
 
 /// One thing the server is asked for, as a screen shows it: the last answer, how
 /// old it is, and why the latest try failed. Only the newest request counts, so
-/// a slow answer never lands on top of a newer one.
+/// a slow answer never lands on top of a newer one, nor on top of what a write
+/// has changed since it was asked for.
 @Observable
 @MainActor
 final class Live<Value> {
@@ -14,6 +15,9 @@ final class Live<Value> {
     private(set) var error: String?
     private(set) var isLoading = false
     @ObservationIgnored private var request = 0
+    /// Moves with every `change`. An answer asked for before the last one may be
+    /// from before that write.
+    @ObservationIgnored private var edits = 0
     /// The session's saves this answer knows about.
     @ObservationIgnored private var savesSeen = -1
 
@@ -23,15 +27,19 @@ final class Live<Value> {
     func load(_ session: SessionModel, _ fetch: @escaping @MainActor () async throws -> Value) async -> Bool {
         request += 1
         let mine = request
-        let saves = session.savesSettled
         isLoading = true
         return await Task {
             do {
-                let fresh = try await fetch()
-                guard mine == request else { return false }
-                set(fresh)
-                savesSeen = saves
-                return true
+                while true {
+                    let saves = session.savesSettled, asked = edits
+                    let fresh = try await fetch()
+                    guard mine == request else { return false }
+                    // Dropping it would leave a pull without an answer: ask again.
+                    guard asked == edits else { continue }
+                    set(fresh)
+                    savesSeen = saves
+                    return true
+                }
             } catch {
                 // A sign-out counts whichever request found it out.
                 let message = await session.absorb(error)
@@ -52,8 +60,21 @@ final class Live<Value> {
         isLoading = false
     }
 
+    /// Puts a write's answer into what is shown. The rest is as old as it was.
     func change(_ edit: (inout Value) -> Void) {
+        edits += 1
         if var v = value { edit(&v); value = v }
+    }
+
+    /// Asks at once, for a write whose own answer was lost, and shows the result.
+    func ask(_ fetch: @MainActor () async throws -> Value) async throws -> Value {
+        while true {
+            let asked = edits
+            let fresh = try await fetch()
+            guard asked == edits else { continue }
+            set(fresh)
+            return fresh
+        }
     }
 
     /// The question changed: the old answer must not stand under the new one.
@@ -99,7 +120,7 @@ struct LoadingOrFailed: View {
             } description: {
                 Text(error)
             } actions: {
-                Button("Try again") { Task { await retry() } }.buttonStyle(.bordered)
+                Button("Try again") { Task { await retry() } }.buttonStyle(.bordered).controlSize(.large)
             }
         } else {
             ProgressView(loading).controlSize(.large)

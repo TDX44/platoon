@@ -61,7 +61,7 @@ struct ReportHistoryView: View {
             } description: {
                 Text(error)
             } actions: {
-                Button("Try again") { Task { await load() } }.buttonStyle(.bordered)
+                Button("Try again") { Task { await load() } }.buttonStyle(.bordered).controlSize(.large)
             }
         } else {
             ProgressView("Loading reports…").controlSize(.large)
@@ -111,7 +111,7 @@ struct SavedReportView: View {
                 } description: {
                     Text(error)
                 } actions: {
-                    Button("Try again") { Task { await load() } }.buttonStyle(.bordered)
+                    Button("Try again") { Task { await load() } }.buttonStyle(.bordered).controlSize(.large)
                 }
             } else {
                 ProgressView("Loading report…").controlSize(.large)

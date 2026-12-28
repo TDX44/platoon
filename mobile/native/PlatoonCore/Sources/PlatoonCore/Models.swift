@@ -458,7 +458,9 @@ public struct UnitSettings: Codable, Sendable, Hashable {
 /// A 402 also carries `billing`; a 403 with `code == "account_inactive"`
 /// carries `is_active: false`.
 public struct APIErrorBody: Codable, Sendable, Hashable, Error {
+    /// The text, or a code when there is a `message`.
     public var error: String
+    public var message: String?
     public var field: String?
     public var code: String?
     public var billing: BillingInfo?
@@ -469,7 +471,7 @@ public struct APIErrorBody: Codable, Sendable, Hashable, Error {
     public var isSubscriptionRequired: Bool { error == "subscription_required" }
 
     enum CodingKeys: String, CodingKey {
-        case error, field, code, billing
+        case error, message, field, code, billing
         case isActive = "is_active"
     }
 
@@ -481,6 +483,7 @@ public struct APIErrorBody: Codable, Sendable, Hashable, Error {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         error = c.lenient(String.self, .error) ?? ""
+        message = c.lenient(String.self, .message)
         field = c.lenient(String.self, .field)
         code = c.lenient(String.self, .code)
         billing = c.lenient(BillingInfo.self, .billing)

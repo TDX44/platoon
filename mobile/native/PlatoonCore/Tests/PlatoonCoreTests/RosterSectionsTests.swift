@@ -79,8 +79,15 @@ final class RosterSectionsTests: XCTestCase {
         XCTAssertEqual(markPresentPlan(p(1, "SPC", "A"), today: today), .guarded)
         XCTAssertEqual(markPresentPlan(p(1, "SPC", "A", present: today), today: today), .alreadyPresent)
         XCTAssertEqual(markPresentPlan(p(1, "SPC", "A", "late"), today: today), .arrived)
-        for status in ["leave", "pass", "tdy", "other", "excused", "ftr", "", "quarters"] {
-            XCTAssertEqual(markPresentPlan(p(1, "SPC", "A", status), today: today), .endsAbsence, status)
+        // The website's rule (`markPresent`): it asks when there are days left to lose.
+        for status in ["leave", "pass", "tdy", "other"] {
+            for to in ["", "2099-01-01"] {
+                XCTAssertEqual(markPresentPlan(p(1, "SPC", "A", status, from: "2026-03-01", to: to), today: today), .endsAbsence, "\(status) \(to)")
+            }
+            XCTAssertEqual(markPresentPlan(p(1, "SPC", "A", status, from: "2026-03-01", to: today), today: today), .arrived, "\(status) over today")
+        }
+        for status in ["excused", "ftr", "", "quarters"] {
+            XCTAssertEqual(markPresentPlan(p(1, "SPC", "A", status), today: today), .arrived, status)
         }
     }
 

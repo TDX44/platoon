@@ -9,6 +9,8 @@ struct HomeView: View {
     let topId: Int
     let open: (Route) -> Void
     let start: (RosterTask) -> Void
+    /// Whether a full accountability check covers the top unit.
+    @State private var checks: ChecksModel?
 
     private struct Node: Identifiable {
         let unit: OrgUnit
@@ -43,10 +45,15 @@ struct HomeView: View {
             if let error = session.unitsError {
                 StaleSection(message: error, since: session.unitsLoadedAt) { await session.refreshUnits() }
             }
+            if let check = checks?.current {
+                Section { CheckBanner(check: check) { open(.fullAccountability(unitId: topId)) } }
+            }
             Section {
                 StatusCard(day: session.dutyDay.label(for: session.today),
                            status: homeStatus(headcount: tree.unitHeadcount(topId), today: session.todayCounts(topId)),
-                           openRoster: { open(.unit(topId)) }, startFormation: { start(.formation(unitId: topId)) })
+                           openRoster: { open(.unit(topId)) }, startFormation: { start(.formation(unitId: topId)) },
+                           fullAccountability: checks?.list.value != nil && checks?.current == nil
+                               ? { open(.fullAccountability(unitId: topId)) } : nil)
             }
             Section("Units") {
                 ForEach(nodes(tree)) { node in
@@ -58,7 +65,7 @@ struct HomeView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
+        .unitTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
         .noticeBar(session.notices)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -66,6 +73,11 @@ struct HomeView: View {
             }
         }
         .refreshable { await Task { await session.refreshUnits() }.value }
+        // The units are loaded on every return to this screen; the check goes with them.
+        .task(id: session.unitsLoadedAt) {
+            if checks == nil { checks = ChecksModel(session: session, unitId: topId) }
+            await checks?.reload()
+        }
     }
 }
 
@@ -76,6 +88,8 @@ private struct StatusCard: View {
     let status: HomeStatus
     let openRoster: () -> Void
     let startFormation: () -> Void
+    /// Nil while a check is open (the banner above is the way in) or unknown.
+    let fullAccountability: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -106,6 +120,11 @@ private struct StatusCard: View {
                     Button("Formation mode", action: startFormation)
                         .buttonStyle(SecondaryButtonStyle())
                         .accessibilityIdentifier("home-formation")
+                }
+                if status != .empty, let fullAccountability {
+                    Button("Full accountability", action: fullAccountability)
+                        .buttonStyle(SecondaryButtonStyle())
+                        .accessibilityIdentifier("home-full-accountability")
                 }
             }
         }

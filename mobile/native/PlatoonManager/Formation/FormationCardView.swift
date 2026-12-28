@@ -19,22 +19,34 @@ struct FormationCardView: View {
         VStack(spacing: 0) {
             progress
             if let p = model.current {
+                // The calendar fills a small phone. Whose leave it is and what is
+                // asked stay above it, not scrolled away.
+                if isPicking, case .until(let status) = model.step {
+                    VStack(spacing: 2) {
+                        SoldierCard(person: p, model: model, size: .line)
+                        UntilQuestion.heading(status).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    }
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .frame(maxWidth: Self.maxWidth)
+                }
                 // The question scrolls when it has to; the answers never do.
                 GeometryReader { space in
                     ScrollViewReader { scroll in
                         ScrollView {
-                            // A small phone has just room for the name and a month.
-                            VStack(spacing: isPicking ? 4 : 24) {
-                                Spacer(minLength: 0)
-                                SoldierCard(person: p, model: model, isCompact: model.step != .card)
-                                    .id(model.cardNumber)
-                                    .transition(reduceMotion ? .identity : .push(from: .trailing))
-                                    .accessibilityFocused($focusOnCard)
+                            VStack(spacing: isPicking ? 0 : 24) {
+                                if !isPicking {
+                                    Spacer(minLength: 0)
+                                    SoldierCard(person: p, model: model, size: model.step == .card ? .full : .compact)
+                                        .id(model.cardNumber)
+                                        .transition(reduceMotion ? .identity : .push(from: .trailing))
+                                        .accessibilityFocused($focusOnCard)
+                                }
                                 Spacer(minLength: 0)
                                 question.id("question")
                             }
                             .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, isPicking ? 4 : 12)
                             .frame(maxWidth: Self.maxWidth, minHeight: space.size.height)
                             .frame(maxWidth: .infinity)
                         }
@@ -298,11 +310,18 @@ struct FormationCardView: View {
 /// sub-unit when the formation covers more than one, and what the books say.
 private struct SoldierCard: View {
     @Environment(SessionModel.self) private var session
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 44
+    enum Size {
+        case full
+        /// Once the leader is past "who", the name makes room for the question.
+        case compact
+        /// And over the calendar, one line.
+        case line
+    }
+
+    @ScaledMetric(relativeTo: .largeTitle) private var points: CGFloat = 44
     let person: Person
     let model: FormationModel
-    /// Once the leader is past "who", the name makes room for the question.
-    let isCompact: Bool
+    let size: Size
 
     private var unit: String? {
         person.unitId == model.store.unitId ? nil : session.unitTree.unitById(person.unitId)?.name
@@ -311,10 +330,12 @@ private struct SoldierCard: View {
     var body: some View {
         VStack(spacing: 8) {
             name
-            if isCompact {
+            switch size {
+            case .line: EmptyView()
+            case .compact:
                 let line = [person.first, unit ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
                 if !line.isEmpty { Text(line).font(.body).foregroundStyle(.secondary) }
-            } else {
+            case .full:
                 if !person.first.isEmpty { Text(person.first).font(.title2) }
                 if let unit { Text(unit).font(.title3).foregroundStyle(.secondary) }
             }
@@ -327,7 +348,7 @@ private struct SoldierCard: View {
             }
         }
         .multilineTextAlignment(.center)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .dynamicTypeSize(...(size == .line ? DynamicTypeSize.xxxLarge : .accessibility3))
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -337,14 +358,19 @@ private struct SoldierCard: View {
 
     /// On one line when it fits, else a line for each part: a long name breaks
     /// between its halves and never inside one.
+    @ViewBuilder
     private var name: some View {
-        ViewThatFits(in: .horizontal) {
-            Text(personLabel(person)).lineLimit(1)
-            VStack(spacing: 0) {
-                ForEach(Array(parts.enumerated()), id: \.offset) { Text($0.element).lineLimit(1).minimumScaleFactor(0.4) }
+        if size == .line {
+            Text(personLabel(person)).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.5)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text(personLabel(person)).lineLimit(1)
+                VStack(spacing: 0) {
+                    ForEach(Array(parts.enumerated()), id: \.offset) { Text($0.element).lineLimit(1).minimumScaleFactor(0.4) }
+                }
             }
+            .font(.system(size: size == .compact ? points * 0.65 : points, weight: .bold))
         }
-        .font(.system(size: isCompact ? size * 0.65 : size, weight: .bold))
     }
 
     private var parts: [String] {
@@ -370,11 +396,9 @@ private struct UntilQuestion: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(statusLabel(status)) until when?")
-                .font(.headline)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-            if isPicking {
+            if !isPicking {
+                Self.heading(status)
+            } else {
                 DatePicker("Last day of \(statusLabel(status))", selection: date, in: (duty.date(from: day) ?? Date())...,
                            displayedComponents: .date)
                     .datePickerStyle(.graphical)
@@ -385,6 +409,13 @@ private struct UntilQuestion: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func heading(_ status: String) -> some View {
+        Text("\(statusLabel(status)) until when?")
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var date: Binding<Date> {

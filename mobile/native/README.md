@@ -1,7 +1,8 @@
 # Platoon Manager, native iOS app (SwiftUI)
 
-Phases 1 to 3 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), all built. On TestFlight,
-Phase 2 is build 10 and Phase 3 build 11 (both 2026-12-22).
+Phases 1 to 3 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), all built, and full
+accountability. On TestFlight, Phase 2 is build 10 and Phase 3 build 11 (both
+2026-12-22). Build 12 is full accountability and a usability pass over every screen.
 
 - **Home**: today's count for the top unit and the unit tree under it. A leader
   of a single unit starts on the roster instead.
@@ -15,6 +16,12 @@ Phase 2 is build 10 and Phase 3 build 11 (both 2026-12-22).
 - **Report**: Detailed or Strength, the same text as the website's, to copy or
   share. Saved to the report history. From the roster or after formation.
 - **Report history**: what was sent, by whom and when.
+- **Full accountability**: the 100% check. Everybody in the unit, the away included,
+  is personally reached and marked: accounted for (and how), needs help or not
+  reached, with a note. Leaders work the same check at once; closing it makes the
+  report. It never changes the daily roster. From Home, the unit menu, and a banner
+  on the roster while one is open. Spec:
+  [`2026-12-27-full-accountability-design.md`](../../docs/superpowers/specs/2026-12-27-full-accountability-design.md).
 
 Phase 3. The first four are in the unit menu (the circled dots, on Home and on the
 roster), beside the report history:
@@ -48,13 +55,14 @@ for installed copies of that is in [`../README.md`](../README.md).
 | `PlatoonManager/` | The app's Swift sources and its `Assets.xcassets` (app icon from `scripts/make-icons.py`, brand blue as `AccentColor`) |
 | `PlatoonManager/Formation/` | Formation mode: the queue and its saves (`FormationModel`), the card, the finish screen |
 | `PlatoonManager/Reports/` | Making a report, saving it once, the history |
+| `PlatoonManager/FullAccountability/` | The list of checks (`ChecksModel`), one check (`CheckModel`), the mark sheet |
 | `PlatoonManager/Unit/` | The unit menu, directory, availability, duty roster |
 | `PlatoonManager/Profile/` | The profile on the soldier's page and its form |
 | `PlatoonManager/QuickAdd/` | Quick add: the text, then one absence after another in `StatusSheet` |
 | `PlatoonManager/Account/` | Email notifications |
 | `PlatoonManager/Demo/` | Demo mode: an invented company and a stand-in server. All of it is inside `#if DEBUG` |
 | `PlatoonManagerTests/` | The roster store and every screen's model against the stand-in server |
-| `PlatoonManagerUITests/` | A leader's morning and the Phase 3 screens, tapped through in demo mode |
+| `PlatoonManagerUITests/` | A leader's morning, full accountability and the Phase 3 screens, tapped through in demo mode |
 | `PlatoonCore/` | The shared rules and API models, a Foundation-only Swift package |
 
 `PlatoonManager.xcodeproj`, `PlatoonManager/Info.plist` and
@@ -70,9 +78,21 @@ of it is saved in `ReportHistory`, one Phase 3 screen in the model beside its vi
 failed save goes back to exactly what was there. Each write is sent once. If the
 connection drops after it left, the app does not know whether it was saved: it
 loads the roster again and says what the server has, and never sends it again by
-itself (`APIError.outcomeUnknown`). Anything that would end an absence (marking
-someone present, or booking another absence over it) asks first, and checks with
-the server that the absence it is about to end is the one the leader was shown.
+itself (`APIError.outcomeUnknown`). Marking someone present on the roster asks first
+when it would end leave, a pass, TDY or another absence with days left; late,
+excused, FTR and formation mode don't ask, as on the website. Booking another absence
+over a running one always asks. Whatever ends an absence names the one the leader was
+shown, and the server refuses if it is another by then.
+
+**A double tap** never answers for the next soldier. A marked row leaves the list and
+the next slides under the finger, so the ticks go through `DoubleTapGuard` (the same
+spot within 0.4 s) and formation through `FormationModel.acceptsTap()`.
+
+**A full accountability mark** says what its sender was looking at (`seen_result`). If
+another leader has changed that soldier since, the server writes nothing (409
+`mark_changed`): the list takes over their mark, the leader is told who changed what,
+and nothing is sent again by itself. The other 409, `check_closed`, loads the check
+again. An open check is loaded every 20 seconds. The report is always the server's text.
 
 **Formation** starts only from a roster it has just loaded, and answers go through
 the same store. An answer that fails, is refused or has an unknown outcome puts its
@@ -88,7 +108,8 @@ never came is remembered as unsure and is only sent again by a tap.
 
 **Loading.** The Phase 3 screens keep what they show in `Live`: the last answer, its
 age and why the latest try failed. Only the newest request counts, and a new
-question (another day, another range) clears the old answer first. They load on
+question (another day, another range) clears the old answer first. A load that began
+before a write was answered asks again rather than put the older rows back. They load on
 appearing, on a pull, on returning to the app, at midnight, and after any save.
 
 **A profile** is loaded when the form opens; without it there is no form. Only the
@@ -170,11 +191,12 @@ xcrun simctl launch booted com.platoonmanager.app -demo
 | --- | --- |
 | `-demo` | A company with platoons and squads |
 | `-demo-roster company\|single\|empty` | Or one squad, or a unit with nobody in it |
-| `-demo-fail offline\|500\|502\|lost\|409\|402\|429\|503\|inactive` | Make requests fail. `lost`: saved, but the answer never arrives |
+| `-demo-fail offline\|500\|502\|lost\|409\|402\|429\|503\|inactive` | Make requests fail. `lost`: saved, but the answer never arrives. `409` on a full accountability mark: another leader marked them first |
 | `-demo-fail-on writes\|reads\|all\|patchy\|reports\|quick` | Which requests fail (default `writes`). `patchy`: every third write. `reports`: only saving a report. `quick`: only quick add |
 | `-demo-no-quick` | An account that is not offered quick add |
 | `-demo-no-email` | An account without an email address |
 | `-demo-slow` | Every answer takes a second and a half |
+| `-demo-check` | A full accountability check under way on the company, part marked |
 
 The failures can also be switched on and off from the account menu while it
 runs. `Demo/DemoServer*.swift` copies the behaviour of the `server.py` routes the app
@@ -205,7 +227,7 @@ in demo mode by itself when it hosts unit tests. CI runs none of these.
 1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`. It must be **higher than
    every build already uploaded** for `com.platoonmanager.app`, whichever
    project made it: the Capacitor app reached **8**, native **9** was Phase 1 and
-   **10** Phase 2, **11** is Phase 3.
+   **10** Phase 2, **11** is Phase 3. **12** is the number in `project.yml` now.
    Run `xcodegen` again.
 2. Run destination **Any iOS Device (arm64)** → **Product → Archive**.
 3. Organizer → **Distribute App → App Store Connect → Upload**, defaults.

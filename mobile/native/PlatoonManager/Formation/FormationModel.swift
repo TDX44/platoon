@@ -35,7 +35,6 @@ final class FormationModel: Identifiable {
 
     /// Asked before anything is sent.
     enum Question {
-        case end(RosterStore.EndAbsencePrompt)
         case replace(Absence, AbsenceDraft, Person)
         case everyone([Int])
     }
@@ -211,13 +210,18 @@ final class FormationModel: Identifiable {
     func present() {
         guard let p = tapped(on: .card) else { return }
         if isPresentToday(p, today: day) { return accept(p.id) }
-        guard p.status == "present" else {
-            question = .end(RosterStore.EndAbsencePrompt(person: p))
-            return
-        }
-        guard case .started(let task) = store.markPresent(p.id, quietly: true) else { return }
+        guard let task = markHere(p) else { return }
         track(p.id, task)
         next()
+    }
+
+    /// The leader is looking at them, and the card says what they are on: no
+    /// question, as on the website. The mark still names the absence it ends,
+    /// so one booked meanwhile is refused.
+    private func markHere(_ p: Person) -> Task<RosterStore.MarkResult, Never>? {
+        guard p.status == "present" else { return store.endAbsence(RosterStore.EndAbsencePrompt(person: p), quietly: true) }
+        guard case .started(let task) = store.markPresent(p.id, quietly: true) else { return nil }
+        return task
     }
 
     /// The soldier stays as the books have them. A save still under way is left
@@ -333,12 +337,6 @@ final class FormationModel: Identifiable {
 
     // MARK: - The questions' answers
 
-    func endAndMark(_ prompt: RosterStore.EndAbsencePrompt) {
-        guard onToday(), let task = store.endAbsence(prompt, quietly: true) else { return }
-        track(prompt.id, task)
-        if phase == .asking, run.current == prompt.id { next() }
-    }
-
     func endAndBook(_ running: Absence, _ draft: AbsenceDraft, _ p: Person) {
         guard onToday(), busy == nil, run.current == p.id else { return }
         bookHere(p, draft, ending: running)
@@ -428,7 +426,8 @@ final class FormationModel: Identifiable {
     }
 
     func actuallyHere(_ p: Person) {
-        guard phase == .finished, acceptsTap(), onToday(), !isSaving(p.id) else { return }
-        question = .end(RosterStore.EndAbsencePrompt(person: p))
+        guard phase == .finished, acceptsTap(), onToday(), !isSaving(p.id), let task = markHere(p) else { return }
+        shownAt = uptime()   // the next row slides under the finger
+        track(p.id, task)
     }
 }

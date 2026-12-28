@@ -68,6 +68,16 @@ struct FormationDoneView: View {
                      : "\(model.run.ids.count) \(model.run.ids.count == 1 ? "soldier" : "soldiers") counted just now.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
+            // "Complete" is of those who attend. The roster still counts the others.
+            if t.saving == 0, !notAttending.isEmpty {
+                Label(notAttending.count == 1
+                      ? "\(personLabel(notAttending[0])) doesn't attend formation and is still unaccounted. Mark them on the roster."
+                      : "\(notAttending.count) soldiers who don't attend formation are still unaccounted. Mark them on the roster.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("formation-not-attending")
+            }
             numbers(t)
             if let error = model.store.loadError {
                 Label("\(error) These numbers may miss what others marked since \(model.store.loadedAt?.formatted(date: .omitted, time: .shortened) ?? "then").",
@@ -76,6 +86,10 @@ struct FormationDoneView: View {
             }
         }
         .padding(.vertical, 8)
+    }
+
+    private var notAttending: [Person] {
+        model.store.people.filter { $0.noFormation && isUnaccounted($0, today: model.day) }
     }
 
     private func heading(_ t: FormationTally, _ open: [Person]) -> String {

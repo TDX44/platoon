@@ -26,6 +26,9 @@ struct UnitMenu: View {
                 }
             }
             Section {
+                Button { open(.fullAccountability(unitId: unitId)) } label: { Label("Full accountability", systemImage: "checklist") }
+            }
+            Section {
                 Button { open(.directory(unitId: unitId)) } label: { Label("Directory", systemImage: "person.text.rectangle") }
                 Button { open(.availability(unitId: unitId)) } label: { Label("Who\u{2019}s available", systemImage: "calendar") }
                 Button { open(.duty(unitId: unitId)) } label: { Label("Duty roster", systemImage: "list.clipboard") }

@@ -50,13 +50,13 @@ struct FormationView: View {
         } description: {
             Text("\(message)\n\nFormation only starts from today's roster, so nobody is asked twice or missed.")
         } actions: {
-            Button("Try again") { Task { await model.start() } }.buttonStyle(.borderedProminent)
+            Button("Try again") { Task { await model.start() } }.buttonStyle(.borderedProminent).controlSize(.large)
         }
     }
 }
 
-/// Everything formation asks before it sends: ending an absence, and everyone
-/// else at once.
+/// Everything formation asks before it sends: booking over an absence that is
+/// running, and everyone else at once.
 private struct FormationQuestions: ViewModifier {
     @Bindable var model: FormationModel
 
@@ -64,8 +64,6 @@ private struct FormationQuestions: ViewModifier {
         content.alert(title, isPresented: Binding(get: { model.question != nil }, set: { if !$0 { model.question = nil } }),
                       presenting: model.question) { question in
             switch question {
-            case .end(let prompt):
-                Button("End \(absenceNoun(prompt.person.status)) and mark present", role: .destructive) { model.endAndMark(prompt) }
             case .replace(let running, let draft, let person):
                 Button("End \(absenceNoun(running.status)) and save", role: .destructive) { model.endAndBook(running, draft, person) }
             case .everyone(let ids):
@@ -74,8 +72,6 @@ private struct FormationQuestions: ViewModifier {
             Button("Cancel", role: .cancel) {}
         } message: { question in
             switch question {
-            case .end(let prompt):
-                Text(endAbsenceQuestion(prompt.person))
             case .replace(let running, let draft, _):
                 Text("\([absenceTitle(running), running.notes].filter { !$0.isEmpty }.joined(separator: ", ")).\n\nOnly one absence can be current. Saving \(statusLabel(draft.status)) ends that one now, and it can't be undone.")
             case .everyone(let ids):
@@ -86,7 +82,6 @@ private struct FormationQuestions: ViewModifier {
 
     private var title: String {
         switch model.question {
-        case .end(let prompt): return "Mark \(personLabel(prompt.person)) present?"
         case .replace(_, _, let person): return "End \(personLabel(person))'s current absence?"
         case .everyone(let ids): return "Mark \(ids.count) present?"
         case nil: return ""
@@ -105,14 +100,13 @@ struct AnswerButtonStyle: ButtonStyle {
             .font(minHeight > 80 ? .title2.bold() : .title3.weight(.semibold))
             .dynamicTypeSize(...FormationCardView.largestControl)
             .multilineTextAlignment(.center)
-            .foregroundStyle(isPrimary ? Theme.onAccent : Color.primary)
+            .foregroundStyle(!isEnabled ? Color.secondary : isPrimary ? Theme.onAccent : Color.primary)
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: minHeight)
             .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 16))
-            .opacity(isEnabled ? 1 : 0.55)
             .contentShape(Rectangle())
     }
 
-    private var fill: Color { isPrimary ? .accentColor : Color(uiColor: .secondarySystemFill) }
+    private var fill: Color { isPrimary && isEnabled ? .accentColor : Color(uiColor: .secondarySystemFill) }
 }

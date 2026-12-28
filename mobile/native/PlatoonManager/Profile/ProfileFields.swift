@@ -69,6 +69,10 @@ struct TypedField: View {
                 .accessibilityHint(error ?? "")
                 .accessibilityIdentifier("field-\(id)")
         }
+        // The label is part of the target: the box alone is a thin line.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { focus.wrappedValue = id }
     }
 }
 

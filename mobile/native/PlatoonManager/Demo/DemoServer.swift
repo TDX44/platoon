@@ -65,6 +65,8 @@ final class DemoServer: Transport {
     @ObservationIgnored var duties: [DutyEntry] = []
     @ObservationIgnored var notifications = NotificationPrefs(accountabilityEnabled: true, accountabilityTime: "09:00",
                                                               email: "demo.leader@demo.invalid")
+    /// `accountability_checks` and their entries: DemoServer+Checks.
+    @ObservationIgnored var checks: [DemoCheck] = []
     /// `QUICK_ADD_ROOTS`: DemoServer+QuickAdd.
     @ObservationIgnored var offersQuickAdd = true
     @ObservationIgnored var quickCooldown = 3.0
@@ -80,7 +82,7 @@ final class DemoServer: Transport {
     init(_ roster: DemoData.Roster, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.clock = clock
         units = DemoData.units(roster)
-        defer { if roster == .company { seedReports() } }
+        defer { if roster == .company { seedReports(); seedChecks() } }
         people = DemoData.people(roster)
         for i in people.indices {
             if DemoData.marked.contains(people[i].last) { people[i].presentDate = today }
@@ -130,6 +132,11 @@ final class DemoServer: Transport {
         let unit = req.query["unit"].flatMap(Int.init)
         let answer: Reply
         switch activeFault(req) {
+        case .conflict where req.path.hasSuffix("/marks"):
+            // What a mark collides with is another leader's.
+            let marks = req.raw.flatMap { try? JSONDecoder().decode(CheckMarks.self, from: $0) }?.marks ?? []
+            if let first = marks.first { markElsewhere(first.personId, "help", note: "Needs a ride") }
+            answer = handle(req, unit: unit)
         case nil: answer = handle(req, unit: unit)
         case .offline: throw URLError(.notConnectedToInternet)
         case .lost:
@@ -211,6 +218,12 @@ final class DemoServer: Transport {
         case ("GET", "personnel", let id?, "profile"): return profile(id)
         case ("PUT", "personnel", let id?, "profile"): return updateProfile(id, req)
         case ("POST", "absences", nil, _) where parts.last == "quick": return quickAdd(req)
+        case ("GET", "checks", nil, _): return listChecks(unit)
+        case ("POST", "checks", nil, _): return startCheck(req)
+        case ("GET", "checks", let id?, nil): return getCheck(id)
+        case ("POST", "checks", let id?, "marks"): return markCheck(id, req)
+        case ("POST", "checks", let id?, "close"): return closeCheck(id)
+        case ("DELETE", "checks", let id?, nil): return deleteCheck(id)
         case ("POST", "auth", _, _), ("GET", "me", _, _):
             return .model(Me(id: accountId, username: "demo", email: notifications.email, fullName: "Demo Leader", unitId: 1, unitName: units[0].name,
                              unitSlug: units[0].slug, role: "owner", rootId: 1, timezone: Self.timezone, quickAdd: offersQuickAdd))

@@ -1,4 +1,5 @@
 import Foundation
+import PlatoonCore
 
 /// Everything a request can end in other than a decoded value. The cases map
 /// one-to-one onto how the web app reacts (mobile/NATIVE_PLAN.md, status codes).
@@ -19,6 +20,9 @@ enum APIError: Error, LocalizedError, Equatable {
     case outcomeUnknown
     /// 429 the client did not wait out itself.
     case rateLimited(retryAfter: TimeInterval?)
+    /// 409 `mark_changed`: another leader changed a soldier on the check first.
+    /// Nothing was written.
+    case markChanged(CheckMarkChanged)
     /// Any other error status, carrying the server's `{"error", "field"}`.
     case server(status: Int, message: String, field: String?)
     /// A 2xx whose body did not match the model.
@@ -39,6 +43,8 @@ enum APIError: Error, LocalizedError, Equatable {
         case .rateLimited(let retryAfter):
             if let retryAfter { return "Too many requests. Try again in \(Int(retryAfter.rounded(.up))) seconds." }
             return "Too many requests. Try again in a moment."
+        case .markChanged(let now):
+            return "\(checkChangedText(now.entries))."
         case .server(_, let message, _):
             return message
         case .decoding(let detail):

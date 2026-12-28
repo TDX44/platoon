@@ -4,18 +4,17 @@ import UIKit
 // What a new report and a saved one have in common: the text, and the two ways
 // out of the app.
 
-/// The text with its columns kept: monospaced, never wrapped, scrolled sideways.
+/// The text in one width, so its columns line up. A line too long for the phone
+/// goes on below, indented: cut off at the edge it hid the very numbers the
+/// leader reads out. What is copied and shared is the text itself.
 struct ReportText: View {
     let text: String
 
     var body: some View {
-        ScrollView(.horizontal) {
-            SelectableText(text: text)
-                .padding(12)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .scrollIndicatorsFlash(onAppear: true)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+        SelectableText(text: text)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -30,25 +29,25 @@ private struct SelectableText: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
-        view.textContainer.widthTracksTextView = false
-        view.textContainer.size = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        view.adjustsFontForContentSizeCategory = true
         view.accessibilityIdentifier = "report-text"
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        // Read so that a text size changed in Settings lays it out again.
+        _ = context.environment.dynamicTypeSize
         let size = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize
-        view.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .monospacedSystemFont(ofSize: size, weight: .regular))
-        view.textColor = .label
-        if view.text != text { view.text = text }
+        let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .monospacedSystemFont(ofSize: size, weight: .regular))
+        guard view.text != text || view.font != font else { return }
+        let lines = NSMutableParagraphStyle()
+        lines.headIndent = ceil(("  " as NSString).size(withAttributes: [.font: font]).width)
+        view.attributedText = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.label, .paragraphStyle: lines])
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
-        // Read so that a text size changed in Settings lays it out again.
         _ = context.environment.dynamicTypeSize
-        let fit = uiView.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
-        return CGSize(width: ceil(fit.width), height: ceil(fit.height))
+        guard let width = proposal.width, width > 0, width.isFinite else { return nil }
+        return CGSize(width: width, height: ceil(uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height))
     }
 }
 
