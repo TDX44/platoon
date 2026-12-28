@@ -86,8 +86,9 @@ def check_rule():
     assert [e['last'] for e in sorted(entries, key=fa.rank_key)] == ['Baker', 'Dog', 'Able', 'Charlie']
     check = {'unit_name': 'B Co', 'title': 'Block leave', 'started_at': '2026-12-27 14:00:00',
              'started_by': 'jsmith', 'closed_at': '', 'closed_by': ''}
-    names = {1: 'HQ', 2: '1st PLT'}
-    text = fa.report_text(check, entries, lambda e: names[e['unit_id']], ['HQ', '1st PLT'], '27 Dec 2026 1512')
+    keys = {1: None, 2: 2}
+    text = fa.report_text(check, entries, lambda e: keys[e['unit_id']], [(None, 'HQ'), (2, '1st PLT')],
+                          '27 Dec 2026 1512')
     lines = text.split('\n')
     assert lines[:6] == ['FULL ACCOUNTABILITY', 'B Co - Block leave', 'Started 27 Dec 2026 1400 by jsmith',
                          'In progress, 27 Dec 2026 1512',
@@ -97,7 +98,7 @@ def check_rule():
     assert 'NOT REACHED 1' in lines and 'PENDING 1' in lines and 'ACCOUNTED 1' in lines
     # No sub-units: no BY UNIT, no unit column; no one needing help: no section.
     text = fa.report_text(dict(check, title='', closed_at='2026-12-27 16:00:00', closed_by='boss'),
-                          [entries[0]], lambda e: 'HQ', [])
+                          [entries[0]], lambda e: None, [])
     assert 'BY UNIT' not in text and 'NEEDS ASSISTANCE' not in text and 'Closed 27 Dec 2026 1600 by boss' in text
     assert 'PVT   Able, A  Present | At formation' in text, text
 
@@ -271,6 +272,36 @@ def check_backup():
     assert sql('SELECT last FROM personnel WHERE id = %s', (e['person_id'],))[0]['last'] == 'Backup'
 
 
+def check_unit_delete():
+    """A deleted unit's records move up to its parent instead of vanishing."""
+    sq2 = sql("INSERT INTO units (parent_id, root_id, kind, name, slug) VALUES (%s, %s, 'squad', 'HQ', 'hq-sq') "
+              'RETURNING id', (T['child'], T['root']))[0]['id']
+    p = person('Mover', sq2)
+    c = client_as(LEADER)
+    # An open check on the unit blocks deleting it.
+    cid = c.post('/api/checks', json={'unit_id': sq2}).get_json()['check']['id']
+    sql('UPDATE personnel SET unit_id = %s WHERE id = %s', (T['child'], p))
+    assert c.delete(f'/api/units/{sq2}').status_code == 409
+    c.post(f'/api/checks/{cid}/close')
+    cid2 = c.post('/api/checks', json={'unit_id': T['child']}).get_json()['check']['id']
+    sql('UPDATE personnel SET unit_id = %s WHERE id = %s', (sq2, p))
+    body = c.get(f'/api/checks/{cid2}').get_json()
+    # A child literally named HQ keeps its own BY UNIT line.
+    assert body['report'].count('\nHQ ') == 2, body['report']
+    c.post(f'/api/checks/{cid2}/marks', json={'marks': [{'person_id': p, 'result': 'accounted'}]})
+    sql('UPDATE personnel SET unit_id = %s WHERE id = %s', (T['child'], p))
+    # The marked entry keeps unit sq2 (a mover's mark is not re-filed until the next sync)...
+    sql('UPDATE accountability_entries SET unit_id = %s WHERE check_id = %s AND person_id = %s', (sq2, cid2, p))
+    assert c.delete(f'/api/units/{sq2}').status_code == 200
+    # ...and both the closed check and the entry now sit on the platoon.
+    assert sql('SELECT unit_id FROM accountability_checks WHERE id = %s', (cid,))[0]['unit_id'] == T['child']
+    body = c.get(f'/api/checks/{cid2}').get_json()
+    (e,) = [e for e in body['entries'] if e['person_id'] == p]
+    assert e['unit_id'] == T['child'] and e['result'] == 'accounted'
+    assert body['check']['counts']['total'] == len(body['entries'])
+    c.post(f'/api/checks/{cid2}/close')
+
+
 def check_rls():
     """The two new tables are behind the tenant policy like every other."""
     rows = sql("SELECT tablename FROM pg_policies WHERE policyname = 'tenant' AND schemaname = current_schema() "
@@ -283,6 +314,7 @@ def main():
         check_rule()
         check_flow()
         check_backup()
+        check_unit_delete()
         check_rls()
         print('ok')
     finally:

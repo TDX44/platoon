@@ -3155,6 +3155,17 @@ def delete_unit(unit_id):
         (unit_id, unit_id, unit_id)).fetchone()
     if any(blockers.values()):
         return jsonify({'error': 'Move or remove its units, soldiers and users first.', **blockers}), 409
+    if conn.execute("SELECT 1 FROM accountability_checks WHERE unit_id = %s AND closed_at = ''",
+                    (unit_id,)).fetchone():
+        return jsonify({'error': 'Close its full accountability check first.'}), 409
+    # A record that someone was reached outlives the unit: its closed checks
+    # and any entries still filed under it move up to the parent. (An empty
+    # root takes its own with it; there is nobody left to read them.)
+    if row['parent_id'] is not None:
+        conn.execute('UPDATE accountability_checks SET unit_id = %s WHERE unit_id = %s', (row['parent_id'], unit_id))
+        conn.execute('UPDATE accountability_entries SET unit_id = %s WHERE unit_id = %s', (row['parent_id'], unit_id))
+    else:
+        conn.execute('DELETE FROM accountability_checks WHERE unit_id = %s', (unit_id,))
     conn.execute('DELETE FROM settings WHERE unit_id = %s', (unit_id,))
     # Invites are short-lived credentials, not data (which is why backup skips
     # them); one naming a unit that no longer exists could only ever fail.
@@ -4908,48 +4919,61 @@ def _sync_check(conn, check):
     """Bring an open check's snapshot up to date with the roster: a pending
     entry for anyone now in the subtree who has none, a fresh rank/name/unit/
     status on everyone still in it, and unmarked entries of people who left
-    dropped. A marked entry stays: it records that someone was reached."""
+    dropped. A marked entry stays: it records that someone was reached.
+
+    The caller holds the check row (FOR SHARE or FOR UPDATE) and has seen it
+    open, so a close cannot slip in between. Only rows that are new or have
+    changed are written, in person-id order: an upsert locks every row it
+    meets even when its WHERE then skips it, and taking every entry's lock on
+    every poll both serialised all readers and deadlocked against marks."""
     _reconcile_absences(conn, app_today())
     ids = list(subtree_ids(conn, check['unit_id']))
     snap = ', '.join(f'{c} = EXCLUDED.{c}' for c in _ENTRY_SNAPSHOT)
-    changed = ' OR '.join(f'accountability_entries.{c} IS DISTINCT FROM EXCLUDED.{c}' for c in _ENTRY_SNAPSHOT)
+    live = ("p.unit_id, COALESCE(p.rank, ''), COALESCE(p.last, ''), COALESCE(p.first, ''), "
+            "COALESCE(p.status, 'present'), COALESCE(p.from_date, ''), COALESCE(p.to_date, ''), "
+            "COALESCE(p.notes, '')")
+    stored = ', '.join(f'e.{c}' for c in _ENTRY_SNAPSHOT)
     conn.execute(
         'INSERT INTO accountability_entries '
         ' (check_id, person_id, root_id, unit_id, rank, last, first, status, from_date, to_date, detail) '
-        "SELECT %s, p.id, p.root_id, p.unit_id, COALESCE(p.rank, ''), COALESCE(p.last, ''), "
-        " COALESCE(p.first, ''), COALESCE(p.status, 'present'), COALESCE(p.from_date, ''), "
-        " COALESCE(p.to_date, ''), COALESCE(p.notes, '') "
-        'FROM personnel p WHERE p.unit_id = ANY(%s) '
-        f'ON CONFLICT (check_id, person_id) DO UPDATE SET {snap} WHERE {changed}',
-        (check['id'], ids))
+        f'SELECT %s, p.id, p.root_id, {live} FROM personnel p WHERE p.unit_id = ANY(%s) '
+        ' AND NOT EXISTS (SELECT 1 FROM accountability_entries e WHERE e.check_id = %s '
+        f'  AND e.person_id = p.id AND ({stored}) IS NOT DISTINCT FROM ({live})) '
+        'ORDER BY p.id '
+        f'ON CONFLICT (check_id, person_id) DO UPDATE SET {snap}',
+        (check['id'], ids, check['id']))
     conn.execute(
-        "DELETE FROM accountability_entries e WHERE e.check_id = %s AND e.result = 'pending' "
-        'AND NOT EXISTS (SELECT 1 FROM personnel p WHERE p.id = e.person_id AND p.unit_id = ANY(%s))',
-        (check['id'], ids))
+        'DELETE FROM accountability_entries WHERE check_id = %s AND person_id IN ('
+        " SELECT e.person_id FROM accountability_entries e WHERE e.check_id = %s AND e.result = 'pending' "
+        ' AND NOT EXISTS (SELECT 1 FROM personnel p WHERE p.id = e.person_id AND p.unit_id = ANY(%s)) '
+        ' ORDER BY e.person_id FOR UPDATE)',
+        (check['id'], check['id'], ids))
 
 
 def _report_groups(conn, check):
-    """(entry -> sub-unit name, names in tree order): each direct child of the
-    check's unit, HQ for anyone directly in it; ([], ...) with no children."""
+    """(entry -> group key, [(key, label)] in tree order): each direct child
+    of the check's unit (by name, as unitChildren() orders them), and HQ (key
+    None) for anyone directly in it; [] when it has no children. Keyed on the
+    unit id, so a child that is itself called "HQ" stays its own line."""
     rows = conn.execute('''
         WITH RECURSIVE t AS (
-            SELECT id, id AS top, name AS top_name FROM units WHERE parent_id = %s
+            SELECT id, id AS top, name FROM units WHERE parent_id = %s
             UNION ALL
-            SELECT u.id, t.top, t.top_name FROM units u JOIN t ON u.parent_id = t.id
-        ) SELECT id, top, top_name FROM t
+            SELECT u.id, t.top, u.name FROM units u JOIN t ON u.parent_id = t.id
+        ) SELECT id, top, name FROM t
     ''', (check['unit_id'],)).fetchall()
-    top_of = {r['id']: r['top_name'] for r in rows}
-    names = sorted({r['top_name'] for r in rows if r['id'] == r['top']}, key=str.lower)
-    groups = ['HQ'] + names if names else []
-    return (lambda e: top_of.get(e['unit_id'], 'HQ')), groups
+    top_of = {r['id']: r['top'] for r in rows}
+    kids = sorted((r for r in rows if r['id'] == r['top']), key=lambda r: (r['name'].lower(), r['id']))
+    groups = [(None, 'HQ')] + [(r['id'], r['name']) for r in kids] if kids else []
+    return (lambda e: top_of.get(e['unit_id'])), groups
 
 
 def _check_payload(conn, check):
     """The detail answer: summary, the entries this caller may see, the report."""
     today = app_today()
     rows = conn.execute(
-        'SELECT e.*, u.name AS unit_name, p.status AS live_status, p.present_date '
-        'FROM accountability_entries e JOIN units u ON u.id = e.unit_id '
+        "SELECT e.*, COALESCE(u.name, '') AS unit_name, p.status AS live_status, p.present_date "
+        'FROM accountability_entries e LEFT JOIN units u ON u.id = e.unit_id '
         'LEFT JOIN personnel p ON p.id = e.person_id '
         'WHERE e.check_id = %s', (check['id'],)).fetchall()
     is_open = check['closed_at'] == ''
@@ -5027,7 +5051,9 @@ def start_check():
 @attached_required
 def get_check(check_id):
     conn = get_db()
-    check = _check_row(conn, check_id)
+    # FOR SHARE: readers do not block each other, but a close in flight is
+    # waited for, and the open/closed answer below is the one that holds.
+    check = _check_row(conn, check_id, lock='SHARE')
     if not check:
         return jsonify({'error': 'Not found'}), 404
     if check['closed_at'] == '':
@@ -5064,7 +5090,9 @@ def mark_check(check_id):
     if any(not can_access(found[pid]['unit_id']) for pid in pids):
         return jsonify({'error': 'Forbidden'}), 403
     user, stamp = g.current_user['username'], app_stamp()
-    for pid, result, method, note in clean:
+    # Person-id order, the same order the sync locks in, so two writers
+    # cannot each hold a row the other wants.
+    for pid, result, method, note in sorted(clean, key=lambda m: m[0]):
         cleared = result == 'pending'
         conn.execute(
             'UPDATE accountability_entries SET result = %s, method = %s, note = %s, '
@@ -5450,6 +5478,7 @@ def import_backup():
                 euid = unit_id_for(e)
                 if euid is None or e.get('result', 'pending') not in full_accountability.RESULTS \
                         or e.get('method', '') not in full_accountability.METHODS \
+                        or len(e.get('note') or '') > full_accountability.NOTE_MAX \
                         or not all(isinstance(e.get(k, ''), str) for k in texts):
                     skipped_rows += 1
                     continue

@@ -137,8 +137,8 @@ def report_text(check, entries, group_of, groups, now_label=''):
     check     {'unit_name', 'title', 'started_at', 'started_by', 'closed_at', 'closed_by'}
     entries   the entries to report (a viewer below the check's unit passes
               only their own).
-    group_of  entry -> the name of the sub-unit it is reported under.
-    groups    those names in tree order, for the BY UNIT block; [] for none.
+    group_of  entry -> the key of the sub-unit it is reported under.
+    groups    [(key, label)] in tree order, for the BY UNIT block; [] for none.
     now_label 'In progress' time for an open check.
     """
     c = counts(entries)
@@ -163,9 +163,10 @@ def report_text(check, entries, group_of, groups, now_label=''):
             t[1] += 1
             if e['result'] in ('accounted', 'help'):
                 t[0] += 1
-        width = max(len(g) for g in groups)
+        width = max(len(label) for _, label in groups)
         lines += ['', 'BY UNIT']
-        lines += [f'{g.ljust(width)}  {tally[g][0]}/{tally[g][1]}' for g in groups if g in tally]
+        lines += [f'{label.ljust(width)}  {tally[key][0]}/{tally[key][1]}' for key, label in groups if key in tally]
+    label_of = dict(groups)
 
     sections = (('NEEDS ASSISTANCE', 'help'), ('NOT REACHED', 'unreached'),
                 ('PENDING', 'pending'), ('ACCOUNTED', 'accounted'))
@@ -174,5 +175,5 @@ def report_text(check, entries, group_of, groups, now_label=''):
         if not rows and result == 'help':
             continue
         lines += ['', f'{heading} {len(rows)}']
-        lines += [_line(e, group_of(e) if len(groups) > 1 else '') for e in rows]
+        lines += [_line(e, label_of.get(group_of(e), '') if len(groups) > 1 else '') for e in rows]
     return '\n'.join(lines)
