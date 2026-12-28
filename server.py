@@ -3936,7 +3936,7 @@ def get_directory():
     # unit_id rides along so a company-level directory can label which platoon
     # each soldier is in; a single-unit view simply ignores it.
     rows = conn.execute(
-        'SELECT p.id, p.rank, p.last, p.first, p.status, p.from_date, p.to_date, p.notes, p.unit_id, '
+        'SELECT p.id, p.rank, p.last, p.first, p.status, p.present_date, p.from_date, p.to_date, p.notes, p.unit_id, '
         '       pp.dod_id, pp.dob, pp.mos, pp.section, pp.phone '
         'FROM personnel p LEFT JOIN personnel_profile pp ON pp.person_id = p.id '
         'WHERE p.unit_id = ANY(%s) ORDER BY p.rank, p.last, p.first', (list(ids),)
@@ -4043,7 +4043,7 @@ def get_availability():
 
     conn = get_db()
     people = conn.execute(
-        'SELECT id, rank, last, first, status FROM personnel WHERE unit_id = ANY(%s) '
+        'SELECT id, rank, last, first, status, unit_id FROM personnel WHERE unit_id = ANY(%s) '
         'ORDER BY rank, last, first', (list(ids),)
     ).fetchall()
     # Windows that overlap the question at all; _covered_days works out which
@@ -4060,7 +4060,7 @@ def get_availability():
 
     available, unavailable = [], []
     for p in people:
-        who = {'id': p['id'], 'rank': p['rank'], 'last': p['last'], 'first': p['first']}
+        who = {'id': p['id'], 'rank': p['rank'], 'last': p['last'], 'first': p['first'], 'unit_id': p['unit_id']}
         covering = []
         for e in by_person.get(p['id'], []):
             hit = _covered_days(e, start, end)

@@ -37,6 +37,7 @@ out.tableEmpty = importTableMode([]);
 out.mapped = mapImportRows(out.csv, out.csv[0].map(guessImportColumn));
 out.mappedNoComma = mapImportRows([['Name', 'Rank'], ['SMITH JOHN A', 'SGT'], ['', '']], ['name', 'rank']);
 out.ignored = mapImportRows([['a', 'b'], ['x', 'y']], ['', 'phone']);
+out.lines = parseImportLines('SGT Smith, John A\n\nspc Doe Jane\nCW2 Van Dyke, Al\ngarbage\nSmith, John');
 out.profileKeys = IMPORT_TARGETS.map(t => t[0]).filter(k => k && !['rank', 'last', 'first', 'name', 'unit'].includes(k));
 console.log(JSON.stringify(out));
 '''
@@ -53,6 +54,8 @@ def main():
         extract(src, r'function guessImportColumn\(header\) \{.*?\n\}', 'guessImportColumn()'),
         extract(src, r'function importTableMode\(table\) \{.*?\n\}', 'importTableMode()'),
         extract(src, r'function mapImportRows\(table, mapping\) \{.*?\n\}', 'mapImportRows()'),
+        extract(src, r'function parseImportLine\(line\) \{.*?\n\}', 'parseImportLine()'),
+        extract(src, r'function parseImportLines\(text\) \{.*?\n\}', 'parseImportLines()'),
         DRIVER,
     ]
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as fh:
@@ -74,6 +77,15 @@ def main():
     ], out['mapped']
     assert out['mappedNoComma'] == [{'last': 'SMITH', 'first': 'JOHN A', 'rank': 'SGT'}], out['mappedNoComma']
     assert out['ignored'] == [{'phone': 'y'}]
+
+    # One per line: the split only. A rank's spelling is the server's call, and
+    # a line that is not a person is named rather than dropped in silence.
+    assert out['lines']['rows'] == [
+        {'rank': 'SGT', 'last': 'Smith', 'first': 'John A'},
+        {'rank': 'spc', 'last': 'Doe', 'first': 'Jane'},
+        {'rank': 'CW2', 'last': 'Van Dyke', 'first': 'Al'},
+    ], out['lines']
+    assert [b.split(' (')[0] for b in out['lines']['bad']] == ['Line 5', 'Line 6'], out['lines']
 
     server_src = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
     m = re.search(r'IMPORT_PROFILE_FIELDS = (\(.*?\))\n', server_src, re.S)
