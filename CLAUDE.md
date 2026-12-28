@@ -74,6 +74,7 @@ python tests/test_quick_add.py        # quick add: the org gate, roster scoping,
 python tests/test_last_route_js.py    # a cold start at / returns to the page the user left
 python tests/test_full_accountability.py # the 100% check: snapshot, gates, marks, close, backup
 python tests/test_quick_mark.py       # quick mark: which written names are safe to mark, the gate, what is sent
+python tests/test_quick_mark_js.py    # its order of events: the photo on screen is the one sent, one tap one save
 python tests/test_full_accountability_js.py # its page's filters, grouping, rows and escaping, under node
 python tests/test_shared_components_js.py # modals, toasts, confirm, date picker keyboard, api() failures
 python tests/test_settings_usability.py # settings and navigation: failed saves, confirms, active tab

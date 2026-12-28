@@ -5786,7 +5786,6 @@ importBackup = singleFlight(importBackup);
 saveListEdit = singleFlight(saveListEdit);
 addTdyListItem = singleFlight(addTdyListItem);
 fullAccBulkFormation = singleFlight(fullAccBulkFormation);
-runQuickMark = singleFlight(runQuickMark);
 fullAccClose = singleFlight(fullAccClose);
 fullAccDelete = singleFlight(fullAccDelete);
 
@@ -8365,11 +8364,13 @@ const QUICK_MARK_WHY = {
   unreadable: 'Too hard to read.',
   unsure: 'Not sure this is the same person.',
 };
-let quickMark = { photo: '', result: null, undo: null, run: 0 };
+// run: this opening of the sheet; an answer for an earlier one is dropped. load:
+// the photo being prepared, so only the last one picked counts.
+let quickMark = { photo: '', result: null, undo: null, run: 0, load: 0, loading: false, reading: false };
 
 function openQuickMark() {
   if (!fullAcc.check || !fullAcc.check.check.open) return;
-  quickMark = { photo: '', result: null, undo: null, run: quickMark.run + 1 };
+  quickMark = { photo: '', result: null, undo: null, run: quickMark.run + 1, load: quickMark.load, loading: false, reading: false };
   document.getElementById('quickMarkText').value = '';
   quickMarkDropPhoto();
   drawQuickMark();
@@ -8379,7 +8380,7 @@ function openQuickMark() {
 // Closing while it reads: the answer, when it comes, marks nobody.
 function closeQuickMark() {
   quickMark.run++;
-  quickMark.photo = '';
+  quickMarkDropPhoto();
   const m = document.getElementById('quickMarkModal');
   m.classList.remove('active');
   // The marks redrew the page, so the button that opened this is a new one.
@@ -8391,6 +8392,9 @@ function closeQuickMark() {
 
 function quickMarkDropPhoto() {
   quickMark.photo = '';
+  quickMark.load++;
+  quickMark.loading = false;
+  quickMarkBusy();
   document.getElementById('quickMarkImg').removeAttribute('src');
   document.getElementById('quickMarkPhoto').hidden = true;
   document.getElementById('quickMarkAdd').textContent = 'Add a photo';
@@ -8412,12 +8416,26 @@ function quickMarkPaste(event) {
 // Re-encoded through a canvas: small enough to send on a weak signal, and
 // without the photo's location data.
 async function quickMarkLoad(file) {
-  const run = quickMark.run;
-  let bitmap;
-  try { bitmap = await createImageBitmap(file); } catch (e) {
-    showToast('That file could not be read as a photo.');
-    return;
-  }
+  // The one it replaces goes first: it must never be sent in the new one's place.
+  quickMarkDropPhoto();
+  const load = quickMark.load;
+  quickMark.loading = true;
+  quickMarkBusy();
+  let data = '', why = 'That photo could not be prepared. Try another one.';
+  try { data = await quickMarkJpeg(file); } catch (e) { why = 'That file could not be read as a photo.'; }
+  if (load !== quickMark.load) return;   // another was picked, or this one removed
+  quickMark.loading = false;
+  quickMarkBusy();
+  if (!data) { showToast(why); return; }
+  quickMark.photo = data;
+  document.getElementById('quickMarkImg').src = `data:image/jpeg;base64,${data}`;
+  document.getElementById('quickMarkPhoto').hidden = false;
+  document.getElementById('quickMarkAdd').textContent = 'Change photo';
+}
+
+// Base64 JPEG, or '' when it can't be made small enough. Throws if it is no image.
+async function quickMarkJpeg(file) {
+  const bitmap = await createImageBitmap(file);
   let blob = null;
   for (const max of [QUICK_MARK_PX, 1500]) {
     const box = fitWithin(bitmap.width, bitmap.height, max);
@@ -8434,36 +8452,35 @@ async function quickMarkLoad(file) {
     blob = null;
   }
   if (typeof bitmap.close === 'function') bitmap.close();
-  if (!blob) { showToast('That photo could not be prepared. Try another one.'); return; }
-  const data = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
-  if (run !== quickMark.run) return;
-  quickMark.photo = data;
-  document.getElementById('quickMarkImg').src = `data:image/jpeg;base64,${data}`;
-  document.getElementById('quickMarkPhoto').hidden = false;
-  document.getElementById('quickMarkAdd').textContent = 'Change photo';
+  return blob ? bytesToBase64(new Uint8Array(await blob.arrayBuffer())) : '';
 }
 
-function quickMarkBusy(on) {
-  const btn = document.getElementById('quickMarkBtn');
-  btn.disabled = on;
-  btn.textContent = on ? 'Reading the names\u2026' : 'Mark accounted for';
+function quickMarkBusy() {
+  const btn = document.getElementById('quickMarkBtn'), on = quickMark.reading;
+  btn.disabled = on || quickMark.loading;
+  btn.textContent = on ? 'Reading the names\u2026' : quickMark.loading ? 'Preparing the photo\u2026' : 'Mark accounted for';
   document.querySelectorAll('#quickMarkAsk .dash-btn, #quickMarkText').forEach(el => { el.disabled = on; });
-  document.getElementById('quickMarkSay').textContent = on ? 'Reading the names. This can take up to half a minute.' : '';
+  if (!quickMark.result) document.getElementById('quickMarkSay').textContent = on ? 'Reading the names. This can take up to half a minute.' : '';
 }
 
 async function runQuickMark() {
+  if (quickMark.reading || quickMark.loading) return;
   const text = document.getElementById('quickMarkText').value.trim();
   if (!text && !quickMark.photo) { showToast('Add a photo or paste the names first.', 'info'); return; }
   if (!fullAcc.check) return;
   const id = Number(fullAcc.check.check.id), run = quickMark.run;
-  quickMarkBusy(true);
+  quickMark.reading = true;
+  quickMarkBusy();
   const res = await api('POST', `/checks/${id}/read-list`, { text, image: quickMark.photo }, { conflict: true });
-  quickMarkBusy(false);
-  if (run !== quickMark.run || !fullAcc.check || Number(fullAcc.check.check.id) !== id) return;
-  if (res && res.status === 409) { showToast('This check has been closed. Nothing more can be marked on it.'); return; }
-  if (!res || !Array.isArray(res.matched)) return;   // api() has said why, and what was entered is still here
-  quickMark.result = { matched: res.matched.map(m => Number(m.person_id)), check: res.check || [], saved: [], failed: false, undone: false };
-  await quickMarkSave();
+  if (run !== quickMark.run) return;   // closed, or opened again, meanwhile
+  if (res && res.status === 409) showToast('This check has been closed. Nothing more can be marked on it.');
+  else if (res && Array.isArray(res.matched) && fullAcc.check && Number(fullAcc.check.check.id) === id) {
+    quickMark.result = { matched: res.matched.map(m => Number(m.person_id)), check: res.check || [], saved: [], failed: false, undone: false };
+    await quickMarkSave();
+    if (run !== quickMark.run) return;
+  }   // otherwise api() has said why, and what was entered is still here
+  quickMark.reading = false;
+  quickMarkBusy();
 }
 
 // What a match means now, not when the list was sent: a leader may have marked
@@ -8482,18 +8499,22 @@ function quickMarkSort(matched, entryOf) {
 
 async function quickMarkSave() {
   const r = quickMark.result, run = quickMark.run;
-  if (!r) return;
+  if (!r || r.saving) return;   // a double tap on the retry is one save
   const s = quickMarkSort(r.matched.filter(pid => !r.saved.includes(pid)), fullAccEntry);
   if (!r.already) { r.already = s.already.map(e => Number(e.person_id)); }
   let ok = true;
   if (s.mark.length) {
+    r.saving = true;
+    if (r.failed) drawQuickMark();
     ok = await fullAccSendMarks(s.mark.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: '', note: e.note || '', seen_result: e.result })));
-    if (ok) { r.saved = s.mark.map(e => Number(e.person_id)); quickMark.undo = fullAcc.undo; }
+    r.saving = false;
+    if (ok) r.saved = s.mark.map(e => Number(e.person_id));
   }
   if (run !== quickMark.run) {   // closed while it saved
     if (ok && s.mark.length) showToast(`${s.mark.length} marked accounted for.`, 'success', fullAcc.undo && { label: 'Undo', run: fullAcc.undo });
     return;
   }
+  if (ok && s.mark.length) quickMark.undo = fullAcc.undo;
   r.failed = !ok;
   drawQuickMark();
 }
@@ -8530,7 +8551,7 @@ function quickMarkResultHtml(r, entryOf, canUndo) {
   else if (r.failed) {
     html += `<p class="qm-lead">${left.length} found, not marked yet</p>`
       + `<p class="qm-names">${quickMarkNames(left)}</p>`
-      + `<button type="button" class="dash-btn dash-btn-primary" onclick="quickMarkSave()">Mark ${left.length} accounted for</button>`;
+      + `<button type="button" class="dash-btn dash-btn-primary" onclick="quickMarkSave()"${r.saving ? ' disabled' : ''}>${r.saving ? 'Saving\u2026' : `Mark ${left.length} accounted for`}</button>`;
   } else if (saved.length) {
     html += `<div class="qm-head"><p class="qm-lead">${saved.length} marked accounted for</p>`
       + (canUndo ? '<button type="button" class="dash-btn dash-btn-secondary" onclick="quickMarkUndo()">Undo</button>' : '')
