@@ -11,8 +11,8 @@ under the same name in code. The marketing site (`TDX44/platoon-site`) carries a
 - `--cp-bg` #f5f7f9 / dark #12161b, `--cp-surface` #ffffff / dark #1a1f26: cool neutral greys;
   the page recedes so status colour is the only thing that pops.
 - `--cp-text` #344054 (10.5:1 on surface), `--cp-text-strong` #17212b for headings,
-  `--cp-muted` #667085 (5.0:1) for secondary lines. `--cp-faint` #8b95a5 is 3.0:1: icons,
-  placeholders and dividers only, never text a leader has to read.
+  `--cp-muted` #667085 (5.0:1) for secondary lines. `--cp-faint` #8b95a5 is 3.0:1: icons
+  and dividers only, never text a leader has to read. Placeholders use `--cp-muted`.
 - `--cp-accent` #146bc5 / dark #4a94dd: brand blue, only on the primary action, links, focus
   and the current nav item. White label on it is 5.3:1.
 - `--cp-green` #2f8f4e (success), `--cp-amber` #b7791f (warning), `--cp-red` #c73e3e

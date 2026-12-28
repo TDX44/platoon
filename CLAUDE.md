@@ -72,6 +72,11 @@ python tests/test_notifications.py    # email alerts: prefs, the cron gate, per-
 python tests/test_native_signin.py    # the old iOS web-view app (until 2027-03-22): native-ticket, the nonce rule, scheme/UA
 python tests/test_quick_add.py        # quick add: the org gate, roster scoping, writes nothing, 429/503
 python tests/test_last_route_js.py    # a cold start at / returns to the page the user left
+python tests/test_full_accountability.py # the 100% check: snapshot, gates, marks, close, backup
+python tests/test_full_accountability_js.py # its page's filters, grouping, rows and escaping, under node
+python tests/test_shared_components_js.py # modals, toasts, confirm, date picker keyboard, api() failures
+python tests/test_settings_usability.py # settings and navigation: failed saves, confirms, active tab
+python tests/test_people_pages_js.py  # directory search, unmarked is never "Present", load failures
 ```
 
 CI runs every `tests/test_*.py` (`for f in tests/test_*.py; do python "$f"; done`).
@@ -245,7 +250,10 @@ soldier's unit from `unitTreeOrder()`, so HQ first and then each platoon and
 its squads in turn) and sorted by `rankSort()` within a group; anyone already
 away on a current absence is skipped but handed back as `known` so the finish
 screen can show them and let a wrong one be corrected. The card reads rank +
-last name, first name smaller, and the sub-unit. Excused / Other take one
+last name, first name smaller, and the sub-unit. A tap within
+`FORMATION_SETTLE_MS` of a redraw is dropped, so a double tap cannot answer for
+the next soldier; the roster's ✓ has the same guard for a second tap in the same
+spot, and offers Undo in its toast. Excused / Other take one
 optional reason step (wording from `REASON_FIELDS`) that travels as `notes`;
 Late saves on the tap, and a late soldier's roster row carries the same ✓ as
 an Unaccounted row to mark them present when they arrive. Leave, Pass and TDY
@@ -275,7 +283,11 @@ is picked inside the modal. Options — format, and Leave and Pass separate — 
 `localStorage` (`reportOptions`). Anyone unaccounted is never dropped: `generateReport()` asks first — include them on an Unaccounted
 line, or go mark them. `saveToHistory()` posts one `report_history` row per
 distinct text per unit per duty day, so reopening or copying the same report
-saves nothing new. Tests: `tests/test_report_js.py`.
+saves nothing new. `GET /api/reports` labels each row `format` (`detailed`,
+`strength` or `''`), read off the saved text's third line, so a change to
+`buildReport()`'s opening lines must change that query too. A soldier who is not
+away and not marked today reads **Unaccounted** everywhere (`todayLabel()` and
+its siblings), never "Present". Tests: `tests/test_report_js.py`.
 
 Sortable tables (directory, audit log) share `sortHeaders()` / `toggleSort()` /
 `sortRows()`; reuse those rather than writing per-table sort code.
@@ -296,7 +308,8 @@ chart already is the top unit: `homeStatusHtml(top, n, today, dayLabel)`, also
 pure, draws today's "N of M accounted", a progress bar, the unaccounted badge
 and three ways in — Take accountability (Open roster once everyone is
 accounted for), Formation mode and Quick add — through `homeGo(id, what)`,
-which opens the unit and, once its roster has loaded, starts the task. Tests:
+which opens the unit and, once its roster has loaded, starts the task. A unit
+with no sub-units draws no chart (an owner gets "Add sub-units" instead). Tests:
 `tests/test_org_chart_js.py`, which runs both under node.
 
 ### iOS app
@@ -341,7 +354,8 @@ There is no migration framework — schema changes are made by editing the
 
 Tables: `personnel`, `personnel_profile`, `settings`, `users`, `audit_log`,
 `duty_roster`, `scheduled_events`, `invites`, `subscriptions`, `report_history`,
-`units`, `notification_prefs`, `notification_sends` (and `stripe_events` and
+`units`, `notification_prefs`, `notification_sends`, `accountability_checks`,
+`accountability_entries` (and `stripe_events` and
 `trial_ledger`, not
 tenant data). (Legacy `training_*` tables from the
 removed 350-1 tracker feature may still exist in older database files; they are
@@ -413,6 +427,8 @@ costs one query; it keeps its
 so activation and auto-return-to-duty need no background job. Schedule
 create/edit/delete each call `_sync_person_status` directly.
 
+(On the roster, marking present someone whose leave, pass, TDY or other absence
+still has days left asks first; Formation mode, late, excused and FTR do not.)
 Marking a soldier present is the one thing that ends an absence from outside:
 `PUT /api/personnel/<id>` with `status='present'` over an absence status calls
 `_end_running_absence()`, which closes the active row at yesterday — at today
@@ -492,7 +508,8 @@ about. Range mode means "unavailable on any day of the range" and each person ca
 ### Alpha-roster import
 
 The Import modal still takes the old one-person-per-line paste (`RANK Last,
-First`, posted one soldier at a time). Text — pasted or read from a chosen
+First`): `parseImportLines()` only splits it, and it then goes through the same
+`POST /api/personnel/import` preview and all-or-nothing save as a file. Text — pasted or read from a chosen
 file — whose header row names the soldier (`Last` + `First`, or `Name`) is a
 **spreadsheet** instead: `parseDelimited()` (tab if the first line has one,
 else comma, RFC 4180 quoting), `guessImportColumn()` and `mapImportRows()` in
@@ -533,6 +550,32 @@ because the operator pays for every call; `/api/me` and `/api/auth/sync` carry
 off, 3 s per-account cooldown per worker (429), 503 when Claude is
 unreachable. Tests: `tests/test_quick_add.py` and the quick-add case in
 `tests/test_profile_reliability.py`.
+
+### Full accountability
+
+The daily roster counts anyone on an absence as accounted for by the absence.
+A **full accountability check** (the 100% check: block leave check-ins, severe
+weather, an incident) puts **everyone** in a unit's subtree on one list —
+leave, pass, TDY and `no_formation` included — and leaders across the subtree
+mark each one `accounted`, `help` (reached, needs assistance), `unreached`
+or back to `pending`, with an optional method and note. It **never touches
+daily status**. Spec: `docs/superpowers/specs/2026-12-27-full-accountability-design.md`.
+**`full_accountability.py`** is the rule, pure: vocabulary, `validate_mark()`,
+`counts()` and `report_text()` — the report is built **server-side** and sent
+to both the web and iOS apps, so neither re-implements it. Routes are
+`/api/checks` (`GET ?unit=`, `POST`), `/api/checks/<id>` (`GET`, `DELETE`),
+`.../marks` and `.../close`. One open check covers any soldier (409
+`check_open` on the unit, an ancestor or a descendant; per-root advisory lock
+plus a partial unique index). A check is visible to anyone whose subtree holds
+its unit **and to anyone below it** — a squad leader works the company's check
+but gets only their own entries (`partial`), with check-wide counts, and a
+report headed as their own unit ("part of the X check"). A mark may carry
+`seen_result`, what its sender was looking at: if another leader has changed it
+since, the whole batch is a 409 `mark_changed`. Entries
+are a snapshot (`_sync_check()`: newcomers added, unmarked leavers dropped,
+rank/name/status refreshed) on every read while open, frozen at close.
+Backed up as `accountability_checks` with nested `entries`. Web page
+`/<unit>/full-accountability`. Tests: `tests/test_full_accountability.py`.
 
 ### Duty rotation
 
@@ -608,7 +651,8 @@ reappears.
 The zone is a **setting**, not config: `settings` key `org_timezone`, scoped
 `(root_id, NULL, 'org_timezone')` — one duty day per root, read per request
 rather than cached, so a request against one tenant never serves another
-tenant's zone. Changed by an owner from Settings → General, validated as
+tenant's zone. Changed by an owner from Settings → Time zone, after a
+confirm since it moves every unit's duty day, validated as
 a real IANA zone, and audited as `ORG_TIMEZONE`. `PLATOON_TZ` is just the
 fallback before that row exists.
 
@@ -641,7 +685,8 @@ Organizations nest as a `units` adjacency list (`parent_id` self-reference,
 `UNIQUE(root_id, slug)`). Every tenant table — `units`, `personnel`,
 `personnel_profile`, `scheduled_events`, `duty_roster`, `report_history`,
 `audit_log`, `settings`, `users`, `invites`, `subscriptions`,
-`notification_prefs`, `notification_sends` — carries `root_id`, which is
+`notification_prefs`, `notification_sends`, `accountability_checks`,
+`accountability_entries` — carries `root_id`, which is
 "which tree" for that row; a root unit's own `root_id` equals its own `id`.
 
 **RLS is the tenant blast door**, not an optional extra. `sql/rls.sql` puts a

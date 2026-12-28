@@ -154,6 +154,35 @@ DIRECTORY_FIXTURE = [
     for p in PERSONNEL_FIXTURE
 ]
 
+# What GET /api/checks and GET /api/checks/<id> return: one open full
+# accountability check on the company, every result and a long note, so the
+# rows, the banner and the mark sheet are measured with real content.
+_UNIT_NAMES = {u['id']: u['name'] for u in UNITS_FIXTURE}
+_RESULTS = ['pending', 'accounted', 'help', 'unreached', 'pending', 'accounted', 'pending', 'pending']
+CHECK_SUMMARY = {
+    'id': 7, 'unit_id': ROOT_UNIT_ID, 'unit_name': 'Headhunter Company',
+    'title': 'Holiday block leave check-in (severe weather recall)', 'started_by': 'jsmith-long-username',
+    'started_at': f'{TODAY.isoformat()} 14:00:00', 'closed_by': '', 'closed_at': '', 'open': True,
+    'counts': {'total': 8, 'accounted': 2, 'help': 1, 'unreached': 1, 'pending': 4},
+    'can_close': True, 'can_delete': True,
+}
+CHECKS_FIXTURE = {'open': [CHECK_SUMMARY], 'history': []}
+CHECK_FIXTURE = {
+    'check': CHECK_SUMMARY, 'partial': True,
+    'report': 'FULL ACCOUNTABILITY\nHeadhunter Company - Holiday block leave\n' + LONG_NOTE,
+    'entries': [
+        {'person_id': p['id'], 'unit_id': p['unit_id'], 'unit_name': _UNIT_NAMES[p['unit_id']],
+         'rank': p['rank'], 'last': p['last'], 'first': p['first'], 'status': p['status'],
+         'from_date': p['from'], 'to_date': p['to'], 'detail': p['notes'],
+         'result': r, 'method': 'phone' if r in ('accounted', 'help') else '',
+         'note': LONG_NOTE[:200] if r in ('help', 'unreached') else '',
+         'marked_by': 'jsmith-long-username' if r != 'pending' else '',
+         'marked_at': f'{TODAY.isoformat()} 14:05:00' if r != 'pending' else '',
+         'present_today': p['status'] == 'present' and p['present_date'] == TODAY.isoformat()}
+        for p, r in zip(PERSONNEL_FIXTURE, _RESULTS)
+    ],
+}
+
 # What GET /api/availability returns, built from the same people.
 AVAILABILITY_FIXTURE = {
     'unit': ROOT_UNIT_ID, 'date': day(3), 'to': day(9), 'span': 7,
@@ -360,6 +389,8 @@ async (fixture) => {
     if (p === '/settings') return fixture.settings;
     if (p === '/directory') return fixture.directory;
     if (p === '/availability') return fixture.availability;
+    if (p === '/checks') return fixture.checks;
+    if (/^\\/checks\\/\\d+$/.test(p)) return fixture.check;
     if (p === '/users') return fixture.users;
     if (p === '/invites') return fixture.invites;
     if (p === '/me') return fixture.user;
@@ -585,6 +616,38 @@ def check_tap_targets(page, width, selector, view_label, min_px=MIN_TAP_TARGET_P
     }
     """, [selector, min_px])
     assert not bad, f'{view_label} @ {width}px: control(s) under {min_px}px tall: {bad}'
+
+
+def check_full_accountability(page, width):
+    """The 100% check: rows, chips, actions and the mark sheet on a phone."""
+    page.evaluate('openFullAcc()')
+    page.wait_for_timeout(100)
+    assert page.evaluate("document.querySelectorAll('#fullAccView .fa-row').length >= 4"), (
+        f'full accountability @ {width}px: the check did not render — fixture is stale')
+    page.evaluate("fullAccSetFilter('all')")
+    check_no_horizontal_overflow(page, width, 'full accountability')
+    check_nothing_clips_inside(page, width, '#fullAccView .fa-card', 'full accountability cards')
+    if width < 900:
+        check_tap_targets(page, width, '#fullAccView button, #fullAccView input', 'full accountability')
+    page.evaluate('fullAccOpenMark(3)')
+    bad = page.evaluate("""
+    () => {
+      const vw = window.innerWidth;
+      const modal = document.querySelector('#fullAccMarkModal.active');
+      if (!modal) return ['mark sheet did not open'];
+      const bad = [];
+      modal.querySelectorAll('textarea, button').forEach(el => {
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) return;
+        if (r.right > vw + 1) bad.push((el.id || el.textContent) + ' right=' + Math.round(r.right));
+        if (el.tagName === 'BUTTON' && r.height < 44) bad.push((el.id || el.textContent) + ' height=' + r.height);
+      });
+      return bad;
+    }
+    """)
+    page.evaluate('closeFullAccMark()')
+    assert not bad, f'full accountability mark sheet @ {width}px: {bad}'
+    page.evaluate('closeFullAccPage()')
 
 
 def check_formation_fits(page, width, height, label):
@@ -899,7 +962,7 @@ def run_checks(page, base_url):
                'availability': AVAILABILITY_FIXTURE, 'users': USERS_FIXTURE,
                'invites': INVITES_FIXTURE, 'settings': SETTINGS_FIXTURE,
                'user': USER_FIXTURE, 'profile': PROFILE_FIXTURE,
-               'admin': ADMIN_FIXTURE}
+               'admin': ADMIN_FIXTURE, 'checks': CHECKS_FIXTURE, 'check': CHECK_FIXTURE}
     for width in WIDTHS:
         page.set_viewport_size({'width': width, 'height': 900})
         page.goto(f'{base_url}/', wait_until='load')
@@ -939,6 +1002,8 @@ def run_checks(page, base_url):
         check_no_horizontal_overflow(page, width, 'availability')
         page.evaluate('closeAvailabilityPage()')
 
+        check_full_accountability(page, width)
+
         # Units: four levels of indent and leader chips.
         page.evaluate('(async () => { openUnits(); await refreshUnitsPage(); })()')
         page.wait_for_timeout(50)
@@ -950,11 +1015,11 @@ def run_checks(page, base_url):
         # Settings: every section, and the settings nav that replaces the main one.
         check_settings(page, width)
 
-        # A soldier page, with the "Edit name & rank" button the hero grew.
+        # A soldier page, with the "Edit person" button the hero grew.
         page.evaluate('openSoldierPage(1)')
         page.wait_for_timeout(50)
         assert page.evaluate("!!document.querySelector('.soldier-hero-edit')"), (
-            f'soldier @ {width}px: the Edit name & rank button did not render')
+            f'soldier @ {width}px: the Edit person button did not render')
         check_no_horizontal_overflow(page, width, 'soldier')
         page.evaluate('closeSoldierPage(); render()')
 
