@@ -20,14 +20,17 @@ final class CheckModel {
 
     let session: SessionModel
     let checkId: Int
+    /// How many marks go in one request; smaller in the tests.
+    private let batchSize: Int
     let detail = Live<CheckDetail>()
     /// Soldiers whose mark is on its way.
     private(set) var saving: Set<Int> = []
     /// Closing, deleting or the formation mark.
     private(set) var busy = false
 
-    init(session: SessionModel, checkId: Int) {
+    init(session: SessionModel, checkId: Int, batchSize: Int = CHECK_MARKS_MAX) {
         self.session = session
+        self.batchSize = batchSize
         self.checkId = checkId
     }
 
@@ -110,7 +113,9 @@ final class CheckModel {
         saving.formUnion(ids)
         return await Task { [self] in
             defer { saving.subtract(ids) }
-            for batch in checkMarkBatches(marks) {
+            var settled = 0   // in the batches before this one, all saved
+            for batch in checkMarkBatches(marks, size: batchSize) {
+                defer { settled += batch.count }
                 do {
                     let reply: CheckMarksReply = try await session.api.write("POST", "\(path)/marks", body: CheckMarks(marks: batch)).value
                     apply(reply.entries, reply.report)
@@ -130,14 +135,15 @@ final class CheckModel {
                 } catch {
                     Haptics.failed()
                     if error is CancellationError || error as? APIError == .outcomeUnknown {
-                        guard let now = try? await fetch() else {
+                        guard let now = try? await detail.ask(fetch) else {
                             return .unknown("The connection dropped before the server answered, and the check can't be loaded to see what was saved. Pull down to refresh before you rely on it.")
                         }
-                        detail.set(now)
-                        let missed = marks.filter { m in !now.entries.contains { checkEntryHolds($0, m) } }
-                        if missed.isEmpty { continue }
-                        return .failed(missed.count == 1 ? "The connection dropped and the mark was not saved. Try again."
-                                                         : "The connection dropped and \(missed.count) of \(marks.count) marks were not saved. Try again.")
+                        let held = batch.filter { m in now.entries.contains { checkEntryHolds($0, m) } }.count
+                        if held == batch.count { continue }
+                        // The batches after this one were never sent.
+                        let left = marks.count - settled - held
+                        return .failed(marks.count == 1 ? "The connection dropped and the mark was not saved. Try again."
+                                                        : "The connection dropped and \(left) of \(marks.count) marks \(left == 1 ? "was" : "were") not saved. Try again.")
                     }
                     guard let message = await session.absorb(error) else { return .sessionEnded }
                     if case .server = error as? APIError { Task { await reload() } }
@@ -178,8 +184,7 @@ final class CheckModel {
                 return .saved
             } catch {
                 if error is CancellationError || error as? APIError == .outcomeUnknown {
-                    if let now = try? await fetch() {
-                        detail.set(now)
+                    if let now = try? await detail.ask(fetch) {
                         return now.check.open ? .failed("The connection dropped and the check is still open. Try again.") : .saved
                     }
                     return .unknown("The connection dropped before the server answered. Pull down to refresh to see whether the check was closed.")

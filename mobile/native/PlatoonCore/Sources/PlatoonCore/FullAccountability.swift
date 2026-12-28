@@ -483,6 +483,6 @@ public func checkChangedText(_ entries: [CheckEntry]) -> String {
 }
 
 /// Marks in requests the server takes.
-public func checkMarkBatches(_ marks: [CheckMark]) -> [[CheckMark]] {
-    stride(from: 0, to: marks.count, by: CHECK_MARKS_MAX).map { Array(marks[$0..<min($0 + CHECK_MARKS_MAX, marks.count)]) }
+public func checkMarkBatches(_ marks: [CheckMark], size: Int = CHECK_MARKS_MAX) -> [[CheckMark]] {
+    stride(from: 0, to: marks.count, by: size).map { Array(marks[$0..<min($0 + size, marks.count)]) }
 }

@@ -178,6 +178,130 @@ final class FullAccountabilityModelTests: DemoTestCase {
         XCTAssertEqual(requests("GET", "checks/").count, reads, "from the answer itself")
     }
 
+    // MARK: - Loads that began before a write was answered
+
+    func testAnOlderLoadNeverLandsOnASavedMark() async throws {
+        let model = try await started()
+        let juniper = id("Juniper")
+        // The poll has its answer from before the mark, and is slow to arrive.
+        let gate = Gate()
+        server.beforeReply = { if $0.method == "GET" { await gate.hold() } }
+        let reads = requests("GET", "checks/").count
+        let poll = Task { await model.reload() }
+        await gate.untilReached()
+        let outcome = await model.mark(juniper, "help", note: "Flat tire in Waco")
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertTrue(model.detail.isLoading, "the poll is still out")
+        gate.open()
+        let landed = await poll.value
+        XCTAssertTrue(landed, "it asked again, so a pull still ends on fresh data")
+        XCTAssertEqual(requests("GET", "checks/").count, reads + 2)
+        XCTAssertEqual(model.entry(juniper)?.result, "help")
+        XCTAssertEqual(model.check?.counts.help, 1)
+        XCTAssertTrue(model.detail.value?.report.contains("Flat tire in Waco") == true)
+        XCTAssertFalse(model.detail.isLoading)
+        XCTAssertFalse(model.detail.isBehind(session))
+        XCTAssertNil(model.detail.error)
+    }
+
+    func testAnOlderLoadNeverReopensAClosedCheck() async throws {
+        let model = try await started()
+        let gate = Gate()
+        server.beforeReply = { if $0.method == "GET" { await gate.hold() } }
+        let poll = Task { await model.reload() }
+        await gate.untilReached()
+        let outcome = await model.close()
+        XCTAssertEqual(outcome, .saved)
+        gate.open()
+        _ = await poll.value
+        XCTAssertFalse(model.isOpen)
+        XCTAssertTrue(model.detail.value?.report.contains("Closed") == true)
+        XCTAssertFalse(model.detail.isLoading)
+    }
+
+    /// The asked-again load can fail too: the mark stays and the spinner ends.
+    func testAnOlderLoadThatThenFailsLeavesTheMark() async throws {
+        let model = try await started()
+        let juniper = id("Juniper")
+        let gate = Gate()
+        server.beforeReply = { if $0.method == "GET" { await gate.hold() } }
+        let poll = Task { await model.reload() }
+        await gate.untilReached()
+        await model.mark(juniper, "accounted")
+        server.fault = .error500
+        server.faultOn = .reads
+        gate.open()
+        let landed = await poll.value
+        XCTAssertFalse(landed)
+        XCTAssertEqual(model.entry(juniper)?.result, "accounted")
+        XCTAssertFalse(model.detail.isLoading)
+        XCTAssertNotNil(model.detail.error)
+        XCTAssertTrue(model.detail.isBehind(session))
+    }
+
+    /// Looking up a lost answer is a load as well: another soldier's mark may be
+    /// saved while it is out.
+    func testLookingUpALostAnswerKeepsAMarkSavedMeanwhile() async throws {
+        let model = try await started()
+        let (juniper, yarrow) = (id("Juniper"), id("Yarrow"))
+        let gate = Gate()
+        server.beforeReply = { if $0.method == "GET" { await gate.hold() } }
+        server.fault = .lost
+        let first = Task { await model.mark(juniper, "accounted") }
+        await gate.untilReached()
+        server.fault = nil
+        let second = await model.mark(yarrow, "help", note: "Needs a ride")
+        XCTAssertEqual(second, .saved)
+        gate.open()
+        let outcome = await first.value
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(model.entry(juniper)?.result, "accounted")
+        XCTAssertEqual(model.entry(yarrow)?.result, "help")
+        XCTAssertEqual(model.check?.counts.accountedFor, 2)
+    }
+
+    // MARK: - More marks than one request takes
+
+    private func batched(_ size: Int) async throws -> (CheckModel, [Int]) {
+        let first = try await started()
+        let model = CheckModel(session: session, checkId: first.checkId, batchSize: size)
+        await model.reload()
+        let asked = checkFormationPeople(model.entries)
+        XCTAssertEqual(asked.count, 9)
+        return (model, asked)
+    }
+
+    /// `fault` for the batch with this number, counted from 1.
+    private func fail(_ number: Int, _ fault: DemoServer.Fault) {
+        var sent = 0
+        server.onArrival = { [server] request in
+            guard request.isWrite else { return }
+            sent += 1
+            server.fault = sent == number ? fault : nil
+        }
+    }
+
+    func testALostAnswerOnTheFirstBatchDoesNotStopTheRest() async throws {
+        let (model, asked) = try await batched(4)
+        fail(1, .lost)
+        let outcome = await model.markFormation(asked)
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(requests("POST", "marks").count, 3, "4, 4 and 1")
+        XCTAssertEqual(server.checks.last?.entries.filter { $0.method == "formation" }.count, 9)
+        XCTAssertEqual(session.notices.toast?.text, "9 marked accounted for.")
+    }
+
+    func testABatchThatWasNotSavedSaysHowManyAreLeft() async throws {
+        let (model, asked) = try await batched(4)
+        fail(2, .badGateway)   // no answer, and nothing saved
+        let outcome = await model.markFormation(asked)
+        XCTAssertEqual(outcome, .failed("The connection dropped and 5 of 9 marks were not saved. Try again."),
+                       "the second batch, and the third that was never sent")
+        XCTAssertEqual(requests("POST", "marks").count, 2)
+        XCTAssertEqual(server.checks.last?.entries.filter { $0.method == "formation" }.count, 4)
+        XCTAssertEqual(checkFormationPeople(model.entries).count, 5, "the list agrees")
+    }
+
     func testMarkingAClosedCheckSaysSo() async throws {
         let model = try await started()
         let other = CheckModel(session: session, checkId: model.checkId)

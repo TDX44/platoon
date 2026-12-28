@@ -108,7 +108,8 @@ never came is remembered as unsure and is only sent again by a tap.
 
 **Loading.** The Phase 3 screens keep what they show in `Live`: the last answer, its
 age and why the latest try failed. Only the newest request counts, and a new
-question (another day, another range) clears the old answer first. They load on
+question (another day, another range) clears the old answer first. A load that began
+before a write was answered asks again rather than put the older rows back. They load on
 appearing, on a pull, on returning to the app, at midnight, and after any save.
 
 **A profile** is loaded when the form opens; without it there is no form. Only the
