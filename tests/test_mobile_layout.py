@@ -1015,11 +1015,11 @@ def run_checks(page, base_url):
         # Settings: every section, and the settings nav that replaces the main one.
         check_settings(page, width)
 
-        # A soldier page, with the "Edit name & rank" button the hero grew.
+        # A soldier page, with the "Edit person" button the hero grew.
         page.evaluate('openSoldierPage(1)')
         page.wait_for_timeout(50)
         assert page.evaluate("!!document.querySelector('.soldier-hero-edit')"), (
-            f'soldier @ {width}px: the Edit name & rank button did not render')
+            f'soldier @ {width}px: the Edit person button did not render')
         check_no_horizontal_overflow(page, width, 'soldier')
         page.evaluate('closeSoldierPage(); render()')
 

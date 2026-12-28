@@ -1812,11 +1812,11 @@
   .scheduled-event-title {
     color: var(--theme_text);
     font-weight: 700;
-    font-size: 0.86rem;
+    font-size: 0.88em;
   }
   .scheduled-event-meta {
     color: var(--theme_text-muted);
-    font-size: 0.76rem;
+    font-size: 0.82em;
     margin-top: 3px;
     line-height: 1.3;
   }
@@ -2035,6 +2035,7 @@
     border-bottom: 1px solid var(--cp-hairline);
   }
   .avail-controls .date-pick-row { margin-bottom: 0; flex: 1 1 260px; max-width: 420px; }
+  .avail-controls .date-pick-row, .avail-controls .date-pick-col, .avail-controls .date-input { min-width: 0; }
   .avail-quick { display: flex; gap: 8px; flex-wrap: wrap; }
   .avail-quick .dash-btn.on {
     border-color: var(--cp-accent); background: var(--cp-accent-soft); color: var(--cp-accent);
@@ -2064,10 +2065,12 @@
   .avail-row:first-of-type { border-top: none; }
   .avail-name { font-weight: 600; color: var(--cp-text-strong); }
   .avail-why { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-left: auto; }
+  .avail-unit { color: var(--cp-muted); font-size: 0.84em; font-weight: 400; margin-left: 6px; }
+  @media (max-width: 900px) { .avail-quick .dash-btn { min-height: 44px; } }
   .avail-meta { color: var(--cp-muted); font-size: 0.84em; font-variant-numeric: tabular-nums; }
   .avail-note { flex-basis: 100%; color: var(--cp-text-weak); font-size: 0.84em; }
   .avail-part {
-    color: var(--cp-amber); background: var(--cp-amber-bg);
+    color: var(--cp-warn); background: var(--cp-warn-bg);
     border-radius: var(--cp-radius-sm); padding: 1px 6px; font-size: 0.78em;
   }
 
@@ -2683,6 +2686,17 @@
   .directory-table tbody tr:hover td { background: var(--cp-hover); }
   .directory-table tbody tr:last-child td { border-bottom: none; }
   .directory-table .dir-name { font-weight: 600; color: var(--cp-text-strong); }
+  @media (min-width: 901px) {
+    /* A double-barrelled name wraps instead of pushing Phone and the row menu
+       off the right edge; the menu stays in reach when the table does scroll. */
+    .directory-view .directory-table .dir-name { white-space: normal; min-width: 11em; }
+    .directory-view .directory-table { overflow: visible; }   /* the base table rule clips, which defeats sticky */
+    .directory-view .directory-table td.dir-actions { position: sticky; right: 0; background: var(--cp-surface); }
+    .directory-view .directory-table tbody tr:hover td.dir-actions { background: var(--cp-hover); }
+    .directory-view .directory-table td.dir-actions:has(details[open]) { z-index: 2; }
+    /* The wrapper clips, so make room for a menu opened on one of the last rows. */
+    .directory-view .directory-table-wrap:has(tr:nth-last-child(-n+3) details[open]) { padding-bottom: 130px; }
+  }
   .directory-table .dir-muted { color: var(--cp-muted); }
   /* A number is only worth styling as a link where it dials; phoneHtml()
      returns plain text for anything that is not ten digits. */
@@ -2707,7 +2721,7 @@
   .pd-row:last-child { border-bottom: none; }
   .pd-label { flex: none; min-width: 10em; color: var(--cp-muted); font-size: 0.82em; }
   .pd-value { color: var(--cp-text); word-break: break-word; }
-  .pd-value.empty { color: var(--cp-faint); }
+  .pd-value.empty { color: var(--cp-muted); }
   @media (max-width: 900px) {
     .pd-row { display: block; }
     .pd-label { min-width: 0; display: block; margin-bottom: 2px; }
@@ -2726,7 +2740,7 @@
      Administrative details remain in the full profile and desktop table. */
   @media (max-width: 900px) {
     .directory-view .directory-table-wrap { overflow-x: visible; background: none; border: none; }
-    .directory-view .directory-table { font-size: 1em; }
+    .directory-view .directory-table { font-size: 1em; background: none; }
     .directory-view .directory-table thead { display: none; }
     .directory-view .directory-table,
     .directory-view .directory-table tbody,
@@ -2935,6 +2949,8 @@
   .status-cell.s-excused::before { background: var(--cp-st-excused); }
   .status-cell.s-other::before { background: var(--cp-st-other); }
   .status-cell.s-ftr::before { background: var(--cp-st-ftr-bg); }
+  .status-cell.s-unaccounted { color: var(--cp-st-ftr-bg); font-weight: 600; }
+  .status-cell.s-unaccounted::before { background: var(--cp-red); }
 
   /* ── Soldier detail page ── */
   .soldier-view { display: none; }
@@ -2948,7 +2964,7 @@
 
   .soldier-back {
     background: none; border: none; cursor: pointer; padding: 4px 0;
-    color: var(--theme_text-muted); font-size: 0.85rem; font-weight: 600;
+    color: var(--theme_text-muted); font-size: 0.85em; font-weight: 600;
     margin-bottom: 12px;
   }
   .soldier-back:hover { color: var(--theme_text); }
@@ -2972,7 +2988,7 @@
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     font-size: 1.4rem; font-weight: 700; color: var(--theme_text);
   }
-  .soldier-hero-sub { color: var(--theme_text-muted); font-size: 0.85rem; margin-top: 4px; }
+  .soldier-hero-sub { color: var(--theme_text-muted); font-size: 0.85em; margin-top: 4px; }
   /* margin-left:auto keeps Save changes hard right on desktop and, once the hero
      wraps on a phone, on its own row rather than under the avatar. It must stay
      shrinkable (`0 1 auto`, never `none`): at `none` the box is pinned to the
@@ -2990,12 +3006,12 @@
   }
   .soldier-tab {
     background: none; border: none; cursor: pointer;
-    padding: 9px 16px; font-size: 0.9rem; font-weight: 600;
+    padding: 9px 16px; font-size: 0.9em; font-weight: 600;
     color: var(--theme_text-muted); border-bottom: 2px solid transparent;
     margin-bottom: -1px;
   }
   .soldier-tab:hover { color: var(--theme_text); }
-  .soldier-tab.active { color: var(--theme_accent, #1b61c9); border-bottom-color: var(--theme_accent, #1b61c9); }
+  .soldier-tab.active { color: var(--cp-accent); border-bottom-color: var(--cp-accent); }
 
   .soldier-cards {
     display: grid;
@@ -3026,6 +3042,22 @@
     color: var(--cp-accent); text-decoration: none; font-weight: 600;
   }
   .pf-actions a:hover, .pf-actions a:focus-visible { text-decoration: underline; }
+  /* On a phone calling the soldier is what this page is opened for, so the pair
+     are buttons there, and everything else is thumb-sized with them. */
+  @media (max-width: 900px) {
+    .pf-label:has(.pf-actions a) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .pf-actions { display: flex; gap: 8px; }
+    .pf-actions a {
+      float: none; margin: 0; display: inline-flex; align-items: center; justify-content: center;
+      min-width: 64px; min-height: 44px; font-size: 1.25em;
+      border: 1px solid var(--cp-border); border-radius: var(--cp-radius); background: var(--cp-surface);
+    }
+    .soldier-view .soldier-back, .directory-view .soldier-back, .availability-view .soldier-back,
+    .soldier-tab, .soldier-hero .soldier-hero-edit, .soldier-card .wq-del, .soldier-card .wq-add { min-height: 44px; }
+    .soldier-view .soldier-back, .directory-view .soldier-back, .availability-view .soldier-back { margin-bottom: 0; }
+    .soldier-card .wq-del { min-width: 44px; }
+    .soldier-card input, .soldier-card select { height: 44px; }
+  }
   /* The message sits under the field it is about. An alert() loses your place
      in a twenty-field form; this does not. */
   .pf-error {
@@ -3067,7 +3099,7 @@
     background: none; color: var(--cp-muted); cursor: pointer; font-size: 0.9em;
   }
   .wq-del:hover { color: var(--cp-red, #c0392b); border-color: var(--cp-red, #c0392b); }
-  .wq-empty { color: var(--cp-faint); font-size: 0.85em; padding: 6px 0; }
+  .wq-empty { color: var(--cp-muted); font-size: 0.85em; padding: 6px 0; }
   .wq-add {
     margin-top: 8px; border: 1px dashed var(--cp-border); background: none;
     color: var(--cp-accent); font: inherit; font-size: 0.85em; font-weight: 600;
@@ -3097,10 +3129,10 @@
   /* An explicit height, so a date, a text field and a select are the same row
      whatever the browser decides their intrinsic height should be. 40px also
      puts them within reach of a thumb. */
-  .soldier-card input, .soldier-card select { height: 40px; }
+  @media (min-width: 901px) { .soldier-card input, .soldier-card select { height: 40px; } }
   .soldier-card input:focus, .soldier-card textarea:focus, .soldier-card select:focus {
-    outline: none; border-color: var(--theme_accent, #1b61c9);
-    box-shadow: 0 0 0 3px rgba(27,97,201,0.12);
+    outline: none; border-color: var(--cp-accent);
+    box-shadow: 0 0 0 3px var(--cp-focus-ring);
   }
 
   .tdy-field-separator::before,
@@ -3462,9 +3494,12 @@
       grid-template-columns: 1fr;
       gap: 8px;
     }
-    .duty-row {
+    .duty-row.rot-row {
       grid-template-columns: 1fr;
     }
+    /* Remove sits left, Cancel and Save right; the two-column grid stranded them mid-sheet. */
+    #addModal .modal-buttons { display: flex; }
+    #addModal .modal-buttons button { min-width: 5.5em; }
     .scheduled-event-row {
       grid-template-columns: 1fr;
     }
@@ -3910,6 +3945,7 @@
   .dash-pill.p-excused { background: var(--cp-st-excused-bg); color: var(--cp-st-excused); }
   .dash-pill.p-other { background: var(--cp-st-other-bg); color: var(--cp-st-other); }
   .dash-pill.p-ftr { background: var(--cp-st-ftr-bg); color: var(--cp-st-ftr); }
+  .dash-pill.p-unaccounted { background: var(--cp-red-bg); color: var(--cp-st-ftr-bg); }
   .dash-pill.p-sched { background: var(--cp-st-sched-bg); color: var(--cp-st-sched); }
   .app-toast {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
@@ -4666,10 +4702,10 @@
       <option>LTC</option><option>COL</option>
     </select>
     <div class="pf-error" id="err_addRank" hidden></div>
-    <label>Last Name</label>
+    <label for="addLast">Last Name</label>
     <input type="text" id="addLast" placeholder="e.g. Smith" oninput="clearFieldError('addLast')" />
     <div class="pf-error" id="err_addLast" hidden></div>
-    <label>First Name</label>
+    <label for="addFirst">First Name</label>
     <input type="text" id="addFirst" placeholder="e.g. John" oninput="clearFieldError('addFirst')" />
     <div class="pf-error" id="err_addFirst" hidden></div>
     <!-- Only shown when the current unit has something beneath it to choose. -->
@@ -4679,10 +4715,10 @@
     </div>
     <label class="dash-check" style="margin-top:10px"><input type="checkbox" id="addNoFormation">
       Doesn't attend formation</label>
-    <label id="addNotesLabel">Notes (optional)</label>
+    <label id="addNotesLabel" for="addNotes">Notes (optional)</label>
     <input type="text" id="addNotes" placeholder="e.g. POC: SGT Jones" />
     <div class="modal-buttons" style="justify-content:space-between;">
-      <button class="btn-small btn-danger" id="deletePersonBtn" onclick="deleteFromEditModal()" style="display:none">&#10005; Delete</button>
+      <button class="btn-small btn-danger" id="deletePersonBtn" onclick="deleteFromEditModal()" style="display:none">Remove person</button>
       <div style="display:flex;gap:6px;margin-left:auto;">
         <button class="btn-small btn-cancel" onclick="closeAddModal()">Cancel</button>
         <button class="btn-small btn-add" id="savePersonBtn" onclick="savePerson()">Save</button>
@@ -6996,7 +7032,9 @@ async function deleteUnit(id) {
 let directoryRows = [];
 
 let directoryLoadReq = 0;
-async function openDirectory(push = true) {
+// `back` returns to the list as it was left (search, scroll and all), from a
+// soldier's page or the browser's Back; a fresh visit starts clean.
+async function openDirectory(push = true, back = !push) {
   closeSoldierPage(false);
   closeFullAccPage(false);
   document.body.classList.remove('availability-active');
@@ -7008,19 +7046,31 @@ async function openDirectory(push = true) {
   if (push) pushAppRoute(currentUnit, 'directory');
   syncNavActive();
   const view = document.getElementById('directoryView');
-  view.innerHTML = '<div class="dash-section-empty">Loading directory…</div>';
   // A slower answer for the unit (or visit) before this one must not land here.
   const req = ++directoryLoadReq;
   const unitId = currentUnit.id;
+  const kept = back && directoryUnitId === unitId;
+  if (!kept) { directoryTerm = ''; peoplePageScroll.directory = 0; }
+  if (kept) { renderDirectory(); restorePeopleScroll('directory'); }
+  else view.innerHTML = '<div class="dash-section-empty">Loading directory…</div>';
   const data = await api('GET', `/directory?unit=${unitId}`);
   if (req !== directoryLoadReq || !currentUnit || currentUnit.id !== unitId
       || !document.body.classList.contains('directory-active')) return;
   if (!data || data.error) {
-    view.innerHTML = '<div class="dash-section-empty">Could not load the directory.</div>';
+    if (kept) return;   // api() has said why; the list already on screen stays
+    view.innerHTML = '<div class="dash-section-empty">Could not load the directory. '
+      + '<button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="openDirectory(false)">Try again</button></div>';
     return;
   }
   directoryRows = data;
-  renderDirectory();
+  directoryUnitId = unitId;
+  if (kept) renderDirectoryRows(); else renderDirectory();
+}
+
+// Where the leader was in a list when they opened a soldier from it.
+const peoplePageScroll = { directory: 0, availability: 0 };
+function restorePeopleScroll(page) {
+  if (peoplePageScroll[page]) window.scrollTo({ top: peoplePageScroll[page] });
 }
 
 function closeDirectoryPage(push = true) {
@@ -7043,7 +7093,7 @@ function availDateStr(offset) {
   return addDaysStr(getTodayStr(), offset);
 }
 
-async function openAvailability(push = true) {
+async function openAvailability(push = true, back = !push) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
   closeFullAccPage(false);
@@ -7056,8 +7106,9 @@ async function openAvailability(push = true) {
   syncNavActive();
   if (!availability.from) availability.from = getTodayStr();
   renderAvailability();
-  loadAvailability();
   window.scrollTo({ top: 0 });
+  await loadAvailability();
+  if (back && document.body.classList.contains('availability-active')) restorePeopleScroll('availability');
 }
 
 function closeAvailabilityPage(push = true) {
@@ -7087,6 +7138,9 @@ function onAvailabilityDates() {
   const to = document.getElementById('availTo').value;
   availability.from = from;
   availability.to = to && to >= from ? to : '';
+  // The fields show the dates that were asked about, not one that was ignored.
+  document.getElementById('availFrom').value = availability.from;
+  document.getElementById('availTo').value = availability.to;
   syncAvailabilityQuick();
   loadAvailability();
 }
@@ -7118,7 +7172,7 @@ function renderAvailability() {
   view.innerHTML = `
     <button class="soldier-back" onclick="closeAvailabilityPage()">&larr; Back to roster</button>
     <div class="directory-head">
-      <h2>Who&rsquo;s Available</h2>
+      <h2>Availability</h2>
     </div>
     <div class="avail-controls">
       <div class="date-pick-row">
@@ -7155,13 +7209,19 @@ function availabilityWindow(p) {
   return 'no dates';
 }
 
+// Above a single unit, a name alone does not say whose soldier it is.
+function availabilityUnit(p) {
+  const label = unitChildren(currentUnit.id).length ? unitLabel(unitById(p.unit_id)) : '';
+  return label ? `<span class="avail-unit">${escapeHtml(label)}</span>` : '';
+}
+
 function availabilityRow(p, span) {
   // Over a range, someone out for only part of it is still worth a second look.
   const partial = p.whole_range ? '' :
     `<span class="avail-part">${p.days.length} of ${span} days</span>`;
   const note = p.notes || p.location || '';
   return `<div class="avail-row" onclick="openSoldierPage(${p.id})" onkeydown="clickOnKey(event)" role="button" tabindex="0">
-      <span class="avail-name">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))}</span>
+      <span class="avail-name">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))}${availabilityUnit(p)}</span>
       <span class="avail-why">${dashPill(p.status)}<span class="avail-meta">${availabilityWindow(p)}</span>${partial}</span>
       ${note ? `<span class="avail-note">${escapeHtml(note)}</span>` : ''}
     </div>`;
@@ -7169,7 +7229,7 @@ function availabilityRow(p, span) {
 
 function availabilityNameRow(p) {
   return `<div class="avail-row" onclick="openSoldierPage(${p.id})" onkeydown="clickOnKey(event)" role="button" tabindex="0">
-      <span class="avail-name">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))}</span>
+      <span class="avail-name">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))}${availabilityUnit(p)}</span>
     </div>`;
 }
 
@@ -7177,7 +7237,7 @@ function renderAvailabilityResults() {
   const el = document.getElementById('availResults');
   if (!el) return;
   if (availability.error) {
-    el.innerHTML = `<div class="dash-section-empty">${escapeHtml(availability.error)}</div>`;
+    el.innerHTML = `<div class="dash-section-empty">${escapeHtml(availability.error)} <button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="loadAvailability()">Try again</button></div>`;
     return;
   }
   const d = availability.data;
@@ -7193,7 +7253,7 @@ function renderAvailabilityResults() {
     : formatDateShort(d.date);
   el.innerHTML = `
     <p class="avail-summary"><strong>${freeList.length}</strong> available &middot;
-      <strong>${outList.length}</strong> out &middot; ${when}</p>
+      <strong>${outList.length}</strong> not available &middot; ${when}</p>
     <div class="avail-cols">
       <section class="avail-card">
         <h3>Available <span class="avail-n">${freeList.length}</span></h3>
@@ -8520,7 +8580,8 @@ function sortHeaders(columns, state, onSort) {
   return columns.map(c => {
     const sorted = state.key === c.key;
     const caret = sorted ? (state.dir === 1 ? '▲' : '▼') : '↕';
-    return `<th class="sortable${sorted ? ' sorted' : ''}" onclick="${onSort}('${c.key}')" title="Sort by ${c.label}">`
+    return `<th class="sortable${sorted ? ' sorted' : ''}" data-sort="${c.key}" tabindex="0" aria-sort="${sorted ? (state.dir === 1 ? 'ascending' : 'descending') : 'none'}"`
+      + ` onclick="${onSort}('${c.key}')" onkeydown="clickOnKey(event)" title="Sort by ${c.label}">`
       + `${c.label}<span class="sort-caret">${caret}</span></th>`;
   }).join('');
 }
@@ -8548,12 +8609,13 @@ const DIRECTORY_COLUMNS_BASE = [
   { key: 'name',   label: 'Name' },
   { key: 'unit',   label: 'Unit' },
   { key: 'status', label: 'Status' },
+  // Early, so it is on screen without scrolling: it is what the page is for.
+  { key: 'phone',  label: 'Phone' },
   { key: 'return', label: 'Return' },
   { key: 'next',   label: 'Next Scheduled' },
   { key: 'dod_id', label: 'DOD ID' },
   { key: 'dob',    label: 'DOB' },
-  { key: 'mos',    label: 'MOS' },
-  { key: 'phone',  label: 'Phone' }
+  { key: 'mos',    label: 'MOS' }
 ];
 // The Unit column only says something once the current unit has children.
 function directoryColumns() {
@@ -8561,12 +8623,14 @@ function directoryColumns() {
   return DIRECTORY_COLUMNS_BASE.filter(c => c.key !== 'unit' || showUnit);
 }
 let directorySort = { key: 'name', dir: 1 };
+let directoryTerm = '';        // what is in the search box, as typed
+let directoryUnitId = null;    // the unit directoryRows belongs to
 
 function directoryValue(r, key) {
   switch (key) {
     case 'name':   return `${r.last} ${r.first}`.toLowerCase();
     case 'unit':   return unitLabel(unitById(r.unit_id)).toLowerCase();
-    case 'status': return STATUS_LABELS[r.status] || r.status || '';
+    case 'status': return todayLabel(r);
     case 'return': return (r.status !== 'present' && r.to_date) ? r.to_date : '';
     case 'next':   return r.next_absence ? r.next_absence.from_date : '';
     default:       return r[key] || '';
@@ -8617,16 +8681,22 @@ async function openPersonDetails(id) {
   document.getElementById('personDetailsEditBtn').onclick = () => { closePersonDetails(); editPersonById(id); };
   document.getElementById('personDetailsModal').classList.add('active');
 
-  const profile = await api('GET', `/personnel/${id}/profile`) || {};
+  const profile = await api('GET', `/personnel/${id}/profile`);
   // The modal may have been closed, or another person opened, while this loaded.
   if (document.getElementById('personDetailsTitle').textContent !== name) return;
-  const status = `<h3>Status</h3>${detailRow('Current', STATUS_LABELS[row.status] || row.status)}` +
-    detailRow('Return', row.to_date || '', 'date') +
+  // Never "Not recorded" for something that simply did not load.
+  if (!profile || profile.error) {
+    document.getElementById('personDetailsBody').innerHTML = '<div class="dash-section-empty">Could not load these details. '
+      + `<button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="openPersonDetails(${Number(id)})">Try again</button></div>`;
+    return;
+  }
+  const status = `<h3>Status</h3>${detailRow('Today', todayLabel(row))}` +
+    (row.status !== 'present' && row.to_date ? detailRow('Return', row.to_date, 'date') : '') +
     (row.next_absence
       ? detailRow('Next scheduled',
           `${STATUS_LABELS[row.next_absence.status] || row.next_absence.status} ` +
           `${formatDateShort(row.next_absence.from_date)}–${formatDateShort(row.next_absence.to_date)}`)
-      : detailRow('Next scheduled', ''));
+      : detailRow('Next scheduled', 'Nothing scheduled'));
   document.getElementById('personDetailsBody').innerHTML = status + PERSON_DETAIL_GROUPS.map(([title, fields]) =>
     `<h3>${title}</h3>` + fields.map(([key, label]) =>
       detailRow(label, key === 'address' ? addressText(profile) : (profile[key] || ''),
@@ -8650,17 +8720,51 @@ function editPersonById(id) {
 
 function sortDirectory(key) {
   toggleSort(directorySort, key);
-  renderDirectory();
+  renderDirectoryRows();
+  const th = document.querySelector(`#directoryView th[data-sort="${key}"]`);
+  if (th) th.focus({ preventScroll: true });   // the header row was just redrawn
+}
+
+function onDirectorySearch(value) {
+  directoryTerm = value;
+  renderDirectoryRows();
+}
+function clearDirectorySearch() {
+  directoryTerm = '';
+  const search = document.getElementById('directorySearch');
+  if (search) { search.value = ''; search.focus(); }
+  renderDirectoryRows();
+}
+
+// Every word typed has to match, in any order: "sfc adams", "adams sam".
+function directoryMatches(r, term) {
+  const hay = `${r.rank} ${r.last} ${r.first} ${r.mos || ''}`.toLowerCase();
+  return String(term || '').toLowerCase().split(/[\s,]+/).filter(Boolean).every(w => hay.includes(w));
 }
 
 function renderDirectory() {
   const view = document.getElementById('directoryView');
   if (!view) return;
-  const searchEl = document.getElementById('directorySearch');
-  const term = (searchEl ? searchEl.value : '').toLowerCase().trim();
-  const filtered = directoryRows.filter(r =>
-    !term || `${r.rank} ${r.last} ${r.first} ${r.mos || ''}`.toLowerCase().includes(term)
-  );
+  view.innerHTML = `
+    <button class="soldier-back" onclick="closeDirectoryPage()">&larr; Back to roster</button>
+    <div class="directory-head">
+      <h2>Personnel Directory</h2>
+      <span class="directory-count" id="directoryCount" role="status"></span>
+      <input type="search" class="directory-search" id="directorySearch" placeholder="Search name, rank or MOS…" aria-label="Search personnel by name, rank or MOS"
+        value="${escapeHtml(directoryTerm)}" oninput="onDirectorySearch(this.value)">
+    </div>
+    <div class="directory-table-wrap">
+      <table class="directory-table"><thead id="directoryHead"></thead><tbody id="directoryBody"></tbody></table>
+    </div>`;
+  renderDirectoryRows();
+}
+
+// Only the rows redraw while typing: the search box is never rebuilt under the
+// cursor, so spaces, the caret and the phone keyboard are left alone.
+function renderDirectoryRows() {
+  const tbody = document.getElementById('directoryBody');
+  if (!tbody) return;
+  const filtered = directoryRows.filter(r => directoryMatches(r, directoryTerm));
   const rows = sortRows(filtered, directorySort, directoryValue);
   const columns = directoryColumns();
   const showUnit = columns.some(c => c.key === 'unit');
@@ -8675,13 +8779,13 @@ function renderDirectory() {
     return `<tr onclick="openSoldierPage(${r.id})" onkeydown="clickOnKey(event)" tabindex="0">
       <td class="dir-name" data-label="Name">${escapeHtml(r.rank)} ${escapeHtml(lastFirst(r))}</td>
       ${showUnit ? `<td class="dir-unit" data-label="Unit">${escapeHtml(unitLabel(unitById(r.unit_id))) || dash}</td>` : ''}
-      <td class="dir-status" data-label="Status">${statusText(r.status)}</td>
+      <td class="dir-status" data-label="Status">${todayStatusText(r)}</td>
+      <td class="dir-phone${String(r.phone || '').trim() ? '' : ' dir-empty'}" data-label="Phone" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">${phoneHtml(r.phone, true) || dash}</td>
       <td class="dir-detail" data-label="Return">${ret}</td>
       <td class="dir-detail" data-label="Next Scheduled">${r.next_absence ? escapeHtml(nxt) : dash}</td>
       <td class="dir-detail" data-label="DOD ID">${escapeHtml(r.dod_id || '') || dash}</td>
       <td class="dir-detail" data-label="DOB">${r.dob ? formatDateWithYear(r.dob) : dash}</td>
       <td class="dir-detail" data-label="MOS">${escapeHtml(r.mos || '') || dash}</td>
-      <td class="dir-phone${String(r.phone || '').trim() ? '' : ' dir-empty'}" data-label="Phone" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">${phoneHtml(r.phone, true) || dash}</td>
       <td class="dir-actions" onclick="event.stopPropagation()">
         <details class="dash-row-menu dir-row-menu">
           <summary aria-label="Actions for ${escapeHtml(r.last)}">&#8943;</summary>
@@ -8694,22 +8798,13 @@ function renderDirectory() {
       </td>
     </tr>`;
   }).join('');
-  view.innerHTML = `
-    <button class="soldier-back" onclick="closeDirectoryPage()">&larr; Back to roster</button>
-    <div class="directory-head">
-      <h2>Personnel Directory</h2>
-      <span class="directory-count">${rows.length} of ${directoryRows.length}</span>
-      <input type="search" class="directory-search" id="directorySearch" placeholder="Search name or MOS…" aria-label="Search personnel by name, rank or MOS"
-        value="${escapeHtml(term)}" oninput="renderDirectory()">
-    </div>
-    <div class="directory-table-wrap">
-      <table class="directory-table">
-        <thead><tr>${sortHeaders(columns, directorySort, 'sortDirectory')}<th class="dir-actions"><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>${body || `<tr><td colspan="${columns.length + 1}" class="dir-muted">No personnel found.</td></tr>`}</tbody>
-      </table>
-    </div>`;
-  const search = document.getElementById('directorySearch');
-  if (term && search) { search.focus(); search.setSelectionRange(term.length, term.length); }
+  const total = directoryRows.length;
+  document.getElementById('directoryCount').textContent = directoryTerm.trim() ? `${rows.length} of ${total}` : String(total);
+  document.getElementById('directoryHead').innerHTML =
+    `<tr>${sortHeaders(columns, directorySort, 'sortDirectory')}<th class="dir-actions"><span class="sr-only">Actions</span></th></tr>`;
+  tbody.innerHTML = body || `<tr><td colspan="${columns.length + 1}" class="dir-muted">${total
+    ? `Nobody matches “${escapeHtml(directoryTerm.trim())}”. <button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="clearDirectorySearch()">Clear search</button>`
+    : 'No one on this roster yet.'}</td></tr>`;
 }
 
 // ─── Soldier Detail Page ───
@@ -8726,6 +8821,7 @@ const PROFILE_FIELD_IDS = [
 let currentSoldierId = null;
 let pendingSoldierId = null;
 let soldierTab = 'overview';
+let soldierFrom = '';   // 'directory' | 'availability' | '' (the roster)
 let profileSaving = false;
 let profileBaseline = '';
 let profileLoadReq = 0;
@@ -8734,7 +8830,8 @@ const profileDrafts = new Map();
 function setProfileLoading(loading, failed = false) {
   document.querySelectorAll('#soldierView input, #soldierView select, #soldierView textarea, #soldierView [data-profile-save], #soldierView .wq-add, #soldierView .wq-del').forEach(el => { el.disabled = loading; });
   if (loading) document.querySelectorAll('[data-profile-state]').forEach(el => {
-    el.textContent = failed ? 'Could not load profile. Reopen to retry.' : 'Loading profile…';
+    if (failed) el.innerHTML = 'Could not load profile. <button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="openSoldierPage(currentSoldierId, false)">Try again</button>';
+    else el.textContent = 'Loading profile…';
   });
 }
 
@@ -8867,6 +8964,11 @@ function openSoldierPage(id, push = true) {
   const profileReq = ++profileLoadReq;
   currentSoldierId = id;
   soldierTab = 'overview';
+  // Back goes to the list the soldier was opened from, where it was left.
+  if (!document.body.classList.contains('soldier-active')) {
+    soldierFrom = ['directory', 'availability'].find(v => document.body.classList.contains(`${v}-active`)) || '';
+    if (soldierFrom && push) peoplePageScroll[soldierFrom] = window.scrollY;
+  }
   document.body.classList.remove('directory-active');
   document.body.classList.remove('availability-active');
   document.body.classList.remove('fullacc-active');
@@ -8918,8 +9020,10 @@ function closeSoldierPage(push = true) {
 
 function setSoldierTab(tab) {
   soldierTab = tab;
-  document.querySelectorAll('#soldierView .soldier-tab').forEach(b =>
-    b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('#soldierView .soldier-tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+    b.setAttribute('aria-current', String(b.dataset.tab === tab));
+  });
   document.querySelectorAll('#soldierView .soldier-panel').forEach(panel => {
     panel.hidden = panel.dataset.panel !== tab;
   });
@@ -9089,15 +9193,17 @@ function renderSoldierPage() {
   if (!view || !p) return;
   const absCount = scheduledEventsFor(p).length;
   view.innerHTML = `
-    <button class="soldier-back" onclick="closeSoldierPage()">&larr; Back to roster</button>
+    ${soldierFrom === 'directory' ? '<button class="soldier-back" onclick="openDirectory(true, true)">&larr; Back to directory</button>'
+      : soldierFrom === 'availability' ? '<button class="soldier-back" onclick="openAvailability(true, true)">&larr; Back to availability</button>'
+      : '<button class="soldier-back" onclick="closeSoldierPage()">&larr; Back to roster</button>'}
     <div class="soldier-hero">
       <div class="soldier-avatar">${soldierInitials(p)}</div>
       <div class="soldier-hero-main">
-        <div class="soldier-hero-name">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))} ${dashPill(p.status)}</div>
+        <div class="soldier-hero-name">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))} ${todayPill(p)}</div>
         <div class="soldier-hero-sub">${escapeHtml(unitLabel(unitById(p.unit_id) || currentUnit))}</div>
       </div>
       <div class="soldier-hero-actions">
-        <button class="dash-btn soldier-hero-edit" onclick="openEditModal(soldierIndexById(${p.id}))">${ICON_PENCIL}Edit name &amp; rank</button>
+        <button class="dash-btn dash-btn-secondary soldier-hero-edit" onclick="openEditModal(soldierIndexById(${p.id}))">${ICON_PENCIL}Edit person</button>
         <button class="dash-btn dash-btn-primary" data-profile-save onclick="saveProfile()">Save changes</button>
         <span id="profileSaveStatus" data-profile-state role="status">Loading profile…</span>
       </div>
@@ -9138,7 +9244,7 @@ function renderSoldierPage() {
           ${profileField('Flags', 'flags')}
           ${profileField('Medical Readiness Date', 'medical_date', 'date')}
           ${profileField('Dental Readiness Date', 'dental_date', 'date')}
-          <label class="pf-label">Weapons Qualification</label>
+          <div class="pf-label">Weapons Qualification</div>
           <div class="wq-list" id="weaponsList"></div>
           <div class="wq-legacy" id="weaponsLegacy" hidden></div>
           <button type="button" class="wq-add" onclick="addWeaponRow()">+ Add weapon</button>
@@ -9184,7 +9290,11 @@ function soldierIndexById(id) {
 // about has just been deleted or moved out of the loaded unit.
 function syncSoldierPageAfterEdit() {
   if (!document.body.classList.contains('soldier-active')) return;
-  if (!currentSoldierPerson()) { closeSoldierPage(); return; }
+  if (!currentSoldierPerson()) {
+    if (soldierFrom === 'directory') openDirectory(true, true);
+    else closeSoldierPage();
+    return;
+  }
   // A re-render rebuilds every pf_ input empty, so carry what is in them
   // across it — the modal said nothing about the profile the user was typing.
   const kept = {};
@@ -9383,6 +9493,15 @@ function refreshSoldierPageIfOpen() {
   if (currentSoldierId && document.body.classList.contains('soldier-active')) renderProfileAbsences();
 }
 
+// "25DEC – 1JAN" is fine this year and useless three years on, so a window that
+// touches another year carries the year.
+function absenceRange(ev, thisYear) {
+  const from = ev.from_date || '', to = ev.to_date || '';
+  const fmt = [from, to].some(d => d && d.slice(0, 4) !== thisYear) ? formatDateWithYear : formatDateShort;
+  if (from && to) return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
+  return from ? `${fmt(from)} onwards` : to ? `until ${fmt(to)}` : '';
+}
+
 async function renderProfileAbsences() {
   const list = document.getElementById('profileAbsenceList');
   if (!list) return;
@@ -9390,7 +9509,14 @@ async function renderProfileAbsences() {
   if (!p) { list.innerHTML = ''; return; }
 
   const res = await api('GET', `/personnel/${p.id}/absences`);
-  const all = (res && res.absences) ? res.absences : [];
+  if (currentSoldierId !== p.id) return;
+  // "None on record" is a claim about the soldier; a failed load is not one.
+  if (!res || !res.absences) {
+    list.innerHTML = '<div class="scheduled-event-meta">Could not load absences. '
+      + '<button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="renderProfileAbsences()">Try again</button></div>';
+    return;
+  }
+  const all = res.absences;
   profileAbsences = all;   // openAbsenceModal() prefills from this
   const groups = [
     ['Current',  all.filter(ev => ev.state === 'active'),    true],
@@ -9419,8 +9545,7 @@ async function renderProfileAbsences() {
         seriesBtn = `<button class="btn-small btn-danger" data-series="${escapeHtml(ev.series_id)}"
                        onclick="removeAbsenceSeries(this.dataset.series)">Remove rest (${seriesLeft[ev.series_id]})</button>`;
       }
-      const range = (ev.from_date || ev.to_date)
-        ? `${formatDateShort(ev.from_date)} – ${formatDateShort(ev.to_date)}` : '';
+      const range = absenceRange(ev, getTodayStr().slice(0, 4));
       const meta = [ev.location, ev.notes, range].filter(Boolean).map(escapeHtml).join(' · ');
       const btn = removable
         ? `<div class="abs-row-actions">
@@ -9604,6 +9729,12 @@ function dashPill(status) {
   return `<span class="dash-pill ${statusClass('p-', status)}">${statusLabel(status)}</span>`;
 }
 
+// Someone nobody has marked today is Unaccounted, not Present: the stored
+// status alone reads as a mark no leader made.
+function todayLabel(p) { return isUnaccounted(p) ? 'Unaccounted' : (STATUS_LABELS[p.status] || p.status || ''); }
+function todayPill(p) { return isUnaccounted(p) ? '<span class="dash-pill p-unaccounted">Unaccounted</span>' : dashPill(p.status); }
+function todayStatusText(p) { return isUnaccounted(p) ? '<span class="status-cell s-unaccounted">Unaccounted</span>' : statusText(p.status); }
+
 // Flat variant for dense tables: colored dot + plain text, no pill.
 function statusText(status) {
   return `<span class="status-cell ${statusClass('s-', status)}">${statusLabel(status)}</span>`;
@@ -9780,20 +9911,30 @@ function markPresent(i) {
 async function removePerson(i) {
   const p = personnel[i];
   if (!p) return;
-  if (!await confirmDialog(`Remove ${p.rank} ${lastFirst(p)}?`, '', 'Remove')) return;
+  if (!await confirmDialog(`Remove ${p.rank} ${lastFirst(p)}?`,
+    'Their profile and absence history are deleted too. This cannot be undone.', 'Remove')) return false;
   const res = await api('DELETE', `/personnel/${p.id}`);
-  if (!res || res.error) return;
+  if (!res || res.error) return false;
   // By id: the roster may have reloaded while the dialog was open.
   personnel = personnel.filter(x => x.id !== p.id);
   bulkSelected.delete(p.id);
   render();
   syncSoldierPageAfterEdit();
+  refreshDirectoryIfOpen();
+  showToast(`${p.rank} ${lastFirst(p)} removed.`, 'success');
+  return true;
+}
+
+// The directory holds its own copy of the rows, so a change made over it has
+// to be fetched again or the old name (or a removed soldier) stays listed.
+function refreshDirectoryIfOpen() {
+  if (document.body.classList.contains('directory-active')) openDirectory(false);
 }
 
 async function deleteFromEditModal() {
   if (editIndex < 0) return;
-  await removePerson(editIndex);
-  closeAddModal();
+  // Changing your mind goes back to the form, with what was typed.
+  if (await removePerson(editIndex)) closeAddModal();
 }
 
 // ─── Two-month range picker ───────────────────────────────────────────────
@@ -10540,7 +10681,7 @@ function openAddModal() {
   document.getElementById('deletePersonBtn').style.display = 'none';
   syncAddUnitSelect(currentUnit.id);
   document.getElementById('addModal').classList.add('active');
-  document.getElementById('addLast').focus();
+  document.getElementById('addRank').focus();   // the first thing it asks
 }
 
 function openEditModal(i) {
@@ -10548,7 +10689,7 @@ function openEditModal(i) {
   if (!p) return;
   editIndex = i;
   document.getElementById('modalTitle').textContent = 'Edit Person';
-  document.getElementById('savePersonBtn').textContent = 'Update';
+  document.getElementById('savePersonBtn').textContent = 'Save';
   document.getElementById('addRank').value = p.rank;
   document.getElementById('addLast').value = p.last;
   document.getElementById('addFirst').value = p.first;
@@ -10567,12 +10708,13 @@ function openEditModal(i) {
   } else {
     notesEl.value = p.notes || '';
     notesEl.disabled = true;
-    notesLbl.textContent = 'Notes (managed via Set status…)';
+    notesLbl.textContent = 'Notes (from the absence; change them with Set status)';
   }
   document.getElementById('deletePersonBtn').style.display = 'inline-block';
+  notesEl.placeholder = notesEl.disabled ? '' : 'e.g. POC: SGT Jones';
   syncAddUnitSelect(p.unit_id || currentUnit.id);
+  // No field is focused: on a phone that opens the keyboard over the unit and Save.
   document.getElementById('addModal').classList.add('active');
-  document.getElementById('addLast').focus();
 }
 
 // Enter/Space on a clickable non-button (a row, a card) does what a click does.
@@ -13114,6 +13256,7 @@ function showInactiveAccountScreen() {
   currentSoldierId = null;
   units = [];
   directoryRows = [];
+  directoryUnitId = null;
   accessUsers = null;
   bulkSelected.clear();
   ['personnelBody', 'soldierView', 'directoryView', 'availabilityView', 'fullAccView', 'tdyListsView',
@@ -15299,7 +15442,7 @@ initApp();
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closePersonDetails()">Close</button>
       <button class="btn-small btn-import" id="personDetailsPageBtn">Open full page</button>
-      <button class="btn-small btn-add" id="personDetailsEditBtn">Edit</button>
+      <button class="btn-small btn-add" id="personDetailsEditBtn">Edit person</button>
     </div>
   </div>
 </div>
