@@ -1,0 +1,261 @@
+"""The full accountability page's pure helpers, lifted out of index.html and run under node.
+
+The server owns the rules of a 100% check (who is on it, the counts, the report
+text). What the page decides for itself is how a list of entries is filtered,
+grouped by sub-unit in tree order, ranked within a group, and drawn — and that
+every server string (names, notes, titles, unit names, who marked) reaches the
+page escaped, and that only numbers ever reach an onclick.
+
+Run with: python tests/test_full_accountability_js.py
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+INDEX = os.path.join(ROOT, 'index.html')
+
+
+def entry(pid, rank, last, unit, unit_name, result='pending', **kw):
+    e = {'person_id': pid, 'unit_id': unit, 'unit_name': unit_name, 'rank': rank,
+         'last': last, 'first': 'A', 'status': 'present', 'from_date': '', 'to_date': '',
+         'detail': '', 'result': result, 'method': '', 'note': '', 'marked_by': '',
+         'marked_at': '', 'present_today': False}
+    e.update(kw)
+    return e
+
+
+# Tree: 1 HQ (company) -> 2 1st PLT, 3 2nd PLT; 2 -> 4 1st SQD.
+ORDER = [[1, 0], [2, 1], [4, 2], [3, 3]]
+ENTRIES = [
+    entry(10, 'SPC', 'Zed', 3, '2nd PLT'),
+    entry(11, 'SGT', 'Yan', 2, '1st PLT', 'accounted', method='phone', marked_by='jsmith',
+          marked_at='2026-12-27 14:05:00'),
+    entry(12, 'PFC', 'Xu', 2, '1st PLT', 'unreached', note='tried 1400'),
+    entry(13, 'SFC', 'Wolf', 2, '1st PLT', 'help', method='phone', note='flat tire in Waco'),
+    entry(14, '1SG', 'Vance', 1, 'B Co'),
+    entry(15, 'CPL', 'Ute', 4, '1st SQD', status='leave', from_date='2026-12-20',
+          to_date='2027-01-03', detail='Dallas'),
+    entry(16, 'SPC', 'Tan', 99, 'Moved Unit', present_today=True),
+]
+
+HOSTILE = [entry('1);alert(1);//', '<b>SGT</b>', '<img src=x onerror=alert(2)>', 2,
+                 '<script>x</script>', 'help', note='"><img src=y>', marked_by='<i>me</i>',
+                 detail='<u>d</u>', status='<svg>')]
+
+SUMMARY = {'id': 7, 'unit_id': 3, 'unit_name': 'B Co', 'title': 'Holiday block leave',
+           'started_by': 'jsmith', 'started_at': '2026-12-27 14:00:00', 'closed_by': '',
+           'closed_at': '', 'open': True,
+           'counts': {'total': 120, 'accounted': 81, 'help': 1, 'unreached': 2, 'pending': 36},
+           'can_close': True, 'can_delete': True}
+HOSTILE_SUMMARY = dict(SUMMARY, id='7);alert(3);//', title='<img src=z>', unit_name='<b>U</b>',
+                       started_by='<i>x</i>')
+
+DRIVER = r'''
+const order = new Map(ORDER);
+const ids = groups => groups.map(g => [g.unit_id, g.entries.map(e => e.person_id)]);
+console.log(JSON.stringify({
+  stamp: fullAccStamp('2026-12-27 14:05:00'),
+  stampBad: fullAccStamp('nonsense'),
+  tally: fullAccTally(SUMMARY.counts),
+  tallyJunk: fullAccTally({ total: '<b>', accounted: -3, help: 'x' }),
+  counts: fullAccFilterCounts(ENTRIES),
+  groupsAll: ids(fullAccGroups(ENTRIES, 'all', '', order)),
+  groupsTodo: ids(fullAccGroups(ENTRIES, 'todo', '', order)),
+  groupsHelp: ids(fullAccGroups(ENTRIES, 'help', '', order)),
+  groupsAcc: ids(fullAccGroups(ENTRIES, 'accounted', '', order)),
+  groupsQuery: ids(fullAccGroups(ENTRIES, 'all', 'waco', order)),
+  groupsQueryUnit: ids(fullAccGroups(ENTRIES, 'all', '1st sqd', order)),
+  rowsOpen: fullAccRowsHtml(ENTRIES, 'all', '', { order, open: true, sending: new Set([10]) }),
+  rowsClosed: fullAccRowsHtml(ENTRIES, 'all', '', { order, open: false }),
+  rowsEmptyTodo: fullAccRowsHtml(ENTRIES.filter(e => e.result === 'accounted'), 'todo', '', { order, open: true }),
+  rowsEmptyQuery: fullAccRowsHtml(ENTRIES, 'all', 'nobody-by-this-name', { order, open: true }),
+  rowsHostile: fullAccRowsHtml(HOSTILE, 'all', '', { order, open: true }),
+  progress: fullAccProgressHtml(SUMMARY),
+  progressDone: fullAccProgressHtml(Object.assign({}, SUMMARY, { counts: { total: 3, accounted: 2, help: 1, unreached: 0, pending: 0 } })),
+  summary: fullAccSummaryHtml(SUMMARY),
+  summaryHostile: fullAccSummaryHtml(HOSTILE_SUMMARY),
+  banner: fullAccBannerHtml([SUMMARY]),
+  bannerTwo: fullAccBannerHtml([SUMMARY, Object.assign({}, SUMMARY, { id: 8 })]),
+  bannerNone: fullAccBannerHtml([]),
+  bannerHostile: fullAccBannerHtml([HOSTILE_SUMMARY]),
+  homeQuiet: homeStatusHtml({ id: 1 }, 10, { present: 5, unaccounted: 2 }, 'Sunday 27 Dec'),
+  homeLive: homeStatusHtml({ id: 1 }, 10, { present: 5, unaccounted: 2 }, 'Sunday 27 Dec', SUMMARY),
+  homeLiveHostile: homeStatusHtml({ id: 1 }, 10, null, 'x', { counts: { total: '<b>', accounted: '1);alert(4)' } }),
+}));
+'''
+
+
+def extract(source, pattern, what):
+    m = re.search(pattern, source, re.S)
+    assert m, f'could not find {what} in index.html — was it renamed or removed?'
+    return m.group(0)
+
+
+def fn(src, name):
+    return extract(src, r'function ' + name + r'\(.*?\n\}', name + '()')
+
+
+def const(src, name):
+    return extract(src, r'const ' + name + r' = .*?;\n', name)
+
+
+def render(src, node):
+    parts = [
+        'const ORDER = ' + json.dumps(ORDER) + ';',
+        'const ENTRIES = ' + json.dumps(ENTRIES) + ';',
+        'const HOSTILE = ' + json.dumps(HOSTILE) + ';',
+        'const SUMMARY = ' + json.dumps(SUMMARY) + ';',
+        'const HOSTILE_SUMMARY = ' + json.dumps(HOSTILE_SUMMARY) + ';',
+        extract(src, r'const RANK_ORDER = \[.*?\];', 'RANK_ORDER'),
+        const(src, 'MONTHS_UPPER'),
+        extract(src, r'const STATUS_LABELS = \{.*?\};', 'STATUS_LABELS'),
+        const(src, 'FULLACC_RESULTS'),
+        const(src, 'FULLACC_METHODS'),
+        const(src, 'FULLACC_FILTERS'),
+        extract(src, r'const FULLACC_EMPTY = \{.*?\};', 'FULLACC_EMPTY'),
+    ]
+    for name in ('escapeHtml', 'rankSort', 'formatDateShort', 'isKnownStatus', 'statusLabel',
+                 'statusClass', 'dashPill', 'lastFirst', 'fullAccStamp', 'fullAccTally',
+                 'fullAccMatches', 'fullAccFilterCounts', 'fullAccGroups', 'fullAccStatusHtml',
+                 'fullAccResultHtml', 'fullAccRowHtml', 'fullAccRowsHtml', 'fullAccProgressHtml',
+                 'fullAccCheckName', 'fullAccSummaryHtml', 'fullAccBannerHtml', 'homeStatusHtml'):
+        parts.append(fn(src, name))
+    parts.append(DRIVER)
+    path = os.path.join(tempfile.mkdtemp(), 'fullacc.js')
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(parts))
+    proc = subprocess.run([node, path], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
+def test_stamp_and_tally(out):
+    assert out['stamp'] == '27 Dec 1405', out['stamp']
+    assert out['stampBad'] == ''
+    # "Accounted for" is accounted + help.
+    assert out['tally'] == {'total': 120, 'done': 82, 'help': 1, 'unreached': 2,
+                            'pending': 36, 'pct': 68}, out['tally']
+    assert out['tallyJunk'] == {'total': 0, 'done': 0, 'help': 0, 'unreached': 0,
+                                'pending': 0, 'pct': 0}, out['tallyJunk']
+
+
+def test_filters_partition_the_list(out):
+    c = out['counts']
+    assert c == {'todo': 5, 'help': 1, 'accounted': 1, 'all': 7}, c
+    assert c['todo'] + c['help'] + c['accounted'] == c['all']
+    todo = [pid for _, pids in out['groupsTodo'] for pid in pids]
+    assert sorted(todo) == [10, 12, 14, 15, 16], todo  # pending and unreached
+
+
+def test_groups_follow_the_tree_and_rank(out):
+    # HQ first, then 1st PLT, its squad, then 2nd PLT; an unknown unit last.
+    assert [g for g, _ in out['groupsAll']] == [1, 2, 4, 3, 99], out['groupsAll']
+    # Within 1st PLT: SFC before SGT before PFC (rankSort), not name order.
+    assert out['groupsAll'][1][1] == [13, 11, 12], out['groupsAll'][1]
+    assert out['groupsHelp'] == [[2, [13]]], out['groupsHelp']
+    assert out['groupsAcc'] == [[2, [11]]], out['groupsAcc']
+    # Search reads the note and the unit name too.
+    assert out['groupsQuery'] == [[2, [13]]], out['groupsQuery']
+    assert out['groupsQueryUnit'] == [[4, [15]]], out['groupsQueryUnit']
+
+
+def test_rows_open(out):
+    html = out['rowsOpen']
+    # Group heads with the group's own accounted-for count (help counts).
+    assert re.search(r'1st PLT</span><span class="fa-group-n">2/3</span>', html), html
+    # The one-tap button only where there is something to do, and disabled
+    # while that soldier's mark is on its way.
+    assert html.count('fullAccQuick(') == 5, html.count('fullAccQuick(')
+    assert 'fullAccQuick(13)' not in html and 'fullAccQuick(11)' not in html
+    assert re.search(r'fullAccQuick\(10\)" disabled', html), 'a sending row must disable its button'
+    assert html.count('fullAccOpenMark(') == 7
+    # Context: the absence window in roster dates and its detail; result + how + who.
+    assert 'Leave</span><span class="fa-ctx-meta">20DEC&ndash;3JAN &middot; Dallas</span>' in html, html
+    assert 'fa-b-accounted">Accounted</span><span class="fa-how">Phone &middot; jsmith 1405</span>' in html, html
+    assert 'fa-b-help">Needs help' in html and 'flat tire in Waco' in html
+    assert 'fa-b-unreached">Not reached' in html
+    assert 'at formation today' in html
+
+
+def test_rows_closed_take_no_marks(out):
+    html = out['rowsClosed']
+    assert 'onclick' not in html and '<button' not in html, html
+    assert 'Wolf, A' in html
+
+
+def test_empty_states(out):
+    assert 'Everyone on your list is accounted for.' in out['rowsEmptyTodo'], out['rowsEmptyTodo']
+    assert 'No one matches that search.' in out['rowsEmptyQuery']
+
+
+def test_server_strings_are_never_code(out):
+    for key in ('rowsHostile', 'summaryHostile', 'bannerHostile', 'homeLiveHostile'):
+        html = out[key]
+        for bad in ('<img', '<script', '<b>', '<i>', '<u>', '<svg'):
+            assert bad not in html, f'{key}: {bad!r} reached the page: {html}'
+    # Every onclick carries a number (or a fixed word), never a server string.
+    for key in ('rowsOpen', 'rowsHostile', 'summary', 'summaryHostile', 'banner',
+                'bannerHostile', 'homeLive'):
+        for call in re.findall(r'onclick="([^"]*)"', out[key]):
+            assert re.fullmatch(r"[A-Za-z]+\((true, )?(\d+|NaN)?(,'\w+')?\)", call), f'{key}: {call}'
+
+
+def test_progress_summary_banner(out):
+    p = out['progress']
+    assert '<strong>82</strong> of 120 accounted for' in p, p
+    assert 'aria-valuenow="82"' in p and 'width:68%' in p
+    assert '1 needs help' in p and '2 not reached' in p and '36 pending' in p
+    assert 'home-bar-done' not in p
+    d = out['progressDone']
+    assert 'Everyone accounted for' in d and 'home-bar-done' in d, d
+    s = out['summary']
+    assert 'Holiday block leave' in s and 'B Co' in s and 'Started 27 Dec 1400 by jsmith' in s, s
+    assert 'fullAccOpenCheck(7)' in s and '38 not accounted for' in s, s
+    b = out['banner']
+    assert 'Full accountability in progress' in b and '82 of 120 accounted for' in b, b
+    assert 'openFullAcc(true, 7)' in b
+    assert '2 full accountability checks' in out['bannerTwo'] and 'openFullAcc()' in out['bannerTwo']
+    assert out['bannerNone'] == ''
+
+
+def test_home_card_links_to_it(out):
+    q = out['homeQuiet']
+    assert "homeGo(1,'fullacc')" in q and 'Full accountability (100% check)' in q, q
+    live = out['homeLive']
+    assert 'Full accountability in progress' in live and '82 of 120' in live, live
+
+
+def test_wiring(src):
+    """The page is a route, a nav entry, a search result and a More entry."""
+    assert "parts[1] === 'full-accountability'" in src
+    assert src.count("openFullAcc(false, route.sub)") == 3, 'routeAfterLogin + both popstate branches'
+    assert 'data-nav="fullacc"' in src and "c.contains('fullacc-active') ? 'fullacc'" in src
+    assert "label: 'Full accountability'" in src
+    assert 'fullAccMarkModal: () => closeFullAccMark()' in src
+    assert 'html = fullAccBannerHtml(fullAccBannerFor(' in src
+
+
+def main():
+    src = open(INDEX, encoding='utf-8').read()
+    node = shutil.which('node')
+    assert node, 'node is required to run the frontend rules (it ships with the CI image)'
+    out = render(src, node)
+    test_stamp_and_tally(out)
+    test_filters_partition_the_list(out)
+    test_groups_follow_the_tree_and_rank(out)
+    test_rows_open(out)
+    test_rows_closed_take_no_marks(out)
+    test_empty_states(out)
+    test_server_strings_are_never_code(out)
+    test_progress_summary_banner(out)
+    test_home_card_links_to_it(out)
+    test_wiring(src)
+    print('ok')
+
+
+if __name__ == '__main__':
+    main()

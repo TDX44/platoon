@@ -2071,6 +2071,166 @@
     border-radius: var(--cp-radius-sm); padding: 1px 6px; font-size: 0.78em;
   }
 
+  /* ── Full accountability page (same full-width treatment as the directory) ──
+     Worked one-handed on a phone while calling people: every control is a
+     thumb-sized target and a row's result reads as a word, never colour alone. */
+  .fullacc-view { display: none; }
+  body.fullacc-active #dashMetrics,
+  body.fullacc-active #bulkBar,
+  body.fullacc-active #personnelBody { display: none; }
+  body.fullacc-active .dash-rail { display: none; }
+  body.fullacc-active .dash-main { grid-column: 2 / 4; max-width: none; }
+  body.fullacc-active .fullacc-view { display: block; }
+  body.soldier-active .fullacc-view { display: none; }
+  .fullacc-view { max-width: 960px; }
+  .fullacc-view .soldier-back { min-height: 44px; margin-bottom: 4px; }
+  .fa-card {
+    border: 1px solid var(--cp-border); border-radius: var(--cp-radius-lg);
+    background: var(--cp-surface); padding: 16px; margin-bottom: 16px; box-shadow: var(--cp-shadow);
+  }
+  .fa-card-title {
+    margin: 0 0 8px; font-size: 0.76em; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.04em; color: var(--cp-muted);
+  }
+  .fa-lead { margin: 0 0 8px; color: var(--cp-text); font-size: 0.92em; line-height: 1.5; }
+  .fa-lead-quiet { color: var(--cp-muted); }
+  .fa-label { display: block; margin: 12px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--cp-text); }
+  .fa-start-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .fa-start-row .search-input { flex: 1 1 220px; min-width: 0; min-height: 44px; font-size: 0.92em; }
+  .fa-start-row .dash-btn { min-height: 44px; }
+  .fa-sum {
+    display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%;
+    padding: 10px 0; min-height: 44px; border: none; border-top: 1px solid var(--cp-hairline);
+    background: none; color: var(--cp-text); font: inherit; text-align: left; cursor: pointer;
+  }
+  .fa-card-title + .fa-sum { border-top: none; }
+  .fa-sum:hover .fa-sum-name { color: var(--cp-accent); }
+  .fa-sum-name { font-weight: 600; color: var(--cp-text-strong); overflow-wrap: anywhere; }
+  .fa-sum-meta { grid-column: 1; color: var(--cp-muted); font-size: 0.82em; }
+  .fa-sum-n {
+    grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; gap: 8px;
+    align-items: center; flex-wrap: wrap; justify-content: flex-end;
+    font-variant-numeric: tabular-nums; color: var(--cp-muted); font-size: 0.88em;
+  }
+  .fa-sum-n strong { color: var(--cp-text-strong); font-size: 1.15em; }
+  .fa-unit { color: var(--cp-muted); font-weight: 400; font-size: 0.82em; }
+  .fa-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 2px; }
+  .fa-title-row h2 { margin: 0; font-size: 1.15em; font-weight: 650; overflow-wrap: anywhere; }
+  .fa-state {
+    padding: 2px 8px; border-radius: 99px; font-size: 0.72em; font-weight: 700;
+    background: var(--cp-hover); color: var(--cp-muted);
+  }
+  .fa-state-open { background: var(--cp-accent-soft); color: var(--cp-accent); }
+  .fa-meta { margin: 0 0 12px; color: var(--cp-muted); font-size: 0.82em; }
+  .fa-count { margin: 0; font-size: 1.05em; color: var(--cp-text); font-variant-numeric: tabular-nums; }
+  .fa-count strong { font-size: 2em; font-weight: 700; color: var(--cp-text-strong); margin-right: 2px; }
+  .fa-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .fa-partial { margin: 10px 0 0; font-size: 0.84em; color: var(--cp-text-weak); }
+  .fa-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .fa-actions .dash-btn { min-height: 44px; }
+  .fa-delete { margin-left: auto; color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fa-delete { color: var(--cp-red); }
+  .fa-badge {
+    display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
+    font-size: 0.76em; font-weight: 700; white-space: nowrap;
+  }
+  .fa-b-pending { background: var(--cp-hover); color: var(--cp-text-weak); }
+  .fa-b-accounted { background: var(--cp-st-present-bg); color: var(--cp-st-present); }
+  .fa-b-help { background: var(--cp-st-leave-bg); color: var(--cp-st-leave); }
+  .fa-b-unreached { background: var(--cp-red-bg); color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fa-b-unreached { color: var(--cp-red); }
+  .fa-tools { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin: 4px 0 12px; }
+  .fa-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fa-chip {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px;
+    border: 1px solid var(--cp-border); border-radius: var(--cp-radius); background: var(--cp-surface);
+    color: var(--cp-text); font: inherit; font-size: 0.84em; font-weight: 600; cursor: pointer;
+  }
+  .fa-chip:hover { background: var(--cp-hover); }
+  .fa-chip.active { background: var(--cp-accent); border-color: var(--cp-accent); color: var(--cp-accent-text); }
+  .fa-chip-n {
+    min-width: 1.6em; padding: 1px 6px; border-radius: 99px; text-align: center;
+    background: var(--cp-hover); color: var(--cp-text); font-variant-numeric: tabular-nums; font-size: 0.9em;
+  }
+  .fa-chip.active .fa-chip-n { background: rgba(255,255,255,0.2); color: inherit; }
+  .fa-search { flex: 1 1 200px; min-width: 0; min-height: 44px; font-size: 0.9em; }
+  .fa-group { margin-bottom: 16px; }
+  .fa-group-head {
+    display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; padding: 0 2px;
+    font-size: 0.76em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--cp-muted);
+  }
+  .fa-group-n { font-variant-numeric: tabular-nums; }
+  .fa-row {
+    display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 0;
+    border: 1px solid var(--cp-border); border-top-width: 0; background: var(--cp-surface);
+  }
+  .fa-group-head + .fa-row { border-top-width: 1px; border-radius: var(--cp-radius-lg) var(--cp-radius-lg) 0 0; }
+  .fa-row:last-child { border-radius: 0 0 var(--cp-radius-lg) var(--cp-radius-lg); }
+  .fa-group-head + .fa-row:last-child { border-radius: var(--cp-radius-lg); }
+  .fa-row-main {
+    flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+    min-height: 44px; padding: 6px 12px; border: none; background: none; color: var(--cp-text);
+    font: inherit; text-align: left;
+  }
+  button.fa-row-main { cursor: pointer; border-radius: var(--cp-radius); }
+  button.fa-row-main:hover { background: var(--cp-hover); }
+  .fa-name { font-weight: 600; color: var(--cp-text-strong); flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+  .fa-ctx { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 0.92em; }
+  .fa-ctx-meta { color: var(--cp-muted); font-size: 0.88em; font-variant-numeric: tabular-nums; }
+  .fa-res { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fa-how { color: var(--cp-muted); font-size: 0.8em; }
+  .fa-note { flex-basis: 100%; color: var(--cp-text-weak); font-size: 0.84em; overflow-wrap: anywhere; }
+  .fa-row .fa-ok {
+    flex: none; min-height: 44px; min-width: 6.5em; background: var(--cp-surface);
+    color: var(--cp-green); border-color: var(--cp-green);
+  }
+  .fa-row .fa-ok:hover { background: var(--cp-green-bg); }
+  .fa-ok:disabled { opacity: 0.55; cursor: not-allowed; }
+  .fa-report-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .fa-report-head .fa-card-title { margin: 0; }
+  .fa-report-head .dash-btn { min-height: 44px; }
+  .fa-report {
+    margin: 0; padding: 12px; max-height: 24em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+    background: var(--cp-bg); border: 1px solid var(--cp-hairline); border-radius: var(--cp-radius);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8em; color: var(--cp-text);
+  }
+  .fa-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+    margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--cp-accent);
+    border-radius: var(--cp-radius-lg); background: var(--cp-accent-soft); color: var(--cp-text); font-size: 0.9em;
+  }
+  .fa-banner strong { color: var(--cp-text-strong); }
+  .fa-banner .dash-btn { min-height: 44px; }
+  .fa-mark .fa-mark-ctx { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: -6px 0 12px; }
+  .fa-mark-label { margin: 0 0 6px; font-size: 0.82em; font-weight: 600; color: var(--cp-text); }
+  .fa-mark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .fa-mark .fa-mark-grid .dash-btn { min-height: 48px; width: 100%; }
+  .fa-mark-grid .dash-btn[aria-pressed="true"] { border-color: var(--cp-accent); background: var(--cp-accent-soft); color: var(--cp-accent); }
+  .fa-mark-help { color: var(--cp-st-leave); }
+  .fa-mark-unreached { color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fa-mark-unreached { color: var(--cp-red); }
+  .fa-mark .modal-buttons { justify-content: space-between; }
+  .fa-mark .modal-buttons .btn-small { min-height: 44px; }
+  .home-fullacc {
+    display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
+    width: 100%; min-height: 44px; padding: 8px 12px; border: none; border-radius: var(--cp-radius);
+    background: none; color: var(--cp-accent); font: inherit; font-size: 0.88em; font-weight: 600; cursor: pointer;
+  }
+  .home-fullacc:hover { background: var(--cp-hover); }
+  .home-fullacc:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
+  .home-fullacc-live {
+    justify-content: space-between; text-align: left; color: var(--cp-text);
+    background: var(--cp-accent-soft); border: 1px solid var(--cp-accent);
+  }
+  .home-fullacc-live strong { color: var(--cp-text-strong); }
+  .home-fullacc-go { color: var(--cp-accent); }
+  @media (max-width: 700px) {
+    .fa-row-main { padding: 6px 10px; }
+    .fa-sum { grid-template-columns: 1fr; }
+    .fa-sum-n { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+    .fa-delete { margin-left: 0; }
+  }
+
   /* ── TDY Lists page (same full-width treatment as the directory) ── */
   .tdy-lists-view { display: none; }
   body.lists-active #dashMetrics,
@@ -3969,7 +4129,7 @@
     /* .dash-main is display:contents here, so its padding is gone and every
        full-page view sat 14px closer to the edge than the roster it replaces.
        The roster's own children each carry this gutter; these need it too. */
-    .soldier-view, .directory-view, .availability-view,
+    .soldier-view, .directory-view, .availability-view, .fullacc-view,
     .tdy-lists-view, .audit-view, .settings-view { margin: 14px 14px 0; }
     /* min-width:0 so the ring card cannot steal width from the other two and
        force their labels onto a second line. */
@@ -4316,6 +4476,7 @@
     <button class="dash-nav-item" data-nav="home" onclick="goHome()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10"/></svg>Home</button>
     <button class="dash-nav-item" data-nav="accountability" onclick="dashGoAccountability()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3 7-7M21 12a9 9 0 11-9-9"/></svg>Accountability</button>
     <button class="dash-nav-item" data-nav="directory" onclick="openDirectory()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="4" cy="6" r="0.5"/></svg>Directory</button>
+    <button class="dash-nav-item" data-nav="fullacc" onclick="openFullAcc()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 3h6v3H9z"/><path d="M8 4.5H6a1 1 0 00-1 1V20a1 1 0 001 1h12a1 1 0 001-1V5.5a1 1 0 00-1-1h-2"/><path d="M9 13l2 2 4-4"/></svg>Full accountability</button>
     <button class="dash-nav-item" data-nav="availability" onclick="openAvailability()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9 15l2 2 4-4"/></svg>Availability</button>
     <div class="dash-section-spacer"></div>
     <button class="dash-nav-item" data-nav="settings" onclick="openSettings()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1-1.6 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.6-1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Settings</button>
@@ -4351,6 +4512,7 @@
         <button onclick="exportCSV();closeDashMenus()">Export CSV</button>
         <button onclick="openDutyRoster();closeDashMenus()">Duty Roster</button>
         <button onclick="openHistory();closeDashMenus()">Report history</button>
+        <button onclick="openFullAcc()">Full accountability</button>
         <div class="user-menu-sep" role="separator"></div>
         <button onclick="resetDay();closeDashMenus()">Clear today's marks</button>
       </div>
@@ -4389,6 +4551,7 @@
   <div class="soldier-view" id="soldierView"></div>
   <div class="directory-view" id="directoryView"></div>
   <div class="availability-view" id="availabilityView"></div>
+  <div class="fullacc-view" id="fullAccView"></div>
   <div class="tdy-lists-view" id="tdyListsView"></div>
   <div class="audit-view" id="auditView"></div>
   <div class="units-view" id="unitsView"></div>
@@ -4458,6 +4621,7 @@
     <div class="more-group">
       <button class="quick-add-entry" onclick="closeMoreSheet();openQuickAdd()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span class="more-label">Quick add absence</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="closeMoreSheet();startFormation()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 7-7M21 12a9 9 0 11-9-9"/></svg><span class="more-label">Formation Mode</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button onclick="closeMoreSheet();openFullAcc()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 3h6v3H9z"/><path d="M8 4.5H6a1 1 0 00-1 1V20a1 1 0 001 1h12a1 1 0 001-1V5.5a1 1 0 00-1-1h-2"/><path d="M9 13l2 2 4-4"/></svg><span class="more-label">Full accountability</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="openAvailability();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9 15l2 2 4-4"/></svg><span class="more-label">Availability</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="more-group-label">Rosters</div>
@@ -4571,6 +4735,32 @@
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeQuickAdd()">Cancel</button>
       <button class="btn-small btn-add" id="quickAddBtn" onclick="runQuickAdd()">Read it</button>
+    </div>
+  </div>
+</div>
+
+<!-- Full accountability: one soldier's mark. Every button carries its result
+     and method in data-*, read back by fullAccMarkFrom(). -->
+<div class="modal-overlay" id="fullAccMarkModal">
+  <div class="modal fa-mark" role="dialog" aria-modal="true" aria-labelledby="faMarkTitle">
+    <h2 id="faMarkTitle">Mark</h2>
+    <div class="fa-mark-ctx" id="faMarkCtx"></div>
+    <p class="fa-mark-label">Accounted for &mdash; how?</p>
+    <div class="fa-mark-grid">
+      <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="in_person" onclick="fullAccMarkFrom(this)">In person</button>
+      <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="phone" onclick="fullAccMarkFrom(this)">Phone</button>
+      <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="text" onclick="fullAccMarkFrom(this)">Text</button>
+      <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="other" onclick="fullAccMarkFrom(this)">Other</button>
+    </div>
+    <div class="fa-mark-grid">
+      <button type="button" class="dash-btn dash-btn-secondary fa-mark-help" data-result="help" onclick="fullAccMarkFrom(this)">Needs assistance</button>
+      <button type="button" class="dash-btn dash-btn-secondary fa-mark-unreached" data-result="unreached" onclick="fullAccMarkFrom(this)">Couldn&rsquo;t reach</button>
+    </div>
+    <label for="faMarkNote">Note (optional)</label>
+    <textarea id="faMarkNote" rows="2" maxlength="200" placeholder="Where they are, what they need, when you tried"></textarea>
+    <div class="modal-buttons">
+      <button type="button" class="btn-small btn-danger fa-mark-clear" id="faMarkClear" data-result="pending" onclick="fullAccMarkFrom(this)">Clear mark</button>
+      <button type="button" class="btn-small btn-cancel" onclick="closeFullAccMark()">Cancel</button>
     </div>
   </div>
 </div>
@@ -5152,7 +5342,11 @@ async function refreshUnitLogos() {
 // ─── API helpers ───
 const API = '/api';
 
-async function api(method, path, body) {
+// conflict: a 409 comes back as its body plus status: 409, for a caller that
+// handles it itself (full accountability's check_open / check_closed), instead
+// of a toast. quiet: a failure is null with no toast and no resync, for a read
+// that only decorates a page (the roster's "check in progress" banner).
+async function api(method, path, body, { conflict = false, quiet = false } = {}) {
   const opts = { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
   let res;
@@ -5165,6 +5359,7 @@ async function api(method, path, body) {
     // signed in — that form can only answer "you're already signed in".
     if (res.status === 401 && await refreshClerkSession()) res = await fetch(API + path, opts);
   } catch (e) {
+    if (quiet) return null;
     apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
     return null;
   }
@@ -5184,8 +5379,10 @@ async function api(method, path, body) {
     try {
       const j = await res.json();
       if (j && j.code === 'account_inactive') { showInactiveAccountScreen(); return null; }
+      if (conflict && res.status === 409 && j && typeof j === 'object') return Object.assign({}, j, { status: 409 });
       if (j && j.error) msg = j.error;
     } catch (e) {}
+    if (quiet) return null;
     apiError(msg, method);
     return null;
   }
@@ -5295,6 +5492,7 @@ async function load() {
     // date, so an admin changing it elsewhere reaches this device on next load.
     if (settings.timezone) APP_TZ = settings.timezone;
     applyTdyLists(settings);
+    loadFullAccBanner();
     // A failed list write resyncs through here — redraw so the page can't keep
     // showing an entry the server rejected.
     if (document.body.classList.contains('lists-active')) renderTdyLists();
@@ -5612,6 +5810,7 @@ function openSettings(push = true, section = null) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
   closeAvailabilityPage(false);
+  closeFullAccPage(false);
   closeTdyLists(false);
   closeAuditLog(false);
   closeUnits(false);
@@ -6023,6 +6222,7 @@ function syncNavActive() {
   const current =
       activeSettingsKey() !== null  ? 'settings'
     : c.contains('availability-active') ? 'availability'
+    : c.contains('fullacc-active') ? 'fullacc'
     : c.contains('directory-active') ? 'directory'
     : 'accountability';
   document.querySelectorAll('.dash-nav-item[data-nav], .dash-bottomnav button[data-nav]').forEach(el =>
@@ -6062,6 +6262,7 @@ function dashGoAccountability() {
   closeSoldierPage();
   closeDirectoryPage();
   closeAvailabilityPage();
+  closeFullAccPage();
   closeTdyLists();
   closeAuditLog();
   closeUnits();
@@ -6621,6 +6822,7 @@ function openUnits(push = true) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
   closeAvailabilityPage(false);
+  closeFullAccPage(false);
   closeTdyLists(false);
   closeAuditLog(false);
   closeSettings(false);
@@ -6796,6 +6998,7 @@ let directoryRows = [];
 let directoryLoadReq = 0;
 async function openDirectory(push = true) {
   closeSoldierPage(false);
+  closeFullAccPage(false);
   document.body.classList.remove('availability-active');
   document.body.classList.remove('lists-active');
   document.body.classList.remove('audit-active');
@@ -6843,6 +7046,7 @@ function availDateStr(offset) {
 async function openAvailability(push = true) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
+  closeFullAccPage(false);
   closeTdyLists(false);
   closeAuditLog(false);
   closeUnits(false);
@@ -7003,6 +7207,620 @@ function renderAvailabilityResults() {
       </section>
     </div>`;
 }
+
+// ─── Full accountability (full page) ───────────────────────────────────────
+// The 100% check: holiday block leave, severe weather, an incident. Everyone
+// in the unit, wherever they are, personally reached and marked. It never
+// touches daily status; GET /api/checks* is its own record. The rules (who is
+// on it, the counts, the report text) are the server's; the pure helpers below
+// only filter, group and draw what it returns, and tests/test_full_accountability_js.py
+// runs them under node.
+const FULLACC_POLL_MS = 20000;
+const FULLACC_RESULTS = { pending: 'Pending', accounted: 'Accounted', help: 'Needs help', unreached: 'Not reached' };
+const FULLACC_METHODS = { in_person: 'In person', phone: 'Phone', text: 'Text', formation: 'Formation', other: 'Other' };
+const FULLACC_FILTERS = [['todo', 'To do'], ['help', 'Needs help'], ['accounted', 'Accounted'], ['all', 'All']];
+const FULLACC_MARK_BATCH = 500;
+let fullAcc = {
+  list: null,        // GET /api/checks?unit= for the viewed unit
+  check: null,       // GET /api/checks/<id>
+  checkId: null,     // the check on screen; null = the list
+  error: '', filter: 'todo', query: '', req: 0,
+  markPid: null,     // person_id whose mark sheet is open
+  sending: new Set(),
+  refreshTimer: null,
+};
+// The roster's "in progress" banner: the open checks covering the viewed unit.
+let fullAccBanner = { unitId: null, open: [] };
+
+// "2026-12-27 14:00:00" -> "27 Dec 1400", the roster's 24-hour clock.
+function fullAccStamp(stamp) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(String(stamp || ''));
+  if (!m) return '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${Number(m[3])} ${months[Number(m[2]) - 1] || ''} ${m[4]}${m[5]}`;
+}
+
+// Check-wide numbers. "Accounted for" is accounted + help: a soldier who was
+// reached and needs help is accounted for, and flagged.
+function fullAccTally(counts) {
+  const n = k => Math.max(0, Number(counts && counts[k]) || 0);
+  const total = n('total'), help = n('help'), unreached = n('unreached'), pending = n('pending');
+  const done = Math.min(total, n('accounted') + help);
+  return { total, done, help, unreached, pending, pct: total ? Math.round(done * 100 / total) : 0 };
+}
+
+// Filters partition the list: To do + Needs help + Accounted = All.
+function fullAccMatches(e, filter, query) {
+  const r = e.result;
+  if (filter === 'todo' && r !== 'pending' && r !== 'unreached') return false;
+  if (filter === 'help' && r !== 'help') return false;
+  if (filter === 'accounted' && r !== 'accounted') return false;
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  return [e.rank, e.last, e.first, e.unit_name, e.note, e.detail]
+    .some(v => String(v || '').toLowerCase().includes(q));
+}
+
+function fullAccFilterCounts(entries) {
+  const c = { todo: 0, help: 0, accounted: 0, all: 0 };
+  (entries || []).forEach(e => {
+    c.all++;
+    if (e.result === 'help') c.help++;
+    else if (e.result === 'accounted') c.accounted++;
+    else c.todo++;
+  });
+  return c;
+}
+
+// Groups by sub-unit in tree order (order: Map unit_id -> depth-first index,
+// unitTreeOrder()), rankSort() within. A unit the map does not know (moved,
+// or above the viewer) sorts last, by name.
+function fullAccGroups(entries, filter, query, order) {
+  const groups = new Map();
+  (entries || []).filter(e => fullAccMatches(e, filter, query)).forEach(e => {
+    const key = Number(e.unit_id);
+    if (!groups.has(key)) groups.set(key, { unit_id: key, unit_name: e.unit_name || '', entries: [] });
+    groups.get(key).entries.push(e);
+  });
+  const pos = id => (order && order.has(id) ? order.get(id) : Infinity);
+  return [...groups.values()]
+    .sort((a, b) => (pos(a.unit_id) - pos(b.unit_id)) || (pos(a.unit_id) === Infinity
+      ? String(a.unit_name).localeCompare(String(b.unit_name)) : 0) || a.unit_id - b.unit_id)
+    .map(g => { g.entries.sort(rankSort); return g; });
+}
+
+// Their roster status, for context only: "Leave 20DEC–3JAN · Dallas".
+function fullAccStatusHtml(e) {
+  let dates = '';
+  if (e.status !== 'present' && e.status !== 'late' && e.status !== 'excused') {
+    const from = e.from_date ? formatDateShort(e.from_date) : '';
+    const to = e.to_date ? formatDateShort(e.to_date) : '';
+    dates = from && to ? (from === to ? from : `${from}&ndash;${to}`) : to ? `to ${to}` : from ? `from ${from}` : '';
+  }
+  const bits = [];
+  if (dates) bits.push(dates);
+  if (e.detail) bits.push(escapeHtml(e.detail));
+  if (e.present_today && e.status === 'present') bits.push('at formation today');
+  return `${dashPill(e.status)}${bits.length ? `<span class="fa-ctx-meta">${bits.join(' &middot; ')}</span>` : ''}`;
+}
+
+function fullAccResultHtml(e) {
+  const r = Object.prototype.hasOwnProperty.call(FULLACC_RESULTS, e.result) ? e.result : 'pending';
+  const how = [];
+  if (r !== 'pending') {
+    if (FULLACC_METHODS[e.method]) how.push(FULLACC_METHODS[e.method]);
+    if (e.marked_by) how.push(`${escapeHtml(e.marked_by)}${e.marked_at ? ' ' + fullAccStamp(e.marked_at).split(' ').pop() : ''}`);
+  }
+  return `<span class="fa-badge fa-b-${r}">${FULLACC_RESULTS[r]}</span>`
+    + (how.length ? `<span class="fa-how">${how.join(' &middot; ')}</span>` : '');
+}
+
+// One soldier. open: the check takes marks. The row's main part opens the mark
+// sheet; Accounted is a separate button so one tap never opens and marks at once.
+// Only numbers reach the onclicks.
+function fullAccRowHtml(e, open, sending) {
+  const pid = Number(e.person_id);
+  const name = `${escapeHtml(e.rank)} ${escapeHtml(lastFirst(e))}`;
+  const inner = `<span class="fa-name">${name}</span>`
+    + `<span class="fa-ctx">${fullAccStatusHtml(e)}</span>`
+    + `<span class="fa-res">${fullAccResultHtml(e)}</span>`
+    + (e.note ? `<span class="fa-note">${escapeHtml(e.note)}</span>` : '');
+  const r = Object.prototype.hasOwnProperty.call(FULLACC_RESULTS, e.result) ? e.result : 'pending';
+  if (!open) return `<div class="fa-row fa-r-${r}"><div class="fa-row-main">${inner}</div></div>`;
+  const quick = (r === 'pending' || r === 'unreached')
+    ? `<button type="button" class="dash-btn fa-ok" onclick="fullAccQuick(${pid})"${sending ? ' disabled' : ''}`
+      + ` aria-label="Accounted: ${name}">Accounted</button>`
+    : '';
+  return `<div class="fa-row fa-r-${r}">`
+    + `<button type="button" class="fa-row-main" onclick="fullAccOpenMark(${pid})" aria-haspopup="dialog">${inner}</button>`
+    + quick + `</div>`;
+}
+
+const FULLACC_EMPTY = {
+  todo: 'Everyone on your list is accounted for.',
+  help: 'Nobody needs assistance.',
+  accounted: 'Nobody marked accounted yet.',
+  all: 'Nobody on this check.',
+};
+
+// ctx: { order, open, sending (Set of person ids) }
+function fullAccRowsHtml(entries, filter, query, ctx = {}) {
+  const groups = fullAccGroups(entries, filter, query, ctx.order);
+  if (!groups.length) {
+    const msg = String(query || '').trim() ? 'No one matches that search.' : (FULLACC_EMPTY[filter] || FULLACC_EMPTY.all);
+    return `<div class="dash-section-empty">${msg}</div>`;
+  }
+  const sending = ctx.sending || new Set();
+  return groups.map(g => {
+    const all = (entries || []).filter(e => Number(e.unit_id) === g.unit_id);
+    const done = all.filter(e => e.result === 'accounted' || e.result === 'help').length;
+    return `<section class="fa-group">`
+      + `<h3 class="fa-group-head"><span>${escapeHtml(g.unit_name || 'Unit')}</span>`
+      + `<span class="fa-group-n">${done}/${all.length}</span></h3>`
+      + g.entries.map(e => fullAccRowHtml(e, !!ctx.open, sending.has(Number(e.person_id)))).join('')
+      + `</section>`;
+  }).join('');
+}
+
+function fullAccProgressHtml(check) {
+  const t = fullAccTally(check && check.counts);
+  const flags = [];
+  if (t.help) flags.push(`<span class="fa-badge fa-b-help">${t.help} need${t.help === 1 ? 's' : ''} help</span>`);
+  if (t.unreached) flags.push(`<span class="fa-badge fa-b-unreached">${t.unreached} not reached</span>`);
+  if (t.pending) flags.push(`<span class="fa-badge fa-b-pending">${t.pending} pending</span>`);
+  if (!t.unreached && !t.pending && t.total) flags.push('<span class="fa-badge fa-b-accounted">Everyone accounted for</span>');
+  return `<p class="fa-count"><strong>${t.done}</strong> of ${t.total} accounted for</p>`
+    + `<div class="home-bar${t.pending || t.unreached ? '' : ' home-bar-done'}" role="progressbar" aria-label="Accounted for" `
+    + `aria-valuemin="0" aria-valuemax="${t.total}" aria-valuenow="${t.done}"><div style="width:${t.pct}%"></div></div>`
+    + (flags.length ? `<div class="fa-flags">${flags.join('')}</div>` : '');
+}
+
+function fullAccCheckName(s) {
+  const unit = escapeHtml(s && s.unit_name || '');
+  const title = escapeHtml(s && s.title || '');
+  return title ? `${title}` + (unit ? ` <span class="fa-unit">${unit}</span>` : '') : (unit || 'Full accountability');
+}
+
+// A row in the in-progress or history list; the id is the only thing passed.
+function fullAccSummaryHtml(s) {
+  const t = fullAccTally(s.counts);
+  const when = s.open
+    ? `Started ${fullAccStamp(s.started_at)} by ${escapeHtml(s.started_by)}`
+    : `Closed ${fullAccStamp(s.closed_at)} by ${escapeHtml(s.closed_by)}`;
+  const flag = t.unreached || t.pending
+    ? `<span class="fa-badge fa-b-unreached">${t.unreached + t.pending} not accounted for</span>`
+    : '<span class="fa-badge fa-b-accounted">Complete</span>';
+  return `<button type="button" class="fa-sum" onclick="fullAccOpenCheck(${Number(s.id)})">`
+    + `<span class="fa-sum-name">${fullAccCheckName(s)}</span>`
+    + `<span class="fa-sum-meta">${when}</span>`
+    + `<span class="fa-sum-n"><strong>${t.done}</strong>/${t.total} ${flag}</span></button>`;
+}
+
+// Above the roster while a check covers the viewed unit.
+function fullAccBannerHtml(open) {
+  if (!Array.isArray(open) || !open.length) return '';
+  if (open.length > 1) {
+    return `<div class="fa-banner" role="status"><span><strong>${open.length} full accountability checks</strong> in progress.</span>`
+      + `<button type="button" class="dash-btn dash-btn-primary dash-btn-sm" onclick="openFullAcc()">Continue</button></div>`;
+  }
+  const t = fullAccTally(open[0].counts);
+  return `<div class="fa-banner" role="status"><span><strong>Full accountability in progress</strong> &mdash; ${t.done} of ${t.total} accounted for.</span>`
+    + `<button type="button" class="dash-btn dash-btn-primary dash-btn-sm" onclick="openFullAcc(true, ${Number(open[0].id)})">Continue</button></div>`;
+}
+
+async function openFullAcc(push = true, checkId = null) {
+  if (!currentUnit) return;
+  closeSoldierPage(false);
+  closeDirectoryPage(false);
+  closeAvailabilityPage(false);
+  closeTdyLists(false);
+  closeAuditLog(false);
+  closeUnits(false);
+  closeSettings(false);
+  closeDashMenus();
+  document.body.classList.add('fullacc-active');
+  fullAcc.list = null;
+  fullAcc.check = null;
+  fullAcc.error = '';
+  fullAcc.query = '';
+  fullAcc.filter = 'todo';
+  fullAcc.checkId = checkId != null && Number.isFinite(Number(checkId)) ? Number(checkId) : null;
+  if (push) pushAppRoute(currentUnit, fullAcc.checkId != null ? `full-accountability/${fullAcc.checkId}` : 'full-accountability');
+  syncNavActive();
+  renderFullAcc();
+  window.scrollTo({ top: 0 });
+  if (fullAcc.checkId != null) loadFullAccCheck();
+  // Only on the way in: Back to the list URL (or a reload of it) must show the
+  // list, or its history entry is replaced by the check and Back loops on it.
+  else loadFullAccList(push);
+}
+
+function closeFullAccPage(push = true) {
+  if (!document.body.classList.contains('fullacc-active')) return;
+  document.body.classList.remove('fullacc-active');
+  closeFullAccMark();
+  clearTimeout(fullAcc.refreshTimer);
+  fullAcc.req++;   // anything in flight lands nowhere
+  if (push) pushAppRoute(currentUnit, 'accountability');
+  render();
+  loadFullAccBanner();
+}
+
+function fullAccActive() {
+  return document.body.classList.contains('fullacc-active') && !!currentUnit;
+}
+
+// autoOpen: on the way in, a single open check is what the leader came for.
+async function loadFullAccList(autoOpen = false) {
+  const req = ++fullAcc.req;
+  const unitId = currentUnit.id;
+  const data = await api('GET', `/checks?unit=${unitId}`);
+  if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId) return;
+  if (!data || !Array.isArray(data.open)) { fullAcc.error = 'Could not load full accountability.'; renderFullAcc(); return; }
+  fullAcc.list = data;
+  fullAccBanner = { unitId, open: data.open };
+  if (autoOpen && data.open.length === 1) {
+    fullAcc.checkId = Number(data.open[0].id);
+    pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`, null, true);
+    loadFullAccCheck();
+    return;
+  }
+  renderFullAcc();
+}
+
+async function loadFullAccCheck({ quiet = false } = {}) {
+  const id = fullAcc.checkId;
+  if (id == null) return;
+  const req = ++fullAcc.req;
+  const unitId = currentUnit.id;
+  const data = await api('GET', `/checks/${id}`, null, quiet ? { quiet: true } : {});
+  if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId || fullAcc.checkId !== id) return;
+  if (!data || !data.check) {
+    if (quiet) return;   // a missed poll keeps what is on screen
+    fullAcc.error = 'Could not load this check. It may have been deleted.';
+    renderFullAcc();
+    return;
+  }
+  const wasNew = !fullAcc.check || Number(fullAcc.check.check.id) !== id
+    || !!fullAcc.check.check.open !== !!data.check.open;
+  fullAcc.check = data;
+  fullAcc.check.entries = Array.isArray(data.entries) ? data.entries : [];
+  if (wasNew && !data.check.open) fullAcc.filter = 'all';
+  if (wasNew) renderFullAcc(); else renderFullAccLive();
+}
+
+function fullAccShowList() {
+  closeFullAccMark();
+  fullAcc.checkId = null;
+  fullAcc.check = null;
+  fullAcc.error = '';
+  fullAcc.list = null;
+  pushAppRoute(currentUnit, 'full-accountability');
+  renderFullAcc();
+  loadFullAccList(false);
+}
+
+function fullAccOpenCheck(id) {
+  fullAcc.checkId = Number(id);
+  fullAcc.check = null;
+  fullAcc.error = '';
+  fullAcc.query = '';
+  fullAcc.filter = 'todo';
+  pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`);
+  renderFullAcc();
+  window.scrollTo({ top: 0 });
+  loadFullAccCheck();
+}
+
+function fullAccOrder() {
+  const c = fullAcc.check && fullAcc.check.check;
+  const top = c && unitById(c.unit_id) ? c.unit_id : (currentUser && unitById(currentUser.unit_id) ? currentUser.unit_id : currentUnit.id);
+  return unitTreeOrder(top);
+}
+
+function renderFullAcc() {
+  const view = document.getElementById('fullAccView');
+  if (!view) return;
+  const inCheck = fullAcc.checkId != null;
+  const back = inCheck
+    ? '<button class="soldier-back" onclick="fullAccShowList()">&larr; Full accountability</button>'
+    : '<button class="soldier-back" onclick="closeFullAccPage()">&larr; Back to roster</button>';
+  if (fullAcc.error) {
+    view.innerHTML = `${back}<div class="directory-head"><h2>Full accountability</h2></div>`
+      + `<div class="dash-section-empty">${escapeHtml(fullAcc.error)} `
+      + `<button type="button" class="dash-more-btn" onclick="${inCheck ? 'fullAccOpenCheck(fullAcc.checkId)' : 'fullAccShowList()'}">Try again</button></div>`;
+    return;
+  }
+  if (inCheck ? !fullAcc.check : !fullAcc.list) {
+    view.innerHTML = `${back}<div class="directory-head"><h2>Full accountability</h2></div><div class="dash-section-empty">Loading&hellip;</div>`;
+    return;
+  }
+  view.innerHTML = back + (inCheck ? fullAccCheckPageHtml() : fullAccListPageHtml());
+  if (inCheck) renderFullAccLive();
+}
+
+function fullAccListPageHtml() {
+  const d = fullAcc.list;
+  let html = '<div class="directory-head"><h2>Full accountability</h2></div>';
+  if (d.open.length) {
+    html += `<section class="fa-card"><h3 class="fa-card-title">In progress</h3>${d.open.map(fullAccSummaryHtml).join('')}</section>`;
+  } else {
+    html += `<section class="fa-card fa-start">
+      <p class="fa-lead">A 100% check: every soldier personally reached and confirmed, including anyone on leave, pass or TDY. Leaders across the unit mark their own people at the same time.</p>
+      <p class="fa-lead fa-lead-quiet">It does not change anyone&rsquo;s status on the daily roster.</p>
+      <label class="fa-label" for="faTitle">Title (optional)</label>
+      <div class="fa-start-row">
+        <input type="text" id="faTitle" class="search-input" maxlength="80" placeholder="Holiday block leave"
+               onkeydown="if (event.key === 'Enter') fullAccStart()">
+        <button type="button" class="dash-btn dash-btn-primary" id="faStartBtn" onclick="fullAccStart()">Start full accountability</button>
+      </div>
+    </section>`;
+  }
+  html += `<section class="fa-card"><h3 class="fa-card-title">History</h3>${
+    d.history && d.history.length ? d.history.map(fullAccSummaryHtml).join('')
+      : '<div class="dash-section-empty">No closed checks yet.</div>'}</section>`;
+  return html;
+}
+
+// The static half: the search box lives here so a poll never takes it away
+// from someone typing in it. #faHead, #faChips and #faRows are redrawn live.
+function fullAccCheckPageHtml() {
+  const c = fullAcc.check.check;
+  const report = c.open ? '' : `<section class="fa-card"><div class="fa-report-head"><h3 class="fa-card-title">Report</h3>`
+    + `<button type="button" class="dash-btn dash-btn-primary dash-btn-sm" id="faCopyClosed" onclick="fullAccCopyReport(this)">Copy report</button></div>`
+    + `<pre class="fa-report" id="faReport"></pre></section>`;
+  return `<div id="faHead"></div>${report}
+    <div class="fa-tools">
+      <div class="fa-chips" id="faChips" role="group" aria-label="Show"></div>
+      <input type="search" class="search-input fa-search" id="faSearch" placeholder="Search name, unit or note"
+             aria-label="Search this check" value="${escapeHtml(fullAcc.query)}" oninput="fullAccOnSearch(this.value)">
+    </div>
+    <div id="faRows"></div>`;
+}
+
+function renderFullAccLive() {
+  if (!fullAcc.check) return;
+  const head = document.getElementById('faHead');
+  if (!head) { renderFullAcc(); return; }
+  const c = fullAcc.check.check;
+  const entries = fullAcc.check.entries;
+  const t = fullAccTally(c.counts);
+  const formationN = c.open ? entries.filter(e => e.result === 'pending' && e.present_today).length : 0;
+  const when = `Started ${fullAccStamp(c.started_at)} by ${escapeHtml(c.started_by)}`
+    + (c.open ? '' : ` &middot; Closed ${fullAccStamp(c.closed_at)} by ${escapeHtml(c.closed_by)}`);
+  const actions = [];
+  if (formationN) actions.push(`<button type="button" class="dash-btn dash-btn-secondary" onclick="fullAccBulkFormation()">Mark ${formationN} at today&rsquo;s formation</button>`);
+  if (c.open) actions.push('<button type="button" class="dash-btn dash-btn-secondary" id="faCopyOpen" onclick="fullAccCopyReport(this)">Copy report</button>');
+  if (c.open && c.can_close) {
+    const complete = !t.pending && !t.unreached;
+    actions.push(`<button type="button" class="dash-btn ${complete ? 'dash-btn-primary' : 'dash-btn-secondary'}" onclick="fullAccClose()">Close &amp; report</button>`);
+  }
+  if (c.can_delete) actions.push('<button type="button" class="dash-btn dash-btn-ghost fa-delete" onclick="fullAccDelete()">Delete</button>');
+  head.innerHTML = `<div class="fa-title-row"><h2>${fullAccCheckName(c)}</h2>`
+    + `<span class="fa-state ${c.open ? 'fa-state-open' : ''}">${c.open ? 'In progress' : 'Closed'}</span></div>`
+    + `<p class="fa-meta">${when}</p>`
+    + `<section class="fa-card fa-progress">${fullAccProgressHtml(c)}`
+    + (fullAcc.check.partial ? '<p class="fa-partial">You see only the people in your unit. The counts are for the whole check.</p>' : '')
+    + (actions.length ? `<div class="fa-actions">${actions.join('')}</div>` : '') + `</section>`;
+  const fc = fullAccFilterCounts(entries);
+  const chips = document.getElementById('faChips');
+  if (chips) chips.innerHTML = FULLACC_FILTERS.map(([k, label]) =>
+    `<button type="button" class="fa-chip${fullAcc.filter === k ? ' active' : ''}" aria-pressed="${fullAcc.filter === k}"`
+    + ` onclick="fullAccSetFilter('${k}')">${label}<span class="fa-chip-n">${fc[k]}</span></button>`).join('');
+  const rep = document.getElementById('faReport');
+  if (rep) rep.textContent = fullAcc.check.report || '';
+  renderFullAccRows();
+}
+
+function renderFullAccRows() {
+  const el = document.getElementById('faRows');
+  if (!el || !fullAcc.check) return;
+  el.innerHTML = fullAccRowsHtml(fullAcc.check.entries, fullAcc.filter, fullAcc.query,
+    { order: fullAccOrder(), open: !!fullAcc.check.check.open, sending: fullAcc.sending });
+}
+
+function fullAccSetFilter(k) {
+  if (!FULLACC_FILTERS.some(([f]) => f === k)) return;
+  fullAcc.filter = k;
+  renderFullAccLive();
+}
+
+function fullAccOnSearch(v) {
+  fullAcc.query = v;
+  renderFullAccRows();
+}
+
+async function fullAccStart() {
+  const btn = document.getElementById('faStartBtn');
+  if (!btn || btn.disabled) return;
+  const title = (document.getElementById('faTitle').value || '').trim().slice(0, 80);
+  btn.disabled = true;
+  const unitId = currentUnit.id;
+  const res = await api('POST', '/checks', { unit_id: unitId, title }, { conflict: true });
+  btn.disabled = false;
+  if (!fullAccActive() || currentUnit.id !== unitId) return;
+  if (res && res.status === 409 && res.check) {
+    const s = res.check;
+    const ok = await confirmDialog('A check is already open',
+      `${s.unit_name ? s.unit_name + ': ' : ''}${s.title || 'Full accountability'}, started ${fullAccStamp(s.started_at)} by ${s.started_by}, already covers these soldiers. Only one check can be open for a soldier at a time.`,
+      'Open it', { danger: false });
+    if (ok) fullAccOpenCheck(s.id);
+    else fullAccShowList();
+    return;
+  }
+  if (!res || !res.check) return;   // api() has said why
+  showToast('Full accountability started.', 'success');
+  fullAccOpenCheck(res.check.id);
+}
+
+function fullAccEntry(pid) {
+  return fullAcc.check ? fullAcc.check.entries.find(e => Number(e.person_id) === Number(pid)) || null : null;
+}
+
+// Merge the server's answer (the summary and the changed entries) and redraw.
+// The report text is not in it, so a fresh read follows shortly.
+async function fullAccSendMarks(marks) {
+  if (!fullAcc.check || !marks.length) return false;
+  const id = fullAcc.check.check.id;
+  fullAcc.req++;   // a read already in flight predates these marks
+  const pids = marks.map(m => Number(m.person_id));
+  pids.forEach(p => fullAcc.sending.add(p));
+  renderFullAccRows();
+  let ok = true;
+  try {
+    for (let i = 0; i < marks.length; i += FULLACC_MARK_BATCH) {
+      const res = await api('POST', `/checks/${id}/marks`, { marks: marks.slice(i, i + FULLACC_MARK_BATCH) }, { conflict: true });
+      if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return false;
+      if (res && res.status === 409) {
+        showToast('This check has been closed. Nothing more can be marked on it.', 'info');
+        ok = false;
+        break;
+      }
+      if (!res || !res.check) { ok = false; break; }
+      fullAcc.check.check = res.check;
+      const changed = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
+      fullAcc.check.entries = fullAcc.check.entries.map(e => changed.get(Number(e.person_id)) || e);
+    }
+  } finally {
+    pids.forEach(p => fullAcc.sending.delete(p));
+  }
+  if (fullAccActive()) {
+    renderFullAccLive();
+    clearTimeout(fullAcc.refreshTimer);
+    fullAcc.refreshTimer = setTimeout(() => {
+      if (fullAccActive() && fullAcc.markPid == null) loadFullAccCheck({ quiet: true });
+    }, ok ? 1500 : 0);
+  }
+  return ok;
+}
+
+function fullAccQuick(pid) {
+  const e = fullAccEntry(pid);
+  if (!e || fullAcc.sending.has(Number(pid))) return;
+  fullAccSendMarks([{ person_id: Number(pid), result: 'accounted', method: '', note: e.note || '' }]);
+}
+
+function fullAccOpenMark(pid) {
+  const e = fullAccEntry(pid);
+  if (!e || !fullAcc.check.check.open) return;
+  fullAcc.markPid = Number(pid);
+  document.getElementById('faMarkTitle').textContent = `${e.rank} ${lastFirst(e)}`;
+  document.getElementById('faMarkCtx').innerHTML =
+    `<span class="fa-ctx">${fullAccStatusHtml(e)}</span><span class="fa-res">${fullAccResultHtml(e)}</span>`;
+  document.getElementById('faMarkNote').value = e.note || '';
+  document.querySelectorAll('#fullAccMarkModal [data-method]').forEach(b =>
+    b.setAttribute('aria-pressed', String(e.result === 'accounted' && b.dataset.method === e.method)));
+  // Help and Couldn't reach only: the method buttons carry data-result too.
+  document.querySelectorAll('#fullAccMarkModal [data-result]:not([data-method]):not([data-result="pending"])').forEach(b =>
+    b.setAttribute('aria-pressed', String(e.result === b.dataset.result)));
+  document.getElementById('faMarkClear').hidden = e.result === 'pending' && !e.note;
+  document.getElementById('fullAccMarkModal').classList.add('active');
+}
+
+function closeFullAccMark() {
+  const m = document.getElementById('fullAccMarkModal');
+  if (m) m.classList.remove('active');
+  fullAcc.markPid = null;
+}
+
+// From the sheet's buttons, which carry their result/method in data-*.
+async function fullAccMarkFrom(btn) {
+  const pid = fullAcc.markPid;
+  const e = fullAccEntry(pid);
+  if (!e) { closeFullAccMark(); return; }
+  const result = btn.dataset.result || 'accounted';
+  const note = result === 'pending' ? '' : document.getElementById('faMarkNote').value.trim().slice(0, 200);
+  let method = btn.dataset.method || '';
+  if (result === 'help' && (e.result === 'accounted' || e.result === 'help')) method = e.method || '';
+  closeFullAccMark();
+  await fullAccSendMarks([{ person_id: Number(pid), result, method: result === 'pending' ? '' : method, note }]);
+}
+
+async function fullAccBulkFormation() {
+  if (!fullAcc.check || !fullAcc.check.check.open) return;
+  const list = fullAcc.check.entries.filter(e => e.result === 'pending' && e.present_today);
+  if (!list.length) return;
+  const ok = await confirmDialog(`Mark ${list.length} accounted for?`,
+    `Everyone still pending who was marked present at today\u2019s formation, recorded as seen at formation. You can change any of them afterwards.`,
+    `Mark ${list.length}`, { danger: false });
+  if (!ok) return;
+  const done = await fullAccSendMarks(list.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '' })));
+  if (done) showToast(`${list.length} marked accounted for.`, 'success');
+}
+
+function fullAccCopyReport(btn) {
+  const text = fullAcc.check && fullAcc.check.report;
+  if (!text) { showToast('The report is not ready yet. Try again in a moment.', 'info'); return; }
+  copyWithFeedback(text, btn, 'Copy report');
+}
+
+async function fullAccClose() {
+  if (!fullAcc.check) return;
+  const c = fullAcc.check.check;
+  const t = fullAccTally(c.counts);
+  const left = t.pending + t.unreached;
+  if (left) {
+    const parts = [];
+    if (t.unreached) parts.push(`${t.unreached} not reached`);
+    if (t.pending) parts.push(`${t.pending} not checked`);
+    const ok = await confirmDialog(`Close with ${left} not accounted for?`,
+      `${parts.join(' and ')}. The report lists them that way. A closed check cannot be reopened or marked.`,
+      'Close & report');
+    if (!ok) return;
+  }
+  const id = c.id;
+  const res = await api('POST', `/checks/${id}/close`, null, { conflict: true });
+  if (!fullAccActive() || fullAcc.checkId !== Number(id)) return;
+  if (res && res.status === 409) showToast('Someone has already closed this check.', 'info');
+  else if (!res || !res.check) return;
+  else showToast('Check closed. Copy the report below.', 'success');
+  fullAcc.check = null;
+  fullAcc.filter = 'all';
+  renderFullAcc();
+  loadFullAccCheck();
+}
+
+async function fullAccDelete() {
+  if (!fullAcc.check || !fullAcc.check.check.can_delete) return;
+  const c = fullAcc.check.check;
+  const ok = await confirmDialog('Delete this check?',
+    `${c.title || 'This full accountability check'} and every mark on it will be gone, with no report. This cannot be undone.`,
+    'Delete');
+  if (!ok) return;
+  const res = await api('DELETE', `/checks/${c.id}`);
+  if (!res || !fullAccActive()) return;
+  showToast('Check deleted.', 'success');
+  fullAccShowList();
+}
+
+// The roster banner. Quiet: a failure only means no banner.
+let fullAccBannerReq = 0;
+async function loadFullAccBanner() {
+  if (!currentUnit) return;
+  const req = ++fullAccBannerReq;
+  const unitId = currentUnit.id;
+  const data = await api('GET', `/checks?unit=${unitId}`, null, { quiet: true });
+  if (req !== fullAccBannerReq || !currentUnit || currentUnit.id !== unitId) return;
+  const open = data && Array.isArray(data.open) ? data.open : [];
+  const before = JSON.stringify(fullAccBanner);
+  fullAccBanner = { unitId, open };
+  if (JSON.stringify(fullAccBanner) !== before && personnelUnitId === unitId) render();
+}
+
+function fullAccBannerFor(unitId) {
+  return fullAccBanner.unitId === unitId ? fullAccBanner.open : [];
+}
+
+// Every 20 s while an open check is on screen and the tab is visible; never
+// under an open mark sheet or while a mark is on its way.
+setInterval(() => {
+  if (document.hidden || !fullAccActive() || fullAcc.markPid != null || fullAcc.sending.size) return;
+  if (fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
+}, FULLACC_POLL_MS);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && fullAccActive() && fullAcc.markPid == null && !fullAcc.sending.size
+      && fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
+});
 
 // ─── Formation mode ────────────────────────────────────────────────────────
 // 0630, phone in one hand, platoon standing in front of you. Scrolling a list
@@ -7416,6 +8234,7 @@ function openTdyLists(kind = 'schools', push = true) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
   closeAvailabilityPage(false);
+  closeFullAccPage(false);
   closeAuditLog(false);
   closeUnits(false);
   closeSettings(false);
@@ -7637,7 +8456,7 @@ let confirmDismissValue = false;
 // dismissValue is what Esc or a click outside resolves to. It is the Cancel
 // button's false unless the caller's Cancel is itself an action (the report's
 // "Go mark them"), when dismissing has to mean "neither".
-function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, cancelLabel = 'Cancel', dismissValue = false } = {}) {
+function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, cancelLabel = 'Cancel', dismissValue = false, danger = true } = {}) {
   confirmDismissValue = dismissValue;
   document.getElementById('confirmCancelBtn').textContent = cancelLabel;
   document.getElementById('confirmTitle').textContent = title;
@@ -7655,6 +8474,9 @@ function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, ca
   }
   const okBtn = document.getElementById('confirmOkBtn');
   okBtn.textContent = okLabel;
+  // Red by default; a confirm that destroys nothing passes danger: false.
+  okBtn.classList.toggle('btn-danger', danger);
+  okBtn.classList.toggle('btn-add', !danger);
   document.getElementById('confirmModal').classList.add('active');
   okBtn.focus();
   return new Promise(resolve => { confirmResolve = resolve; });
@@ -8010,7 +8832,7 @@ document.addEventListener('click', e => {
   const target = e.target.closest('button, a, [onclick]');
   if (!target || target.closest('#profileDraftModal')) return;
   const action = target.getAttribute('onclick') || '';
-  const leavesProfile = /\b(closeSoldierPage|openSoldierPage|openDirectory|openAvailability|goHome|loadHome|dashGoAccountability|openSettings|goToSettings|openUnits|openTdyLists|openAuditLog|openBillingPage|openAdmin|doLogout|selectUnitById|runSearchResult)\s*\(/.test(action);
+  const leavesProfile = /\b(closeSoldierPage|openSoldierPage|openDirectory|openAvailability|openFullAcc|goHome|loadHome|dashGoAccountability|openSettings|goToSettings|openUnits|openTdyLists|openAuditLog|openBillingPage|openAdmin|doLogout|selectUnitById|runSearchResult)\s*\(/.test(action);
   const externalLink = target.tagName === 'A' && !/^(tel:|sms:|#)/.test(target.getAttribute('href') || '');
   if (!leavesProfile && !externalLink) return;
   e.preventDefault();
@@ -8047,6 +8869,7 @@ function openSoldierPage(id, push = true) {
   soldierTab = 'overview';
   document.body.classList.remove('directory-active');
   document.body.classList.remove('availability-active');
+  document.body.classList.remove('fullacc-active');
   document.body.classList.remove('lists-active');
   document.body.classList.remove('audit-active');
   document.body.classList.remove('units-active');
@@ -8717,6 +9540,9 @@ function render() {
     const schedRows = scheduledList.map(p => dashSchedRow(p)).join('');
     html += dashSection('sched', 'Scheduled', 'sec-sched', schedRows, secCount(scheduledList.length, counts.scheduled));
   }
+
+  // A full accountability check covering this unit sits above everything.
+  html = fullAccBannerHtml(fullAccBannerFor(currentUnit && currentUnit.id)) + html;
 
   body.innerHTML = rosterNotice === 'loading'
     ? '<div class="dash-section-empty">Loading roster\u2026</div>'
@@ -10465,6 +11291,7 @@ const SEARCH_PAGES = [
   { label: 'Directory', hint: 'Page', words: 'people contacts phone', run: () => goToPage('directory') },
   { label: 'Availability', hint: 'Page', words: 'who is free available planning', run: () => goToPage('availability') },
   { label: 'Formation mode', hint: 'Page', words: 'formation count', run: () => goToPage('formation') },
+  { label: 'Full accountability', hint: 'Page', words: '100% check accountability recall weather incident block leave check-in', run: () => goToPage('fullacc') },
   { label: 'Profile', hint: 'Your account', words: 'name email password two-factor 2fa sign out clerk account', run: () => goToSettings('profile') },
   { label: 'Preferences', hint: 'Your account', words: 'dark mode light theme appearance email notifications alerts digest', run: () => goToSettings('preferences') },
   { label: 'Billing', hint: 'Your account', words: 'plan subscription card invoice payment stripe trial', run: () => openBillingPage() },
@@ -10584,6 +11411,7 @@ async function goToPage(page) {
   if (page === 'accountability') dashGoAccountability();
   else if (page === 'directory') openDirectory();
   else if (page === 'availability') openAvailability();
+  else if (page === 'fullacc') openFullAcc();
   // Formation asks about the roster, so it waits for the roster to arrive.
   else if (page === 'formation') { await loading; startFormation(); }
   else if (page === 'units') openUnits();
@@ -11146,6 +11974,7 @@ async function openAuditLog(push = true) {
   closeSoldierPage(false);
   closeDirectoryPage(false);
   closeAvailabilityPage(false);
+  closeFullAccPage(false);
   closeTdyLists(false);
   closeUnits(false);
   closeSettings(false);
@@ -11693,7 +12522,7 @@ document.getElementById('confirmModal').addEventListener('click', function(e) { 
 // opens and hands it back to whatever opened it when it closes.
 const MODAL_CLOSERS = {
   addModal: () => closeAddModal(), importModal: () => closeImportModal(),
-  quickAddModal: () => closeQuickAdd(),
+  quickAddModal: () => closeQuickAdd(), fullAccMarkModal: () => closeFullAccMark(),
   tdyLeaveModal: () => closeTdyLeaveModal(), historyModal: () => closeHistory(),
   dutyModal: () => closeDutyRoster(), listEditModal: () => closeListEdit(),
   rotationModal: () => closeRotationModal(),
@@ -12287,7 +13116,7 @@ function showInactiveAccountScreen() {
   directoryRows = [];
   accessUsers = null;
   bulkSelected.clear();
-  ['personnelBody', 'soldierView', 'directoryView', 'availabilityView', 'tdyListsView',
+  ['personnelBody', 'soldierView', 'directoryView', 'availabilityView', 'fullAccView', 'tdyListsView',
    'auditView', 'unitsView', 'settingsView', 'unitCards'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '';
@@ -12319,11 +13148,13 @@ function showAppScreen(screen) {
     document.body.classList.remove('soldier-active');
     document.body.classList.remove('directory-active');
     document.body.classList.remove('availability-active');
+    document.body.classList.remove('fullacc-active');
     document.body.classList.remove('lists-active');
     document.body.classList.remove('audit-active');
     document.body.classList.remove('units-active');
     document.body.classList.remove('settings-active');
     document.body.classList.remove('settings-mode');
+    closeFullAccMark();
     currentSoldierId = null;
   }
   if (screen === 'home' || screen === 'platoon') placeTopbar(screen);
@@ -13278,6 +14109,8 @@ function parseAppRoute() {
     // Billing section (it is where Stripe sends people back to).
     if (parts[1] === 'settings') return { unit, section: 'settings', sub: parts[2] || null };
     if (parts[1] === 'billing') return { unit, section: 'settings', sub: 'billing' };
+    // /<unit>/full-accountability[/<check id>]
+    if (parts[1] === 'full-accountability') return { unit, section: 'full-accountability', sub: parts[2] || null };
     // /tdy-lists shipped briefly before the split into Schools + Locations.
     const section = parts[1] === 'tdy-lists' ? 'schools' : (parts[1] || 'accountability');
     return { unit, section };
@@ -13358,6 +14191,7 @@ function routeAfterLogin() {
   selectUnit(route.unit, false, route.section === 'soldier' ? route.soldierId : null);
   if (route.section === 'directory') openDirectory(false);
   else if (route.section === 'availability') openAvailability(false);
+  else if (route.section === 'full-accountability') openFullAcc(false, route.sub);
   else if (route.section === 'audit') openAuditLog(false);
   else if (route.section === 'settings') openSettings(false, route.sub);
   else if (route.section === 'units') openUnits(false);
@@ -13513,18 +14347,28 @@ function orgChartHtml(top, childrenOf, headcountOf, todayOf = () => null) {
 // the unit you lead, whole subtree, and the three ways into it. Pure, like
 // orgChartHtml(), so tests/test_org_chart_js.py runs it under node.
 // n is the subtree headcount, today is unitTodayCounts() (null when the
-// listing carried no counts), dayLabel the duty day in words.
-function homeStatusHtml(top, n, today, dayLabel) {
+// listing carried no counts), dayLabel the duty day in words. check is the
+// open full accountability check covering the unit, if there is one (its
+// summary from GET /api/checks): it turns the quiet link into a live one.
+function homeStatusHtml(top, n, today, dayLabel, check = null) {
   if (!top) return '';
   const id = Number(top.id);
   n = Math.max(0, Number(n) || 0);
   const day = `<p class="home-status-day">${escapeHtml(dayLabel)}</p>`;
+  let fullacc = `<button type="button" class="home-fullacc" onclick="homeGo(${id},'fullacc')">Full accountability (100% check)</button>`;
+  if (check && check.counts) {
+    const c = check.counts;
+    const total = Math.max(0, Number(c.total) || 0);
+    const done = Math.min(total, Math.max(0, Number(c.accounted) || 0) + Math.max(0, Number(c.help) || 0));
+    fullacc = `<button type="button" class="home-fullacc home-fullacc-live" onclick="homeGo(${id},'fullacc')">`
+      + `<span><strong>Full accountability in progress</strong> &middot; ${done} of ${total}</span><span class="home-fullacc-go">Continue</span></button>`;
+  }
   const actions = (primary) => `<div class="home-cta">`
     + `<button type="button" class="dash-btn dash-btn-primary home-primary" onclick="homeGo(${id},'roster')">${primary}</button>`
     + `<div class="home-cta-pair">`
     + `<button type="button" class="dash-btn dash-btn-secondary" onclick="homeGo(${id},'formation')">Formation mode</button>`
     + `<button type="button" class="dash-btn dash-btn-secondary quick-add-entry" onclick="homeGo(${id},'quickadd')">Quick add</button>`
-    + `</div></div>`;
+    + `</div>${fullacc}</div>`;
   if (!n) {
     return `${day}<p class="home-status-count">No one on the roster yet</p>`
       + `<p class="home-status-note">Add your people to start taking accountability.</p>`
@@ -13560,7 +14404,9 @@ function renderHome() {
   renderHomeLead(top);
   document.getElementById('homeOrg').textContent = top ? unitLabel(top) : 'Platoon Manager';
   const status = document.getElementById('homeStatus');
-  status.innerHTML = top ? homeStatusHtml(top, unitHeadcount(top.id), unitTodayCounts(top.id), homeDayLabel()) : '';
+  const homeCheck = top && homeFullAcc.unitId === top.id ? homeFullAcc.check : null;
+  status.innerHTML = top ? homeStatusHtml(top, unitHeadcount(top.id), unitTodayCounts(top.id), homeDayLabel(), homeCheck) : '';
+  if (top) loadHomeFullAcc(top.id);
   status.hidden = !top;
   // With no sub-units the status card already is the way in.
   const kids = top ? unitChildren(top.id).length : 0;
@@ -13568,6 +14414,24 @@ function renderHome() {
   document.getElementById('homeScreen').classList.toggle('home-has-units', !!kids);
   if (!top) { wrap.innerHTML = '<p class="modal-empty">No unit yet.</p>'; return; }
   wrap.innerHTML = orgChartHtml(top, unitChildren, unitHeadcount, unitTodayCounts);
+}
+
+// The home card's live link: the open check covering the top unit. Quiet, and
+// it redraws only the card, and only when the answer changed.
+let homeFullAcc = { unitId: null, check: null };
+let homeFullAccReq = 0;
+async function loadHomeFullAcc(unitId) {
+  const req = ++homeFullAccReq;
+  const data = await api('GET', `/checks?unit=${unitId}`, null, { quiet: true });
+  if (req !== homeFullAccReq || currentUnit) return;
+  const check = data && Array.isArray(data.open) && data.open.length ? data.open[0] : null;
+  if (JSON.stringify({ unitId, check }) === JSON.stringify(homeFullAcc)) return;
+  homeFullAcc = { unitId, check };
+  const top = unitById(currentUser.unit_id);
+  const status = document.getElementById('homeStatus');
+  if (top && status && Number(top.id) === Number(unitId)) {
+    status.innerHTML = homeStatusHtml(top, unitHeadcount(top.id), unitTodayCounts(top.id), homeDayLabel(), check);
+  }
 }
 
 // One line under the organization's name: its kind, your role, how much of it
@@ -13596,6 +14460,7 @@ async function homeGo(id, what) {
   if (!currentUnit || Number(currentUnit.id) !== Number(id)) return;
   if (what === 'formation') startFormation();
   else if (what === 'quickadd') openQuickAdd();
+  else if (what === 'fullacc') openFullAcc(true, homeFullAcc.check && homeFullAcc.unitId === Number(id) ? homeFullAcc.check.id : null);
 }
 
 function selectUnit(unit, push = true, pendingSoldier = null) {
@@ -13613,7 +14478,7 @@ function selectUnit(unit, push = true, pendingSoldier = null) {
   }
   bulkSelected.clear();
   if (!pendingSoldier) document.body.classList.remove('soldier-active');
-  ['directory-active', 'availability-active', 'lists-active', 'audit-active', 'settings-active', 'units-active', 'settings-mode']
+  ['directory-active', 'availability-active', 'fullacc-active', 'lists-active', 'audit-active', 'settings-active', 'units-active', 'settings-mode']
     .forEach(c => document.body.classList.remove(c));
   if (push) pushAppRoute(unit, 'accountability');
   showAppScreen('platoon');
@@ -14171,6 +15036,7 @@ window.addEventListener('popstate', () => {
       selectUnit(route.unit, false, wantSoldier);
       if (route.section === 'directory') openDirectory(false);
       else if (route.section === 'availability') openAvailability(false);
+      else if (route.section === 'full-accountability') openFullAcc(false, route.sub);
       else if (route.section === 'audit') openAuditLog(false);
       else if (route.section === 'settings') openSettings(false, route.sub);
       else if (route.section === 'units') openUnits(false);
@@ -14185,6 +15051,8 @@ window.addEventListener('popstate', () => {
       openDirectory(false);
     } else if (route.section === 'availability') {
       openAvailability(false);
+    } else if (route.section === 'full-accountability') {
+      openFullAcc(false, route.sub);
     } else if (route.section === 'audit') {
       openAuditLog(false);
     } else if (route.section === 'settings') {
@@ -14197,6 +15065,7 @@ window.addEventListener('popstate', () => {
       closeSoldierPage(false);
       closeDirectoryPage(false);
       closeAvailabilityPage(false);
+      closeFullAccPage(false);
       closeTdyLists(false);
       closeAuditLog(false);
       closeUnits(false);
