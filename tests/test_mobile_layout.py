@@ -526,7 +526,7 @@ def check_no_duplicate_meta(page, width):
     results = page.evaluate("""
     () => Array.from(document.querySelectorAll('.dash-row')).map(row => {
       const meta = row.querySelector('.dash-row-meta');
-      const mobile = row.querySelector('.dash-row-mobiletop');
+      const mobile = row.querySelector('.dash-row-mobileline');
       const visible = el => !!el && getComputedStyle(el).display !== 'none';
       return { meta: visible(meta), mobile: visible(mobile) };
     })
@@ -534,9 +534,35 @@ def check_no_duplicate_meta(page, width):
     assert results, f'no .dash-row elements found @ {width}px — fixture or render() is broken'
     for i, r in enumerate(results):
         assert not (r['meta'] and r['mobile']), (
-            f'.dash-row[{i}] @ {width}px: .dash-row-meta and .dash-row-mobiletop '
+            f'.dash-row[{i}] @ {width}px: .dash-row-meta and .dash-row-mobileline '
             f'are both visible — the status shows twice'
         )
+
+
+def check_roster_header_and_dates(page, width):
+    """A phone's roster header: Filters and More on the unit name's row, never a
+    row of their own; an absence's dates on the status pill's line, uncut."""
+    if width > 900:
+        return
+    r = page.evaluate("""
+    () => {
+      const box = s => document.querySelector(s).getBoundingClientRect();
+      const title = box('.dash-header-title'), filter = box('#dashFiltersDetails > summary'),
+            more = box('#dashMore > summary'), formation = box('#formationBtn'), metrics = box('#dashMetrics');
+      const cut = [...document.querySelectorAll('.dash-row-mobileline')].filter(l => {
+        const pill = l.querySelector('.dash-pill').getBoundingClientRect(), line = l.getBoundingClientRect();
+        return [...l.children].some(c => c.offsetWidth && !c.classList.contains('dash-row-note') && (
+          c.getBoundingClientRect().right > line.right + 1
+          || Math.abs((c.getBoundingClientRect().top + c.getBoundingClientRect().bottom) / 2 - (pill.top + pill.bottom) / 2) > 3));
+      }).map(l => l.textContent);
+      return { row1: filter.top < title.bottom && more.top < title.bottom && filter.left >= title.right - 1,
+               order: more.bottom <= formation.top + 1 && formation.bottom <= metrics.top + 1,
+               tap: Math.min(filter.width, filter.height), cut };
+    }
+    """)
+    assert r['row1'] and r['order'], f'roster header @ {width}px: Filters/More left the title row: {r}'
+    assert r['tap'] >= THUMB_TARGET_PX, f'filter button @ {width}px: {r["tap"]}px'
+    assert not r['cut'], f'@ {width}px: status and dates are not on one uncut line: {r["cut"]}'
 
 
 def check_rows_are_one_height(page, width):
@@ -980,6 +1006,7 @@ def run_checks(page, base_url):
         check_no_duplicate_meta(page, width)
         if width < 900:
             check_rows_are_one_height(page, width)
+            check_roster_header_and_dates(page, width)
             check_needs_rows_one_line(page, width)
         check_modal_controls_fit(page, width)
         if width < 900:
