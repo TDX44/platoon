@@ -164,6 +164,17 @@ person, 403 outside subtree). 409 `check_closed` on a closed check. Returns
 the report including them, so a copy straight after a mark is current). Audit
 `CHECK_MARK`, one row per request.
 
+### `POST /api/checks/<id>/read-list` `{text?, image?}`
+
+Quick mark. `text` up to 6000 characters, `image` a base64 JPEG up to 3 MB; at
+least one. Claude reads the list; nothing is written. Answer:
+`{matched: [{person_id, written}], check: [{written, why, candidates: [person_id]}]}`.
+`matched` is safe to mark (send it to `.../marks` with `seen_result`, skipping
+anyone already `accounted` or `help`). `why` is `no_match`, `ambiguous`,
+`not_accounted`, `unreadable` or `unsure`. 404 where quick add is off, 409
+`check_closed`, 413 too large, 429 within 3 s, 503 when Claude gave no usable
+answer. A caller below the check's unit sends, and gets back, only their own.
+
 ### `POST /api/checks/<id>/close`
 200 `{check: Summary, report}`. 409 `check_closed` if already closed, 403 if
 the caller's subtree does not contain the check's unit. Audit `CHECK_CLOSE`.

@@ -22,6 +22,7 @@ from flask import Flask, Response, abort, request, jsonify, redirect, send_from_
 import validation
 import full_accountability
 import quick_add
+import quick_mark
 from werkzeug.security import generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.exceptions import HTTPException
@@ -4129,14 +4130,26 @@ def _quick_add_on(user):
     return bool(ANTHROPIC_API_KEY) and user.get('root_id') in QUICK_ADD_ROOTS
 
 
-def _ask_claude(body):
+def _ask_claude(body, timeout=ANTHROPIC_TIMEOUT, beta=''):
     """One Messages API call; the parsed JSON reply. Raises on failure. Tests replace this."""
-    req = Request(ANTHROPIC_URL, method='POST', data=json.dumps(body).encode(),
-                  headers={'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01',
-                           'content-type': 'application/json',
-                           'User-Agent': 'platoon-accountability/1.0 (+https://platoonmanager.com)'})
-    with urlopen(req, timeout=ANTHROPIC_TIMEOUT) as resp:
+    headers = {'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01',
+               'content-type': 'application/json',
+               'User-Agent': 'platoon-accountability/1.0 (+https://platoonmanager.com)'}
+    if beta:
+        headers['anthropic-beta'] = beta
+    req = Request(ANTHROPIC_URL, method='POST', data=json.dumps(body).encode(), headers=headers)
+    with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read())
+
+
+def _claude_cooldown(user):
+    """None, or the 429 for a second read inside QUICK_ADD_COOLDOWN."""
+    now = time.monotonic()
+    wait = QUICK_ADD_COOLDOWN - (now - _QUICK_ADD_LAST.get(user['id'], -QUICK_ADD_COOLDOWN))
+    if wait > 0:
+        return jsonify({'error': 'One moment, still reading the last one.'}), 429, {'Retry-After': str(int(wait) + 1)}
+    _QUICK_ADD_LAST[user['id']] = now
+    return None
 
 
 @app.route('/api/absences/quick', methods=['POST'])
@@ -4155,11 +4168,9 @@ def quick_add_absences():
     unit_id, err = _unit_gate(conn, data.get('unit_id'))
     if err:
         return err
-    now = time.monotonic()
-    wait = QUICK_ADD_COOLDOWN - (now - _QUICK_ADD_LAST.get(user['id'], -QUICK_ADD_COOLDOWN))
-    if wait > 0:
-        return jsonify({'error': 'One moment, still reading the last one.'}), 429, {'Retry-After': str(int(wait) + 1)}
-    _QUICK_ADD_LAST[user['id']] = now
+    busy = _claude_cooldown(user)
+    if busy:
+        return busy
     ids = list(subtree_ids(conn, unit_id))
     roster = [dict(r) for r in conn.execute(
         'SELECT id, rank, last, first FROM personnel WHERE unit_id = ANY(%s) ORDER BY last, first', (ids,))]
@@ -5131,6 +5142,85 @@ def mark_check(check_id):
     # The report too: it is copied straight after a mark, and must include it.
     return jsonify({'check': payload['check'], 'report': payload['report'],
                     'entries': [e for e in payload['entries'] if e['person_id'] in wanted]})
+
+
+# Quick mark: a pasted list, or a photo of one, read by Claude into who on this
+# check it says is accounted for (rule: quick_mark.py). Writes nothing: the
+# client marks the matches through .../marks. Same switch and the same payer as
+# quick add. The photo goes to Claude and is not stored or logged here.
+QUICK_MARK_TIMEOUT = 26     # a photo takes longer than a sentence; still under gunicorn's 30 s
+
+
+def _quick_mark_image(raw):
+    """(base64 JPEG or '', None), or (None, error message)."""
+    if raw is None or raw == '':
+        return '', None
+    if not isinstance(raw, str) or len(raw) > quick_mark.MAX_IMAGE_BYTES * 4 // 3 + 4:
+        return None, 'That photo is too large.'
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except (binascii.Error, ValueError):
+        data = b''
+    return (raw, None) if data.startswith(b'\xff\xd8\xff') else (None, 'That photo could not be read. Send a JPEG.')
+
+
+@app.route('/api/checks/<int:check_id>/read-list', methods=['POST'])
+@attached_required
+def read_check_list(check_id):
+    user = g.current_user
+    if not _quick_add_on(user):
+        return jsonify({'error': 'Not found'}), 404
+    # A body with no Content-Length is refused with an oversized one: reading
+    # it to find out how long it is would be the thing this guards against.
+    if request.content_length is None or \
+            request.content_length > quick_mark.MAX_IMAGE_BYTES * 4 // 3 + 8 * quick_mark.MAX_TEXT:
+        return jsonify({'error': 'That is too large to read. Try a smaller photo.'}), 413
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    text = data.get('text') or ''
+    if not isinstance(text, str) or len(text) > quick_mark.MAX_TEXT:
+        return jsonify({'error': f'Keep the list under {quick_mark.MAX_TEXT} characters.'}), 400
+    text = text.strip()
+    image, bad = _quick_mark_image(data.get('image'))
+    if bad:
+        return jsonify({'error': bad}), 400
+    if not text and not image:
+        return jsonify({'error': 'Paste a list or add a photo first.'}), 400
+    conn = get_db()
+    # No row lock: this answer takes many seconds and must hold up nobody's marks.
+    check = _check_row(conn, check_id)
+    if not check:
+        return jsonify({'error': 'Not found'}), 404
+    if check['closed_at'] != '':
+        return jsonify({'error': 'check_closed', 'message': 'This check is closed.'}), 409
+    mine = current_subtree()
+    people = [dict(r) for r in conn.execute(
+        'SELECT person_id, unit_id, rank, last, first FROM accountability_entries '
+        'WHERE check_id = %s ORDER BY last, first, person_id', (check_id,)) if r['unit_id'] in mine]
+    if not people:
+        return jsonify({'error': 'Nobody on this check yet.'}), 400
+    busy = _claude_cooldown(user)
+    if busy:
+        return busy
+    try:
+        reply = _ask_claude(quick_mark.build_request(text, image, people),
+                            timeout=QUICK_MARK_TIMEOUT, beta=quick_mark.BETA)
+    except (URLError, OSError, ValueError) as exc:
+        app.logger.warning('quick mark: Claude call failed for user %s: %s', user['id'], exc)
+        slow = isinstance(exc, TimeoutError) or isinstance(getattr(exc, 'reason', None), TimeoutError)
+        return jsonify({'error': 'That took too long to read. Try a shorter list, or one page at a time.' if slow
+                        else 'Could not reach Claude. Try again, or mark them by hand.'}), 503
+    found = quick_mark.read_matches(reply, people)
+    usage = reply.get('usage') if isinstance(reply, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+    app.logger.info('quick mark: user %s check %s %s -> %s matched, %s to check, stop %s (%s in / %s out tokens)',
+                    user['id'], check_id, 'photo' if image else 'text',
+                    len(found['matched']) if found else 'no answer', len(found['check']) if found else '-',
+                    reply.get('stop_reason') if isinstance(reply, dict) else None,
+                    usage.get('input_tokens'), usage.get('output_tokens'))
+    if found is None:
+        return jsonify({'error': 'Claude could not read that. Try again, or mark them by hand.'}), 503
+    return jsonify(found)
 
 
 @app.route('/api/checks/<int:check_id>/close', methods=['POST'])

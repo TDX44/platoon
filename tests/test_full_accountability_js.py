@@ -56,6 +56,8 @@ HOSTILE_SUMMARY = dict(SUMMARY, id='7);alert(3);//', title='<img src=z>', unit_n
 
 DRIVER = r'''
 const order = new Map(ORDER);
+const entryOf = pid => ENTRIES.find(e => e.person_id === pid);
+const HOSTILE_PENDING = Object.assign({}, HOSTILE[0], { result: 'pending', unit_name: '<script>x</script>' });
 const ids = groups => groups.map(g => [g.unit_id, g.entries.map(e => e.person_id)]);
 console.log(JSON.stringify({
   stamp: fullAccStamp('2026-12-27 14:05:00'),
@@ -86,6 +88,17 @@ console.log(JSON.stringify({
   bannerTwo: fullAccBannerHtml([SUMMARY, Object.assign({}, SUMMARY, { id: 8 })]),
   bannerNone: fullAccBannerHtml([]),
   bannerHostile: fullAccBannerHtml([HOSTILE_SUMMARY]),
+  qmSort: (s => [s.mark, s.already, s.help].map(l => l.map(e => e.person_id)).concat(s.gone))(
+    quickMarkSort([10, 11, 12, 13, 999], entryOf)),
+  qmDone: quickMarkResultHtml({ matched: [10, 11, 12, 13], saved: [12, 10], already: [11], check: [
+    { written: 'Zedd, B', why: 'unsure', candidates: [10] },
+    { written: 'Vance?', why: 'ambiguous', candidates: [14, 13, 11] },
+    { written: 'Nobody', why: 'no_match', candidates: [] }] }, entryOf, true),
+  qmFailed: quickMarkResultHtml({ matched: [10, 14], saved: [], check: [], failed: true }, entryOf, false),
+  qmNone: quickMarkResultHtml({ matched: [], saved: [], check: [] }, entryOf, false),
+  qmUndone: quickMarkResultHtml({ matched: [10], saved: [10], check: [], undone: true }, entryOf, false),
+  qmHostile: quickMarkResultHtml({ matched: ['1);alert(1);//'], saved: ['1);alert(1);//'], check: [
+    { written: '<img src=x>', why: '<b>x</b>', candidates: ['1);alert(1);//'] }] }, () => HOSTILE_PENDING, true),
   homeQuiet: homeStatusHtml({ id: 1 }, 10, { present: 5, unaccounted: 2 }, 'Sunday 27 Dec'),
   homeLive: homeStatusHtml({ id: 1 }, 10, { present: 5, unaccounted: 2 }, 'Sunday 27 Dec', SUMMARY),
   homeLiveHostile: homeStatusHtml({ id: 1 }, 10, null, 'x', { counts: { total: '<b>', accounted: '1);alert(4)' } }),
@@ -120,13 +133,15 @@ def render(src, node):
         const(src, 'FULLACC_RESULTS'),
         const(src, 'FULLACC_METHODS'),
         const(src, 'FULLACC_FILTERS'),
+        extract(src, r'const QUICK_MARK_WHY = \{.*?\};', 'QUICK_MARK_WHY'),
         extract(src, r'const FULLACC_EMPTY = \{.*?\};', 'FULLACC_EMPTY'),
     ]
     for name in ('escapeHtml', 'rankSort', 'formatDateShort', 'isKnownStatus', 'statusLabel',
                  'statusClass', 'dashPill', 'lastFirst', 'fullAccStamp', 'fullAccTally',
                  'fullAccCountOf', 'fullAccMatches', 'fullAccFilterCounts', 'fullAccGroups', 'fullAccStatusHtml',
                  'fullAccResultHtml', 'fullAccRowHtml', 'fullAccRowsHtml', 'fullAccProgressHtml',
-                 'fullAccCheckName', 'fullAccSummaryHtml', 'fullAccBannerHtml', 'homeStatusHtml'):
+                 'fullAccCheckName', 'fullAccSummaryHtml', 'fullAccBannerHtml', 'homeStatusHtml',
+                 'quickMarkSort', 'quickMarkNames', 'quickMarkResultHtml'):
         parts.append(fn(src, name))
     parts.append(DRIVER)
     path = os.path.join(tempfile.mkdtemp(), 'fullacc.js')
@@ -209,13 +224,13 @@ def test_empty_states(out):
 
 
 def test_server_strings_are_never_code(out):
-    for key in ('rowsHostile', 'summaryHostile', 'bannerHostile', 'homeLiveHostile'):
+    for key in ('rowsHostile', 'summaryHostile', 'bannerHostile', 'homeLiveHostile', 'qmHostile'):
         html = out[key]
         for bad in ('<img', '<script', '<b>', '<i>', '<u>', '<svg'):
             assert bad not in html, f'{key}: {bad!r} reached the page: {html}'
     # Every onclick carries a number (or a fixed word), never a server string.
     for key in ('rowsOpen', 'rowsHostile', 'summary', 'summaryHostile', 'banner',
-                'bannerHostile', 'homeLive'):
+                'bannerHostile', 'homeLive', 'qmDone', 'qmHostile', 'qmFailed'):
         for call in re.findall(r'onclick="([^"]*)"', out[key]):
             assert re.fullmatch(r"[A-Za-z]+\((true, )?(\d+|NaN)?(,'\w+')?\)", call), f'{key}: {call}'
         for k in re.findall(r'data-k="([^"]*)"', out[key]):
@@ -251,6 +266,25 @@ def test_home_card_links_to_it(out):
     assert 'Full accountability in progress' in live and '82 of 120' in live, live
 
 
+def test_quick_mark(out):
+    # Only the unanswered are marked: never over "Needs help", never again over
+    # an accounted one, and nobody who has left the check.
+    assert out['qmSort'] == [[10, 12], [11], [13], 1], out['qmSort']
+    h = out['qmDone']
+    assert '2 marked accounted for' in h and 'SPC Zed, A; PFC Xu, A' in h and 'quickMarkUndo()' in h, h
+    assert '1 already accounted for:</strong> SGT Yan, A' in h and 'Left as Needs help:</strong> SFC Wolf, A' in h, h
+    # What is left to settle: a button for each person it may be who still
+    # needs an answer, and none for one who has it or for a name nobody has.
+    assert 'Not marked: 3 to check' in h and 'Mark SPC Zed, A' in h and 'quickMarkOne(14)' in h, h
+    assert 'quickMarkOne(13)' not in h and 'quickMarkOne(11)' not in h and h.count('quickMarkOne(') == 2, h
+    assert 'No one on this check by that name.' in h, h
+    # A save that failed never reads as done.
+    f = out['qmFailed']
+    assert '2 found, not marked yet' in f and 'marked accounted for' not in f and 'quickMarkSave()' in f, f
+    assert 'No names could be read' in out['qmNone'], out['qmNone']
+    assert 'Undone.' in out['qmUndone'] and 'marked accounted' not in out['qmUndone'], out['qmUndone']
+
+
 def test_wiring(src):
     """The page is a route, a nav entry, a search result and a More entry."""
     assert "parts[1] === 'full-accountability'" in src
@@ -261,6 +295,8 @@ def test_wiring(src):
     # the question must not turn "still pending" into whatever is there now.
     assert "seen_result: 'pending' }" in fn(src, 'fullAccBulkFormation')
     assert '{ seen_result: e.result, ...m }' in fn(src, 'fullAccSendMarks')
+    assert 'fa-bulk quick-add-entry" data-k="list" onclick="openQuickMark()"' in src, 'hidden where Claude is off'
+    assert 'quickMarkModal: () => closeQuickMark()' in src
     assert 'fullAccMarkModal: () => closeFullAccMark()' in src
     assert 'html = fullAccBannerHtml(fullAccBannerFor(' in src
 
@@ -279,6 +315,7 @@ def main():
     test_server_strings_are_never_code(out)
     test_progress_summary_banner(out)
     test_home_card_links_to_it(out)
+    test_quick_mark(out)
     test_wiring(src)
     print('ok')
 
