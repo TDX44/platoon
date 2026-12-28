@@ -8225,14 +8225,17 @@ function fullAccEntry(pid) {
 }
 
 // Merge the server's answer (the summary and the changed entries) and redraw.
-// The report text is not in it, so a fresh read follows shortly. done: what to
-// say once it is saved, with an Undo that puts every mark back as it was.
+// The report comes with it, so Copy report never hands over the text from before
+// this mark. done: what to say once it is saved, with an Undo that puts every
+// mark back as it was.
 async function fullAccSendMarks(marks, done = '') {
   if (!fullAcc.check || !marks.length) return false;
   const id = fullAcc.check.check.id;
   // What this leader was looking at, so a tap on a list a few seconds old
   // cannot replace another leader's "Needs help" unseen (409 mark_changed).
-  marks = marks.map(m => { const e = fullAccEntry(m.person_id); return e ? { ...m, seen_result: e.result } : m; });
+  // A caller that asked first says what it asked about: a poll may have
+  // redrawn the list behind the question.
+  marks = marks.map(m => { const e = fullAccEntry(m.person_id); return e ? { seen_result: e.result, ...m } : m; });
   const before = marks.map(m => fullAccEntry(m.person_id)).filter(Boolean)
     .map(e => ({ person_id: Number(e.person_id), result: e.result, method: e.method || '', note: e.note || '' }));
   const saved = new Map();
@@ -8249,6 +8252,7 @@ async function fullAccSendMarks(marks, done = '') {
       if (res && res.status === 409 && res.error === 'mark_changed') {
         const now = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
         fullAcc.check.entries = fullAcc.check.entries.map(e => now.get(Number(e.person_id)) || e);
+        fullAcc.check.report = res.report;
         const [e] = now.values();
         const open = fullAcc.markPid != null && now.get(fullAcc.markPid);
         if (open) fullAccDrawMark(open);
@@ -8265,6 +8269,7 @@ async function fullAccSendMarks(marks, done = '') {
       }
       if (!res || !res.check) { ok = false; break; }
       fullAcc.check.check = res.check;
+      fullAcc.check.report = res.report;
       const changed = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
       changed.forEach((e, p) => saved.set(p, e));
       fullAcc.check.entries = fullAcc.check.entries.map(e => changed.get(Number(e.person_id)) || e);
@@ -8403,8 +8408,14 @@ async function fullAccBulkFormation() {
     `Everyone still pending here who is marked present on today\u2019s roster. They are recorded as seen at formation. Anyone not marked today still has to be reached.`,
     `Mark ${list.length}`, { danger: false });
   if (!ok) return;
-  await fullAccSendMarks(list.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '' })),
-    `${list.length} marked accounted for.`);
+  // Another leader may have reached some of them while the question was up:
+  // their answer stands, and only the ones still pending are marked.
+  const still = list.map(e => fullAccEntry(e.person_id)).filter(e => e && e.result === 'pending');
+  const kept = list.length - still.length;
+  const left = kept ? ` ${kept} changed by another leader ${kept === 1 ? 'was' : 'were'} left alone.` : '';
+  if (!still.length) { showToast(`Nobody marked.${left}`, 'info'); return; }
+  await fullAccSendMarks(still.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '', seen_result: 'pending' })),
+    `${still.length} marked accounted for.${left}`);
 }
 
 function fullAccCopyReport(btn) {
@@ -10731,9 +10742,13 @@ function rpOpen(event, fromId, toId, which) {
   window.addEventListener('resize', rpClose);
 }
 
-// Page scroll closes the popover; scrolling inside it must not.
+// The field scrolling away closes the popover. Not every scroll event does:
+// focusing the field may have scrolled it into view just before this opened,
+// and that event arrives a frame later with the field already where it is.
 function rpScroll(e) {
-  if (rp && !rp.pop.contains(e.target)) rpClose();
+  if (!rp || rp.pop.contains(e.target)) return;
+  const r = rp.anchor.getBoundingClientRect();
+  if (Math.abs(r.top - rp.at.top) > 2 || Math.abs(r.left - rp.at.left) > 2) rpClose();
 }
 
 function rpClose() {
@@ -10853,8 +10868,8 @@ document.addEventListener('keydown', e => {
 }, true);
 
 function rpPosition() {
+  const r = rp.at = rp.anchor.getBoundingClientRect();
   if (RP_TOUCH) return; // sheet is positioned by CSS
-  const r = rp.anchor.getBoundingClientRect();
   const w = rp.pop.offsetWidth, h = rp.pop.offsetHeight;
   const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
   const below = r.bottom + 6;

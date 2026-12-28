@@ -136,7 +136,24 @@ def check_date_picker(page):
     page.keyboard.press('Escape')
     assert page.locator('.rp-pop').count() == 0 and page.evaluate(OPEN) == ['dutyModal'], \
         'Escape must close the calendar, not the modal under it'
-    page.evaluate("document.getElementById('dutyModal').classList.remove('active')")
+    # Focusing a field can scroll it into view, and that scroll event lands a
+    # frame after the calendar opened: only the field really moving closes it.
+    page.evaluate("""() => {
+      document.body.style.minHeight = '3000px';
+      window.scrollTo(0, 40);
+      document.getElementById('dutyDate').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    }""")
+    page.wait_for_timeout(100)
+    assert page.locator('.rp-pop').count() == 1, 'a late scroll event closed the calendar that had just opened'
+    page.evaluate("""() => {
+      document.getElementById('dutyDate').style.marginTop = '60px';
+      document.dispatchEvent(new Event('scroll'));
+    }""")
+    assert page.locator('.rp-pop').count() == 0, 'the calendar stayed behind when its field moved'
+    page.evaluate("""() => {
+      document.getElementById('dutyDate').style.marginTop = document.body.style.minHeight = '';
+      document.getElementById('dutyModal').classList.remove('active');
+    }""")
 
 
 def main():

@@ -5112,6 +5112,7 @@ def mark_check(check_id):
     if changed:
         payload = _check_payload(conn, check)
         return jsonify({'error': 'mark_changed', 'message': 'Another leader has changed this since.',
+                        'report': payload['report'],
                         'entries': [e for e in payload['entries'] if e['person_id'] in changed]}), 409
     user, stamp = g.current_user['username'], app_stamp()
     # Person-id order, the same order the sync locks in, so two writers
@@ -5127,7 +5128,8 @@ def mark_check(check_id):
     log_action('CHECK_MARK', f'{check["title"] or check["unit_name"]}: {", ".join(names)}{more}', check['unit_id'])
     payload = _check_payload(conn, check)
     wanted = set(pids)
-    return jsonify({'check': payload['check'],
+    # The report too: it is copied straight after a mark, and must include it.
+    return jsonify({'check': payload['check'], 'report': payload['report'],
                     'entries': [e for e in payload['entries'] if e['person_id'] in wanted]})
 
 

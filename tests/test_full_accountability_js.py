@@ -257,6 +257,10 @@ def test_wiring(src):
     assert src.count("openFullAcc(false, route.sub)") == 3, 'routeAfterLogin + both popstate branches'
     assert 'data-nav="fullacc"' in src and "c.contains('fullacc-active') ? 'fullacc'" in src
     assert "label: 'Full accountability'" in src
+    # The bulk button asks first, so it says what it asked about: a poll behind
+    # the question must not turn "still pending" into whatever is there now.
+    assert "seen_result: 'pending' }" in fn(src, 'fullAccBulkFormation')
+    assert '{ seen_result: e.result, ...m }' in fn(src, 'fullAccSendMarks')
     assert 'fullAccMarkModal: () => closeFullAccMark()' in src
     assert 'html = fullAccBannerHtml(fullAccBannerFor(' in src
 

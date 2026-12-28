@@ -199,6 +199,8 @@ def check_flow():
         {'person_id': sq_noform, 'result': 'unreached'}]})
     assert r.status_code == 200, r.get_json()
     assert r.get_json()['check']['counts'] == {'total': 4, 'accounted': 2, 'help': 1, 'unreached': 1, 'pending': 0}
+    # Copied straight after the mark, the report has to include it.
+    assert 'NEEDS ASSISTANCE 1' in r.get_json()['report'] and 'flat tire' in r.get_json()['report']
     # A tap on a stale list does not replace a result its sender never saw,
     # and the whole batch is refused; one that matches goes through.
     r = c.post(f'/api/checks/{cid}/marks', json={'marks': [
@@ -207,6 +209,7 @@ def check_flow():
     got = r.get_json()
     assert r.status_code == 409 and got['error'] == 'mark_changed', got
     assert [(e['person_id'], e['result'], e['note']) for e in got['entries']] == [(plt_leave, 'help', 'flat tire')]
+    assert 'NEEDS ASSISTANCE 1' in got['report'], got['report']
     body = {e['person_id']: e for e in c.get(f'/api/checks/{cid}').get_json()['entries']}
     assert body[plt_leave]['result'] == 'help' and body[sq_noform]['result'] == 'unreached'
     assert c.post(f'/api/checks/{cid}/marks', json={'marks': [

@@ -154,13 +154,14 @@ One to 500 marks in one transaction. `result` one of the four, `method` one of
 the methods or empty (forced empty for `pending`), `note` trimmed, ≤ 200
 chars (`pending` clears it). A mark may also carry `seen_result`, the result
 its sender was looking at; if any of them differs from what is stored, nothing
-is written and the answer is 409 `{error: 'mark_changed', message, entries:
-[Entry]}` with the entries that changed, so a tap on a list seconds old cannot
+is written and the answer is 409 `{error: 'mark_changed', message, report,
+entries: [Entry]}` with the entries that changed, so a tap on a list seconds old cannot
 replace another leader's "needs help" unseen. Without it the mark is not
 checked. Every person must have an entry on this check
 inside the caller's subtree, else the whole batch is refused (400 unknown
 person, 403 outside subtree). 409 `check_closed` on a closed check. Returns
-`{check: Summary, entries: [Entry]}` (the changed entries). Audit
+`{check: Summary, report: string, entries: [Entry]}` (the changed entries, and
+the report including them, so a copy straight after a mark is current). Audit
 `CHECK_MARK`, one row per request.
 
 ### `POST /api/checks/<id>/close`
