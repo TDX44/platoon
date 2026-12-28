@@ -4283,24 +4283,24 @@
     .dash-bottomnav { display: grid; }
     /* body.dash-active zeroes the body padding so the roster is full-bleed,
        which also drops the safe-area inset every other screen gets from it. */
-    .dash-header { padding: 8px 14px 0; gap: 6px; }
-    .dash-header-title { width: 100%; }
+    /* Two rows: the unit with Filters and More beside it, then what a leader
+       came to do. The title's 50% and a button's 45% never share a row. */
+    .dash-header { padding: 8px 14px 0; gap: 8px; position: relative; justify-content: flex-start; }
+    .dash-header-title { flex: 1 1 50%; min-width: 0; }
+    .dash-header-title:has(.dash-title-form:not([hidden])) { flex-basis: 100%; }
     .dash-title { font-size: 1.05em; }
+    .dash-asof { font-size: 0.78em; white-space: nowrap; }
     /* An Unaccounted row is one line on a phone: the section title already says
        it, so the row is just name, Set status and the tick. */
     .dash-row-needs { align-items: center; }
     .dash-main { display: contents; }
     .dash-rail { display: contents; }
     .dash-metrics { order: 1; margin: 6px 14px 0; }
-    /* One slim row: a square filter button on the left. The report is the
-       bottom nav's Reports. The filter controls drop down over the roster
-       rather than push it. */
-    #dashFiltersCard {
-      order: 2; margin: 8px 14px 0; padding: 0; background: none; border: none;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      position: relative;
-    }
-    #dashFiltersCard .dash-filters-details { position: static; }
+    /* A square button in the header (placeFilters() puts it there). Its panel
+       opens under it, over the roster, as wide as the page. */
+    #dashFiltersCard { flex: none; padding: 0; background: none; border: none; }
+    body:is(.directory-active, .availability-active, .fullacc-active, .lists-active, .units-active,
+      .settings-active, .audit-active, .soldier-active) .dash-header #dashFiltersCard { display: none; }
     #dashFiltersCard .dash-filters-details > summary {
       position: relative; margin: 0; width: 44px; height: 44px; padding: 0; justify-content: center;
       border: 1px solid var(--dash-border); border-radius: var(--cp-radius-lg);
@@ -4315,7 +4315,7 @@
     #dashFiltersCard .dash-filters-icon { display: block; width: 20px; height: 20px; }
     #dashFiltersCard .dash-filters-count { position: absolute; top: -6px; right: -6px; }
     #dashFiltersCard .dash-filters-panel {
-      position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 50;
+      position: absolute; left: 14px; right: 14px; margin-top: 6px; z-index: 60;
       background: var(--dash-card); border: 1px solid var(--dash-border);
       border-radius: var(--cp-radius-lg); box-shadow: var(--dash-shadow-lg); padding: 12px 14px;
     }
@@ -4335,7 +4335,7 @@
     .dash-metric-card { min-width: 0; }
     .dash-ring { display: none; }
     .dash-metric-card { padding: 6px 10px; min-height: 58px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; }
-    .dash-metric-card.has-ring { flex-direction: row; align-items: center; gap: 0; }
+    .dash-metric-card.has-ring { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0; }
     .dash-metric-num { font-size: 1.45em; }
     .dash-metric-card:not(.has-ring) .dash-metric-sub { display: none; }
     /* The ring is gone on a phone, so the accounted card leads with its count
@@ -4346,44 +4346,43 @@
     .metric-label-long { display: none; }
     .dash-row { grid-template-columns: 22px 42px minmax(0, 1fr) auto; padding: 11px 12px; }
     .dash-row-meta { display: none; }
-    /* Two fixed lines per row: the status pill under the name, then the
-       location and dates spanning the full width beneath. Heights are fixed
-       rather than min- so the taller line box of the RETURNING TODAY badge
-       cannot make one row 2px taller than its neighbours. */
-    .dash-row-mobiletop {
-      display: flex !important; align-items: center; gap: 6px; height: 1.6em;
-      margin-top: 2px; overflow: hidden;
+    /* One line under the name, the width of the row: status, dates, then the
+       note, which is the part that gives way. The height is fixed, so no
+       status makes its row taller than its neighbours. */
+    .dash-row { row-gap: 2px; }
+    .dash-row-mobileline {
+      display: flex !important; align-items: center; gap: 8px; grid-column: 3 / -1;
+      height: 1.8em; white-space: nowrap; overflow: hidden;
     }
-    .dash-row-mobiledetail {
-      display: block !important; grid-column: 3 / -1; height: 1.35em; margin-top: 1px;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
+    .dash-row-mobileline > * { flex: none; }
+    .dash-row-mobileline > .dash-row-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     /* The chevron alone is enough on a phone; the word costs the name column
        60px it needs more, and the menu still says what each item does. */
     .dash-row-menu-label { display: none; }
     .dash-row-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .dash-header-actions { width: 100%; justify-content: flex-end; }
-    /* Formation is the primary action. Reports has its own bottom-nav entry. */
-    .dash-header-actions { flex-wrap: nowrap; gap: 6px; }
+    /* More joins the title's row; the buttons share the one under it. Reports
+       has its own bottom-nav entry. */
+    .dash-header-actions { display: contents; }
     #dashReportBtn { display: none; }
-    .dash-header-actions > button { flex: 1; }
+    .dash-header-actions > button { flex: 1 1 45%; }
     .dash-header-actions .dash-btn,
     .dash-header-actions .dash-more > summary { font-size: 0.76em; padding: 9px 11px; min-height: 44px; }
-    /* The More button sits near the left screen edge on small screens, so a
-       right-aligned menu would hang off-screen — open it to the right instead. */
-    #dashMore .dash-more-menu { right: auto; left: 0; }
     /* .dash-rail is display:contents here, so the 1240px rule giving rail cards
        flex: 1 1 300px would force a 300px height on them in the column layout. */
     .dash-rail > .dash-card { flex: none; }
   }
-  .dash-row-mobiletop,
-  .dash-row-mobiledetail { display: none; font-size: 0.78em; color: var(--dash-muted); }
+  .dash-row-mobileline { display: none; font-size: 0.78em; color: var(--dash-muted); }
+  .dash-row-mobileline .dash-pill, .dash-row-mobileline .dash-badge-returning { font-size: 0.92em; }
 
+  @media (max-width: 480px) {
+    /* Both do not fit here, and the badge already says when they are back. */
+    .dash-row-mobileline:has(.dash-badge-returning) .dash-row-dates { display: none; }
+  }
   @media (max-width: 380px) {
     /* On the narrowest phones the detail line gives up its indent and starts
        at the rank column instead — 50px is the difference between showing the
        return date and ellipsising it. */
-    .dash-row-mobiledetail { grid-column: 2 / -1; }
+    .dash-row-mobileline { grid-column: 2 / -1; }
     .btn-small { font-size: 0.74rem; }
     /* Labels are nowrap, so on the narrowest phones they have to shrink or
        they bleed into the neighbouring tab. */
@@ -6684,7 +6683,8 @@ function updateAsOf() {
   // reading the roster, wherever they happen to be standing.
   el.textContent = new Date().toLocaleString(undefined, {
     timeZone: APP_TZ,
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
+    ...(PHONE_LAYOUT.matches ? {} : { year: 'numeric' })   // beside two buttons there
   });
 }
 async function dashCopyReport() {
@@ -10442,20 +10442,13 @@ function dashRowMenu(p, items) {
   return `<details class="dash-row-menu"><summary aria-label="Update ${escapeHtml(personLabel(p))}"><span class="dash-row-menu-label">Update</span>&#9662;</summary><div class="dash-more-menu">${buttons}</div></details>`;
 }
 
-// Phone layout is two lines: the status pill under the name, then the
-// location/dates on their own full-width line beneath the whole row — which is
-// why the detail is a direct grid child of .dash-row and not nested in the name
-// column, where it had to wrap or be truncated. Both are always emitted, even
-// empty, so every row is exactly the same height whatever the status.
-// Arguments are already-escaped HTML, same contract as the row builders.
-function dashMobileTop(top) {
-  return `<div class="dash-row-mobiletop">${top}</div>`;
+// The phone's one line under the name: status, dates, then the note, cut short
+// if it must be. A direct grid child of .dash-row, so it runs the width of the
+// row instead of the name column's. Arguments are already-escaped HTML, same
+// contract as the row builders.
+function dashMobileLine(status, dates = '', note = '', extra = '') {
+  return `<div class="dash-row-mobileline">${status}${dates ? `<span class="dash-row-dates">${dates}</span>` : ''}${extra}${note ? `<span class="dash-row-note">${note}</span>` : ''}</div>`;
 }
-function dashMobileDetail(parts) {
-  const detail = (Array.isArray(parts) ? parts : [parts]).filter(Boolean).join(' &middot; ');
-  return `<div class="dash-row-mobiledetail">${detail}</div>`;
-}
-
 
 // The ✓ on an Unaccounted or Late row. The word shows where there is room.
 function dashTick(p, action, title) {
@@ -10483,7 +10476,7 @@ function dashPresentRow(p) {
   return `<div class="dash-row">
     ${dashCheckbox(p)}
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
-    <div>${dashName(p, i)}${dashMobileTop(dashPill('present'))}</div>
+    <div>${dashName(p, i)}</div>
     <div class="dash-row-meta"><span>${dashPill('present')}</span></div>
     <div class="dash-row-actions">${dashRowMenu(p, [
       ['View profile', `openProfile(${i})`],
@@ -10491,6 +10484,7 @@ function dashPresentRow(p) {
       ['Set status…', `openTdyLeave(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
+    ${dashMobileLine(dashPill('present'))}
   </div>`;
 }
 
@@ -10522,7 +10516,7 @@ function dashAwayRow(p, todayStr) {
   return `<div class="dash-row">
     ${dashCheckbox(p)}
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
-    <div>${dashName(p, i)}${dashMobileTop(dashPill(p.status) + returning)}</div>
+    <div>${dashName(p, i)}</div>
     <div class="dash-row-meta">${meta}</div>
     <div class="dash-row-actions">${p.status === 'late' ? dashTick(p, `markPresent(${i}, event)`, 'Arrived: mark present') : ''}${dashRowMenu(p, [
       ['View profile', `openProfile(${i})`],
@@ -10530,7 +10524,7 @@ function dashAwayRow(p, todayStr) {
       ['Edit status…', `openUpdateStatus(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
-    ${dashMobileDetail([dateRange, escapeHtml(p.notes || '')])}
+    ${dashMobileLine(dashPill(p.status), dateRange, escapeHtml(p.notes || ''), returning)}
   </div>`;
 }
 
@@ -10538,16 +10532,16 @@ function dashSchedRow(p) {
   const i = personnel.indexOf(p);
   const labels = STATUS_LABELS;
   const events = scheduledEventsFor(p);
-  const eventLines = events.map(event => {
+  const eventWhen = events.map(event => {
     const dateRange = rosterDateRange(event.from_date, event.to_date);
-    const notes = event.notes ? ` · ${escapeHtml(event.notes)}` : '';
-    return `${labels[event.status] || escapeHtml(event.status || '')}${dateRange ? ` ${dateRange}` : ''}${notes}`;
+    return `${labels[event.status] || escapeHtml(event.status || '')}${dateRange ? ` ${dateRange}` : ''}`;
   });
+  const eventLines = events.map((event, n) => eventWhen[n] + (event.notes ? ` · ${escapeHtml(event.notes)}` : ''));
   const now = isUnaccounted(p) ? 'Unaccounted' : statusLabel(p.status);
   return `<div class="dash-row">
     ${dashCheckbox(p)}
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
-    <div>${dashName(p, i)}${dashMobileTop(`<span class="dash-pill p-sched">${events.length} Scheduled</span>`)}</div>
+    <div>${dashName(p, i)}</div>
     <div class="dash-row-meta">
       <span><span class="dash-pill p-sched">${events.length} Scheduled</span> <span style="font-style:italic;">Now: ${now}</span></span>
       ${eventLines.map(l => `<span>${l}</span>`).join('')}
@@ -10557,7 +10551,7 @@ function dashSchedRow(p) {
       p.status === 'present' ? ['Set status…', `openTdyLeave(${i})`] : ['Edit status…', `openUpdateStatus(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
-    ${dashMobileDetail(eventLines[0] + (eventLines.length > 1 ? ` (+${eventLines.length - 1} more)` : ''))}
+    ${dashMobileLine(`<span class="dash-pill p-sched">${events.length} Scheduled</span>`, eventWhen[0], escapeHtml((events[0] && events[0].notes) || ''))}
   </div>`;
 }
 
@@ -12186,6 +12180,19 @@ function fallbackCopy(text, btn, idleLabel = 'Copy to Clipboard') {
   setTimeout(() => btn.textContent = idleLabel, 1500);
 }
 function closeReport() { document.getElementById('reportModal').classList.remove('active'); }
+
+// The roster's filters are a card in the rail on a desktop and a button beside
+// the unit's name on a phone: one set of controls, moved between the two.
+const PHONE_LAYOUT = matchMedia('(max-width: 900px)');
+function placeFilters() {
+  const card = document.getElementById('dashFiltersCard');
+  const actions = document.querySelector('.dash-header-actions');
+  const rail = document.querySelector('.dash-rail');
+  if (!card || !actions || !rail) return;
+  if (PHONE_LAYOUT.matches) actions.before(card); else rail.appendChild(card);
+}
+placeFilters();
+PHONE_LAYOUT.addEventListener('change', placeFilters);
 
 // ─── Top bar: search, theme, account menu ───
 // One element, #appTopbar, shared by the home screen and the dashboard;
