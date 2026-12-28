@@ -73,6 +73,7 @@ python tests/test_native_signin.py    # the old iOS web-view app (until 2027-03-
 python tests/test_quick_add.py        # quick add: the org gate, roster scoping, writes nothing, 429/503
 python tests/test_last_route_js.py    # a cold start at / returns to the page the user left
 python tests/test_full_accountability.py # the 100% check: snapshot, gates, marks, close, backup
+python tests/test_quick_mark.py       # quick mark: which written names are safe to mark, the gate, what is sent
 python tests/test_full_accountability_js.py # its page's filters, grouping, rows and escaping, under node
 python tests/test_shared_components_js.py # modals, toasts, confirm, date picker keyboard, api() failures
 python tests/test_settings_usability.py # settings and navigation: failed saves, confirms, active tab
@@ -576,6 +577,20 @@ are a snapshot (`_sync_check()`: newcomers added, unmarked leavers dropped,
 rank/name/status refreshed) on every read while open, frozen at close.
 Backed up as `accountability_checks` with nested `entries`. Web page
 `/<unit>/full-accountability`. Tests: `tests/test_full_accountability.py`.
+
+**Quick mark** ("Mark from a photo or list" on an open check): `POST
+/api/checks/<id>/read-list` (`text` and/or `image`, a base64 JPEG up to 3 MB)
+sends the list and the caller's own entries (id, rank, name) to Claude and
+**writes nothing**; the client marks the matches at once through `.../marks`,
+never over `help`, and shows who was marked (with Undo) and what is left to
+settle. **`quick_mark.py`** is the rule, pure like `quick_add.py`, but on
+`claude-opus-5-6` with structured output, because a misread name is a false
+report. Claude must say what was *written* beside each match, and `_judge()`
+checks that against the names on the check: a name that is not theirs, or that
+fits two people, comes back in `check` with `candidates`, never in `matched`.
+A refusal or a cut-short answer is a 503, never an empty list. Same switch as
+Quick add (`QUICK_ADD_ROOTS`, 404 when off), same cooldown; the photo is
+neither stored nor logged. Tests: `tests/test_quick_mark.py`.
 
 ### Duty rotation
 
