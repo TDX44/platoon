@@ -2256,8 +2256,21 @@
   .unit-row-main { flex: 1; min-width: 0; }
   .unit-row-name { font-weight: 600; }
   .unit-row-meta { font-size: 0.82em; color: var(--cp-text-weak); }
+  .unit-row { margin-left: calc(var(--depth, 0) * 22px); }
   .unit-row-form { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; margin-top: 8px; }
-  .unit-row-form input, .unit-row-form select { flex: 1; min-width: 120px; }
+  .unit-row-form input, .unit-row-form select {
+    flex: 1; min-width: 120px; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 0.9em;
+    background: var(--cp-input); color: var(--cp-text);
+    border: 1px solid var(--cp-border); border-radius: var(--cp-radius);
+  }
+  /* The name gets the whole width of a phone and the buttons a line of their
+     own: beside each other, a long unit name broke one word to a line. */
+  @media (max-width: 700px) {
+    .unit-row { margin-left: calc(var(--depth, 0) * 12px); }
+    .unit-row-main { flex: 1 0 100%; }
+    .unit-row-form input { flex-basis: 100%; }
+    .unit-row .unit-chip-user { min-height: 44px; }
+  }
   /* Access reads off the row, so the chips live in it: they wrap, they never
      set a width, and every control in one is a real tap target. */
   .unit-row-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -2352,6 +2365,8 @@
     padding: 3px; box-sizing: border-box;
     border: 1px solid var(--cp-hairline); border-radius: 6px;
   }
+  /* A line of text straight in a card, with no row to give it the gutter. */
+  .settings-cards .soldier-card > .settings-row-hint { padding: 0 18px 12px; }
   .settings-row-nav .settings-row-text,
   .settings-row-nav .settings-row-label,
   .settings-row-nav .settings-row-hint { display: block; }
@@ -2402,17 +2417,20 @@
   }
   .switch.on { background: var(--theme_action, #1b61c9); border-color: transparent; }
   .switch.on .switch-knob { transform: translateX(20px); }
+  /* 32px to look at, 44px to hit. */
+  .switch::after { content: ''; position: absolute; inset: -7px -4px; }
   .switch:focus-visible { outline: 2px solid var(--theme_action, #1b61c9); outline-offset: 2px; }
   @media (max-width: 900px) {
     /* On a phone the row stacks, and a right-aligned control ends up floating
        under the hint with a gap; full width reads as part of the row. */
     .settings-select { margin-left: 0; width: 100%; }
+    .settings-row .dash-btn { min-height: 44px; min-width: 44px; }
   }
   /* ── Settings: the heading over every section ── */
   .settings-head { margin: 4px 0 18px; max-width: 1100px; }
   .settings-scope {
     font-size: 0.7em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--cp-faint); overflow-wrap: anywhere;
+    color: var(--cp-muted); overflow-wrap: anywhere;
   }
   .settings-head h2 { font-size: 1.45em; margin: 4px 0 2px; color: var(--cp-text-strong); }
   .settings-lead { color: var(--cp-muted); font-size: 0.88em; margin: 0; line-height: 1.45; }
@@ -2586,6 +2604,23 @@
   }
   .audit-filters .directory-search { margin-left: 0; }
   .audit-details-cell { white-space: normal; min-width: 260px; color: var(--cp-text-weak); }
+  @media (max-width: 700px) {
+    /* Four columns do not fit: each entry is who and when, then what. */
+    .audit-filters .directory-search { flex: 1 1 100%; max-width: none; min-height: 44px; }
+    .audit-filters select { flex: 1 1 0; min-width: 0; min-height: 44px; }
+    .audit-view .directory-table thead { display: none; }
+    .audit-view .directory-table, .audit-view .directory-table tbody { display: block; }
+    .audit-view .directory-table tr {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 12px;
+      border-bottom: 1px solid var(--cp-hairline); cursor: default;
+    }
+    .audit-view .directory-table tr:last-child { border-bottom: none; }
+    .audit-view .directory-table td { padding: 0; border: none; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    .audit-view .directory-table td:nth-child(1) { grid-column: 2; grid-row: 1; color: var(--cp-muted); }
+    .audit-view .directory-table td:nth-child(2) { grid-column: 1; grid-row: 1; }
+    .audit-view .directory-table td:nth-child(n+3), .audit-view .directory-table td[colspan] { grid-column: 1 / -1; grid-row: auto; }
+    .audit-view .audit-pager button { width: 44px; height: 44px; }
+  }
   .audit-pager {
     display: flex; align-items: center; justify-content: flex-end; gap: 14px;
     padding: 12px 2px; font-size: 0.85em; color: var(--cp-muted);
@@ -2600,6 +2635,9 @@
   .audit-pager button:disabled { opacity: 0.4; cursor: default; }
 
   .tdy-list-hint { color: var(--cp-muted); font-size: 0.85em; margin: -6px 0 12px; }
+  /* A link inside a sentence: the padding is tap room and must not push the lines apart. */
+  .hint-link { padding: 12px 0; margin: -12px 0; background: none; border: none; cursor: pointer; font: inherit; font-weight: 600; color: var(--cp-accent); text-decoration: underline; text-align: left; }
+  .hint-link:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
   .list-sort-actions { display: flex; gap: 8px; margin-left: auto; }
   .list-table td.list-check,
   .list-table th.list-check { width: 1%; padding-right: 0; }
@@ -2635,6 +2673,25 @@
   .list-actions button:disabled { opacity: 0.3; cursor: default; }
   .list-actions .list-remove { font-size: 1em; }
   .list-actions .list-remove:hover { border-color: var(--cp-red); color: var(--cp-red); }
+  @media (max-width: 700px) {
+    /* Name on one line, its four controls on the next at a size a thumb can
+       hit. No grip: rows cannot be dragged on a touch screen. */
+    .tdy-lists-view .list-grip { display: none; }
+    .tdy-lists-view .list-table, .tdy-lists-view .list-table thead, .tdy-lists-view .list-table tbody { display: block; }
+    .tdy-lists-view .list-table tr { display: grid; grid-template-columns: 44px auto minmax(0, 1fr); align-items: center; }
+    .tdy-lists-view .list-table th, .tdy-lists-view .list-table td { border-bottom: none; padding: 10px 6px; }
+    .tdy-lists-view .list-table tr { border-bottom: 1px solid var(--cp-hairline); }
+    .tdy-lists-view .list-table tbody tr:last-child { border-bottom: none; }
+    .tdy-lists-view .list-table .list-check, .tdy-lists-view .list-table .list-order { width: auto !important; }
+    .tdy-lists-view .list-table .list-check { text-align: center; }
+    .tdy-lists-view .list-table .list-check input { width: 20px !important; height: 20px; }
+    .tdy-lists-view .list-table .dir-name { white-space: normal; overflow-wrap: anywhere; }
+    .tdy-lists-view .list-table th.list-actions { display: none; }
+    .tdy-lists-view .list-table td.list-actions { grid-column: 1 / -1; width: auto; padding: 0 10px 10px; }
+    .tdy-lists-view .list-table td.dir-muted { grid-column: 1 / -1; padding: 14px 12px; white-space: normal; }
+    .tdy-lists-view .list-actions button { width: 44px; height: 44px; margin-left: 6px; font-size: 1.1em; }
+    .tdy-lists-view .soldier-tab { min-height: 44px; }
+  }
   .tdy-list-add { display: flex; gap: 8px; margin-top: 12px; max-width: 520px; }
   .tdy-list-add input {
     flex: 1; padding: 8px 12px; font-size: 0.88em;
@@ -4130,7 +4187,7 @@
        full-page view sat 14px closer to the edge than the roster it replaces.
        The roster's own children each carry this gutter; these need it too. */
     .soldier-view, .directory-view, .availability-view, .fullacc-view,
-    .tdy-lists-view, .audit-view, .settings-view { margin: 14px 14px 0; }
+    .tdy-lists-view, .audit-view, .units-view, .settings-view { margin: 14px 14px 0; }
     /* min-width:0 so the ring card cannot steal width from the other two and
        force their labels onto a second line. */
     .dash-metrics-primary { gap: 8px; grid-template-columns: 1.2fr 1fr 1fr; }
@@ -5795,12 +5852,12 @@ function clearDashFilters() {
 const SETTINGS_SECTIONS = {
   index:       { title: 'Settings', lead: 'Manage your account, the current unit, and your organization.' },
   profile:     { title: 'Profile', lead: 'Who you are signed in as, and how you sign in.' },
-  preferences: { title: 'Preferences', lead: 'How Platoon Manager looks on this device.' },
+  preferences: { title: 'Preferences', lead: 'How the app looks on this device, and the emails it sends you.' },
   billing:     { title: 'Billing', lead: 'Your plan, payment method and invoices.' },
   general:     { title: 'Logo', lead: 'This unit’s logo. Sub-units without one of their own use it too.' },
-  people:      { title: 'Leader accounts & invites', lead: 'Manage leaders who can sign in, their unit access, and invitation links. To move a leader to another unit, edit their account. Personnel records are in the Directory.' },
+  people:      { title: 'Leader accounts & invites', lead: 'Leaders who can sign in, and the units they can see. To move a leader to another unit, edit their account.' },
   timezone:    { title: 'Time zone', lead: 'The organization’s duty day: when the roster rolls over and absences start and end.' },
-  data:        { title: 'Backup & restore', lead: 'A full snapshot of everything you can reach, and putting one back.' },
+  data:        { title: 'Backup & restore', lead: 'Save a copy of your data to a file, or put one back.' },
 };
 let settingsSection = 'index';
 // Your account, not the unit: also on the account menu, and the page says so.
@@ -6039,6 +6096,13 @@ function timezoneSettingsRow(isOwner) {
 }
 
 async function saveOrgTimezone(zone) {
+  if (zone === APP_TZ) return;
+  const there = new Date().toLocaleString(undefined, {
+    timeZone: zone, weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+  });
+  if (!await confirmDialog(`Change the time zone to ${zone}?`,
+    `Every unit in the organization moves to that clock, where it is now ${there}. It decides when the roster rolls over and when absences start and end.`,
+    'Change time zone', { danger: false })) { renderSettings(); return; }
   const res = await api('PUT', `/settings?unit=${currentUnit.id}`, { timezone: zone });
   if (!res || res.error) {
     showToast(res && res.error ? res.error : 'Could not change the time zone.');
@@ -6049,6 +6113,7 @@ async function saveOrgTimezone(zone) {
   // Dates everywhere were rendered in the old zone; redraw from the roster up.
   await load();
   renderSettings();
+  showToast(`Time zone changed to ${APP_TZ}.`, 'success');
 }
 
 // A switch says what the setting IS. The button it replaces said what it would
@@ -6116,7 +6181,7 @@ function renderSettings() {
     // rebuilt on every keystroke, so only the lists are repainted.
     body = `
       <div class="access-page-top">
-        <p>${isOwner ? 'Manage leader access across your organization. Deactivation pauses app access; it does not cancel billing.' : 'You can edit leader access within your unit and its sub-units. Only an organization owner can deactivate, reactivate, or remove access.'}</p>
+        <p>${isOwner ? 'Deactivating a leader pauses their access; it does not cancel their billing.' : 'You can edit leaders in your unit and its sub-units. Only an owner can deactivate, reactivate or remove one.'}</p>
         <button class="dash-btn dash-btn-primary" onclick="openInviteModal()">Invite leader</button>
       </div>
       <section class="soldier-card access-accounts-card">
@@ -6142,7 +6207,7 @@ function renderSettings() {
     body = `
       <section class="soldier-card">
         <h3>Backup</h3>
-        ${settingsRow('Export backup', 'Full JSON snapshot of everything you can reach.', 'Export', 'exportBackup()')}
+        ${settingsRow('Export backup', 'Downloads one file with your unit and everything under it: people, absences, duty and reports.', 'Export', 'exportBackup()')}
         ${isOwner ? settingsRow('Restore from backup…', "Replace this organization's data with a backup file. Owners only.", 'Restore', 'openRestoreModal()') : ''}
       </section>`;
   } else if (settingsSection === 'timezone') {
@@ -6158,6 +6223,9 @@ function renderSettings() {
         ${logoSettingsRow()}
       </section>`;
   }
+  // Redrawing replaces the control that was just used; hand the keyboard back.
+  const used = view.contains(document.activeElement)
+    ? document.activeElement.id || document.activeElement.getAttribute('aria-label') : '';
   view.innerHTML = `
     <div class="settings-head">
       <div class="settings-scope">${scope}</div>
@@ -6165,6 +6233,11 @@ function renderSettings() {
       <p class="settings-lead">${escapeHtml(meta.lead)}</p>
     </div>
     <div class="${settingsSection === 'billing' ? 'billing-page' : settingsSection === 'index' ? 'settings-index' : 'soldier-cards settings-cards'}">${body}</div>`;
+  if (used) {
+    const again = [...view.querySelectorAll('[id], [aria-label]')]
+      .find(el => el.id === used || el.getAttribute('aria-label') === used);
+    if (again) again.focus({ preventScroll: true });
+  }
   if (settingsSection === 'preferences' && !notifyPrefs) loadNotifyPrefs();
 }
 
@@ -6184,6 +6257,8 @@ async function saveNotifyPrefs(change) {
   const res = await api('PUT', '/me/notifications', change);
   if (res) notifyPrefs = res;
   renderSettings();
+  // A switch shows its own new state; a time that was typed in does not.
+  if (res && !Object.keys(change).some(k => k.endsWith('_enabled'))) showToast('Time saved.', 'success');
 }
 
 function notifyTimeRow(key, label) {
@@ -6198,7 +6273,7 @@ function notifyCardHtml() {
   const p = notifyPrefs;
   let inner;
   if (!p || p.loading) inner = '<div class="settings-row-hint">Loading&hellip;</div>';
-  else if (p.failed) inner = '<div class="settings-row-hint">Could not load your notification settings.</div>';
+  else if (p.failed) inner = '<div class="settings-row-hint">Could not load your notification settings. <button type="button" class="dash-btn dash-btn-secondary" onclick="notifyPrefs = null; renderSettings()">Try again</button></div>';
   else if (!p.email_enabled) inner = '<div class="settings-row-hint">Email is not set up on this server yet.</div>';
   else {
     inner = `<div class="settings-row-hint">Sent to ${escapeHtml(p.email || 'no address on file')}, on the unit's clock (${escapeHtml(APP_TZ)}), at most once a day each.</div>
@@ -6214,7 +6289,8 @@ function notifyCardHtml() {
 
 // One place decides which sidebar entry is lit, derived from the open page.
 // Settings pages light their own nav (renderSettingsNav) and the main nav's
-// Settings entry, which is what the mobile bottom nav's More falls back to.
+// Settings entry. The phone's bottom nav lights More for every page that has
+// no tab of its own there.
 function syncNavActive() {
   const c = document.body.classList;
   const personal = c.contains('settings-active') && PERSONAL_SECTIONS.includes(settingsSection)
@@ -6855,6 +6931,9 @@ function unitDepth(id) {
   return depth;
 }
 
+// What usually sits under each kind, as the starting choice for a new sub-unit.
+const CHILD_KIND = { company: 'platoon', platoon: 'squad', detachment: 'squad', flight: 'crew' };
+
 function unitKindOptions(selected) {
   return UNIT_KINDS.map(k =>
     `<option value="${k}"${k === selected ? ' selected' : ''}>${kindLabel(k)}</option>`).join('');
@@ -6866,50 +6945,62 @@ function renderUnits() {
   const isOwner = !!(currentUser && currentUser.role === 'owner');
   const byUnit = leadersByUnit(Array.isArray(unitUsers) ? unitUsers : []);
   const peopleState = accessLoadState(unitUsers);
+  // The leaders arrive after the page is drawn; a name being typed stays.
+  const typed = document.getElementById('newChildName') || document.getElementById('renameUnitName');
+  const draft = typed && { id: typed.id, unit: typed.dataset.unit, name: typed.value,
+                           kind: typed.form.querySelector('select').value };
   const rows = unitSubtree(currentUnit.id).map(id => {
     const u = unitById(id);
     if (!u) return '';
     const isRoot = currentUser && u.id === currentUser.root_id;
     const mayEdit = isOwner || !isRoot;
+    // Only what the server would delete gets the button; the hint says why.
+    const empty = !unitHeadcount(u.id) && !unitChildren(u.id).length && !(byUnit[u.id] || []).length;
     const depth = Math.min(unitDepth(u.id), 4);
     const addForm = unitFormFor === u.id ? `
-      <div class="unit-row-form">
-        <input type="text" id="newChildName" maxlength="80" placeholder="Name" />
-        <select id="newChildKind">${unitKindOptions('squad')}</select>
-        <button class="btn-small btn-add" onclick="createChildUnit(${u.id})">Add</button>
-        <button class="btn-small btn-cancel" onclick="unitFormFor = null; renderUnits()">Cancel</button>
-      </div>` : '';
+      <form class="unit-row-form" onsubmit="event.preventDefault(); createChildUnit(${u.id})">
+        <input type="text" id="newChildName" data-unit="${u.id}" maxlength="80" placeholder="Sub-unit name" aria-label="Sub-unit name" autocomplete="off" required />
+        <select id="newChildKind" aria-label="Kind of unit">${unitKindOptions(CHILD_KIND[u.kind] || 'team')}</select>
+        <button type="submit" class="btn-small btn-add">Add</button>
+        <button type="button" class="btn-small btn-cancel" onclick="unitFormFor = null; renderUnits()">Cancel</button>
+      </form>` : '';
     const renameForm = unitRenameFor === u.id ? `
-      <div class="unit-row-form">
-        <input type="text" id="renameUnitName" maxlength="80" value="${escapeHtml(u.name)}" />
-        <select id="renameUnitKind">${unitKindOptions(u.kind)}</select>
-        <button class="btn-small btn-add" onclick="saveUnitRename(${u.id})">Save</button>
-        <button class="btn-small btn-cancel" onclick="unitRenameFor = null; renderUnits()">Cancel</button>
-      </div>` : '';
-    return `<div class="unit-row" style="margin-left:${depth * 22}px">
+      <form class="unit-row-form" onsubmit="event.preventDefault(); saveUnitRename(${u.id})">
+        <input type="text" id="renameUnitName" data-unit="${u.id}" maxlength="80" value="${escapeHtml(u.name)}" aria-label="Unit name" autocomplete="off" required />
+        <select id="renameUnitKind" aria-label="Kind of unit">${unitKindOptions(u.kind)}</select>
+        <button type="submit" class="btn-small btn-add">Save</button>
+        <button type="button" class="btn-small btn-cancel" onclick="unitRenameFor = null; renderUnits()">Cancel</button>
+      </form>` : '';
+    return `<div class="unit-row" style="--depth:${depth}">
       <div class="unit-row-main">
         <div class="unit-row-name">${escapeHtml(u.name)}</div>
         <div class="unit-row-meta">${escapeHtml(kindLabel(u.kind))} · ${unitHeadcount(u.id)} personnel</div>
         <div class="unit-row-people">${unitLeaderChips(u.id, byUnit, peopleState)}</div>
       </div>
-      <button class="btn-small btn-add" onclick="unitFormFor = ${u.id}; unitRenameFor = null; renderUnits()">Add child</button>
-      ${mayEdit ? `<button class="btn-small btn-edit" onclick="unitRenameFor = ${u.id}; unitFormFor = null; renderUnits()">Rename</button>` : ''}
-      ${mayEdit ? `<button class="btn-small btn-danger" onclick="deleteUnit(${u.id})">Delete</button>` : ''}
+      <button class="btn-small btn-edit" aria-label="Add sub-unit to ${escapeHtml(u.name)}" onclick="unitFormFor = ${u.id}; unitRenameFor = null; renderUnits()">Add sub-unit</button>
+      ${mayEdit ? `<button class="btn-small btn-edit" aria-label="Rename ${escapeHtml(u.name)}" onclick="unitRenameFor = ${u.id}; unitFormFor = null; renderUnits()">Rename</button>` : ''}
+      ${mayEdit && empty ? `<button class="btn-small btn-danger" aria-label="Delete ${escapeHtml(u.name)}" onclick="deleteUnit(${u.id})">Delete</button>` : ''}
       ${addForm}${renameForm}
     </div>`;
   }).join('');
+  const count = unitSubtree(currentUnit.id).length - 1;
   view.innerHTML = `
-    <button class="soldier-back" onclick="closeUnits()">&larr; Back to roster</button>
     <div class="directory-head">
       <h2>Sub-units &mdash; ${escapeHtml(unitLabel(currentUnit))}</h2>
-      <span class="directory-count">${unitSubtree(currentUnit.id).length} in this tree</span>
+      <span class="directory-count">${count ? `${count} sub-unit${count === 1 ? '' : 's'}` : 'None yet'}</span>
     </div>
-    <div class="tdy-list-hint">Leaders are invited and moved between units under Accounts &amp; invites; a leader's name below opens the same editor.
-      <button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="openSettings(true,'people')">Accounts &amp; invites</button></div>
+    <div class="tdy-list-hint">Select a leader's name to change their access. Invite new ones under
+      <button type="button" class="hint-link" onclick="openSettings(true,'people')">Leader accounts &amp; invites</button>.
+      A unit can be deleted once it has no people, sub-units or leaders.</div>
     ${rows}`;
+  const field = document.getElementById('newChildName') || document.getElementById('renameUnitName');
+  if (draft && field && field.id === draft.id && field.dataset.unit === draft.unit) {
+    field.value = draft.name;
+    field.form.querySelector('select').value = draft.kind;
+    field.setSelectionRange(field.value.length, field.value.length);
+  } else if (field) field.select();
   wireUnitRowActions(view);
-  const focus = document.getElementById('newChildName') || document.getElementById('renameUnitName');
-  if (focus) focus.focus();
+  if (field) field.focus();
 }
 
 // A unit's leaders, as chips that open the access editor for that person.
@@ -6960,21 +7051,27 @@ async function refreshUnitsPage() {
   renderUnits();
 }
 
+let unitSaving = false;      // one write at a time: a double tap adds one unit
 async function createChildUnit(parentId) {
   const name = document.getElementById('newChildName').value.trim();
   const kind = document.getElementById('newChildKind').value;
-  if (!name) return;
+  if (!name || unitSaving) return;
+  unitSaving = true;
   const created = await api('POST', '/units', { name, kind, parent_id: parentId });
+  unitSaving = false;
   if (!created) return;
   unitFormFor = null;
   await refreshUnitsPage();
+  showToast(`${name} added.`, 'success');
 }
 
 async function saveUnitRename(id) {
   const name = document.getElementById('renameUnitName').value.trim();
   const kind = document.getElementById('renameUnitKind').value;
-  if (!name) return;
+  if (!name || unitSaving) return;
+  unitSaving = true;
   const saved = await api('PUT', `/units/${id}`, { name, kind });
+  unitSaving = false;
   if (!saved) return;
   unitRenameFor = null;
   await refreshUnitsPage();
@@ -6984,8 +7081,8 @@ async function saveUnitRename(id) {
 async function deleteUnit(id) {
   const u = unitById(id);
   if (!u) return;
-  // api() already toasts the server's 409 ("3 people, 1 unit below it").
-  if (!await confirmDialog(`Delete ${u.name}?`, 'Only an empty unit can be deleted.', 'Delete')) return;
+  // api() already toasts the server's 409, for a unit someone has just filled.
+  if (!await confirmDialog(`Delete ${u.name}?`, 'It has no people, sub-units or leaders. This cannot be undone.', 'Delete')) return;
   const gone = await api('DELETE', `/units/${id}`);
   if (!gone) return;
   if (id === currentUnit.id) { goHome(); return; }
@@ -8222,9 +8319,9 @@ function formationDoneHTML() {
 // rewrite the list rather than just changing how it is displayed.
 const LIST_PAGES = {
   schools:   { title: 'Schools', noun: 'school or course',
-               hint: 'Shown in the School / Course dropdown, in this order. Drag a row to reorder.' },
+               hint: 'Shown in the School / Course dropdown, in this order. Use the arrows to reorder.' },
   locations: { title: 'Locations', noun: 'location',
-               hint: 'Shown in the Location dropdowns, in this order. Drag a row to reorder.' }
+               hint: 'Shown in the Location dropdowns, in this order. Use the arrows to reorder.' }
 };
 let listsKind = 'schools';
 let listSelected = new Set();
@@ -8285,7 +8382,6 @@ function renderTdyLists() {
   }).join('');
 
   view.innerHTML = `
-    <button class="soldier-back" onclick="closeTdyLists()">&larr; Back to roster</button>
     <div class="soldier-tabs">
       ${Object.entries(LIST_PAGES).map(([kind, cfg]) =>
         `<button class="soldier-tab${kind === listsKind ? ' active' : ''}"
@@ -8312,11 +8408,11 @@ function renderTdyLists() {
           <th>${page.title}</th>
           <th class="list-actions">Actions</th>
         </tr></thead>
-        <tbody>${rows || `<tr><td colspan="4" class="dir-muted">Nothing saved yet.</td></tr>`}</tbody>
+        <tbody>${rows || `<tr><td colspan="4" class="dir-muted">No ${page.title.toLowerCase()} yet. Add the first one below.</td></tr>`}</tbody>
       </table>
     </div>
     <div class="tdy-list-add">
-      <input type="text" id="tdyListAdd" placeholder="Add a ${page.noun}…"
+      <input type="text" id="tdyListAdd" placeholder="Add a ${page.noun}…" aria-label="Add a ${page.noun}"
              onkeydown="if (event.key === 'Enter') addTdyListItem()">
       <button class="btn-small btn-add" onclick="addTdyListItem()">Add</button>
     </div>`;
@@ -8325,9 +8421,13 @@ function renderTdyLists() {
 // Only the edited list is sent — halves the writes and the audit noise.
 async function saveTdyLists(kind = listsKind) {
   const saved = await api('PUT', `/settings?unit=${currentUnit.id}`, { [`tdy_${kind}`]: tdyLists[kind] });
+  // A list that did not save goes back to the one the server has, rather than
+  // showing an entry nobody else will ever see.
   if (saved) applyTdyLists(saved);
+  else tdyLists[kind] = [...savedTdyLists[kind]];
   renderTdyLists();
   ['awaySchool', 'awayLocation'].forEach(base => pickRender(base));
+  return !!saved;
 }
 
 async function addTdyListItem() {
@@ -8336,7 +8436,12 @@ async function addTdyListItem() {
   if (!value) return;
   if (listHasValue(value)) { showToast('That entry is already on the list.', 'info'); return; }
   tdyLists[listsKind] = [...tdyLists[listsKind], value];   // append; order is the user's
-  await saveTdyLists();
+  const saved = await saveTdyLists();
+  // Ready for the next one, or still holding the one that did not save.
+  const again = document.getElementById('tdyListAdd');
+  if (!again) return;
+  if (!saved) again.value = value;
+  again.focus();
 }
 
 function listHasValue(value, exceptIndex = -1) {
@@ -10091,6 +10196,7 @@ function setAwayStatus(status, { today = false } = {}) {
 // Per-unit lists live in settings (see the TDY Lists page). A field is a
 // <select> plus a hidden "Other" text box; pickValue() is the single reader.
 let tdyLists = { schools: [], locations: [] };
+let savedTdyLists = { schools: [], locations: [] };   // as the server last had them
 const PICK_KIND = { awaySchool: 'schools', awayLocation: 'locations' };
 
 function pickValue(base) {
@@ -10157,6 +10263,7 @@ async function pickSaveCustoms(bases) {
 
 function applyTdyLists(settings) {
   tdyLists = { schools: settings.tdy_schools || [], locations: settings.tdy_locations || [] };
+  savedTdyLists = { ...tdyLists };
 }
 
 // ─── Notes preview ───
@@ -11992,7 +12099,7 @@ async function openAuditLog(push = true) {
   if (req !== auditLoadReq || !currentUnit || currentUnit.id !== unitId
       || !document.body.classList.contains('audit-active')) return;
   if (!data || data.error) {
-    view.innerHTML = '<div class="dash-section-empty">Could not load the audit log.</div>';
+    view.innerHTML = '<div class="dash-section-empty">Could not load the audit log. <button type="button" class="dash-btn dash-btn-secondary" onclick="openAuditLog(false)">Try again</button></div>';
     return;
   }
   auditRows = data;
@@ -12031,19 +12138,28 @@ function filteredAuditRows() {
   return auditRows.filter(r =>
     (!auditFilters.username || r.username === auditFilters.username) &&
     (!auditFilters.action || r.action === auditFilters.action) &&
-    (!term || `${r.username || ''} ${r.action || ''} ${r.details || ''}`.toLowerCase().includes(term))
+    (!term || `${r.username || ''} ${r.action || ''} ${auditActionLabel(r.action)} ${r.details || ''}`.toLowerCase().includes(term))
   );
+}
+
+// The log stores a code ("UPDATE_STATUS"); people read words ("Update status").
+function auditActionLabel(code) {
+  const words = String(code || '').toLowerCase().replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function auditOptions(field, selected) {
   const values = [...new Set(auditRows.map(r => r[field]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   return values.map(v =>
-    `<option value="${escapeHtml(v)}"${v === selected ? ' selected' : ''}>${escapeHtml(v)}</option>`).join('');
+    `<option value="${escapeHtml(v)}"${v === selected ? ' selected' : ''}>${escapeHtml(field === 'action' ? auditActionLabel(v) : v)}</option>`).join('');
 }
 
 function renderAuditLog() {
   const view = document.getElementById('auditView');
   if (!view) return;
+  // Redrawing replaces the search box: put the caret back where it was typing.
+  const was = document.activeElement;
+  const caret = was && was.id === 'auditSearch' ? was.selectionStart : null;
   const matched = sortRows(filteredAuditRows(), auditSort, (r, k) => r[k] || '');
   const pages = Math.max(1, Math.ceil(matched.length / AUDIT_PAGE_SIZE));
   auditPage = Math.min(Math.max(auditPage, 0), pages - 1);
@@ -12053,30 +12169,29 @@ function renderAuditLog() {
   const body = pageRows.map(r => `<tr>
       <td>${escapeHtml((r.timestamp || '').replace('T', ' ').slice(0, 19))}</td>
       <td class="dir-name">${escapeHtml(r.username || '')}</td>
-      <td>${escapeHtml(r.action || '')}</td>
+      <td>${escapeHtml(auditActionLabel(r.action))}</td>
       <td class="audit-details-cell">${escapeHtml(r.details || '') || '<span class="dir-muted">—</span>'}</td>
     </tr>`).join('');
 
   view.innerHTML = `
-    <button class="soldier-back" onclick="closeAuditLog()">&larr; Back to roster</button>
     <div class="directory-head">
-      <h2>Audit Log — ${escapeHtml(unitLabel(currentUnit))}</h2>
+      <h2>Audit log — ${escapeHtml(unitLabel(currentUnit))}</h2>
       <span class="directory-count">${matched.length} of ${auditRows.length}</span>
     </div>
     <div class="audit-filters">
-      <input type="text" class="directory-search" id="auditSearch" placeholder="Search user, action, details…"
+      <input type="text" class="directory-search" id="auditSearch" placeholder="Search user, action, details…" aria-label="Search the audit log"
         value="${escapeHtml(auditFilters.search)}" oninput="setAuditFilter('search', this.value)">
-      <select onchange="setAuditFilter('username', this.value)">
+      <select aria-label="Show one user" onchange="setAuditFilter('username', this.value)">
         <option value="">All users</option>${auditOptions('username', auditFilters.username)}
       </select>
-      <select onchange="setAuditFilter('action', this.value)">
+      <select aria-label="Show one action" onchange="setAuditFilter('action', this.value)">
         <option value="">All actions</option>${auditOptions('action', auditFilters.action)}
       </select>
     </div>
     <div class="directory-table-wrap">
       <table class="directory-table">
         <thead><tr>${sortHeaders(AUDIT_COLUMNS, auditSort, 'sortAudit')}</tr></thead>
-        <tbody>${body || `<tr><td colspan="${AUDIT_COLUMNS.length}" class="dir-muted">No audit entries.</td></tr>`}</tbody>
+        <tbody>${body || `<tr><td colspan="${AUDIT_COLUMNS.length}" class="dir-muted">${auditRows.length ? 'Nothing matches that search.' : 'No audit entries yet.'}</td></tr>`}</tbody>
       </table>
     </div>
     <div class="audit-pager">
@@ -12086,9 +12201,9 @@ function renderAuditLog() {
       <button type="button" onclick="auditPageStep(1)" ${auditPage >= pages - 1 ? 'disabled' : ''} title="Next page" aria-label="Next page">&#8250;</button>
     </div>`;
   const search = document.getElementById('auditSearch');
-  if (auditFilters.search && search) {
+  if (caret !== null && search) {
     search.focus();
-    search.setSelectionRange(auditFilters.search.length, auditFilters.search.length);
+    search.setSelectionRange(caret, caret);
   }
 }
 
@@ -14847,6 +14962,7 @@ async function revokeInvite(token) {
     const result = await api('DELETE', `/invites/${token}`);
     if (!result || result.error) { showToast((result && result.error) || 'Invitation was not revoked. Try again.'); return; }
     await refreshAccessViews();
+    showToast('Invite link revoked.', 'success');
   } finally {
     invitePending.delete(token);
     buttons.forEach(btn => { if (btn.isConnected) btn.disabled = false; });
@@ -14859,7 +14975,7 @@ async function openUserEditModal(userId) {
   if (accessPending.has(userId) || userEditSaving) return;
   const req = ++userEditReq;
   editingUserId = userId;
-  document.getElementById('userEditTitle').textContent = 'Edit Access';
+  document.getElementById('userEditTitle').textContent = 'Edit access';
   document.getElementById('userEditUsername').value = '';
   document.getElementById('userEditUsername').disabled = false;
   document.getElementById('userUnit').innerHTML = '';
@@ -14910,7 +15026,7 @@ async function saveUserEdit() {
   const username = document.getElementById('userEditUsername').value.trim();
   const errEl = document.getElementById('userEditError');
   if (!username) {
-    errEl.textContent = 'A display name is required.'; errEl.style.display = 'block'; return;
+    errEl.textContent = 'A username is required.'; errEl.style.display = 'block'; return;
   }
   const unit_id = Number(document.getElementById('userUnit').value);
   const role = document.getElementById('userRole').value;
@@ -14937,6 +15053,7 @@ async function saveUserEdit() {
   }
   closeUserEdit();
   await refreshAccessViews();
+  showToast('Access saved.', 'success');
   } finally {
     userEditSaving = false;
     saveButton.disabled = false;
@@ -15235,6 +15352,7 @@ async function exportBackup() {
     const today = getTodayStr();
     a.download = `platoon-backup-${today}.json`;
     a.click();
+    showToast('Backup saved to your downloads.', 'success');
   } catch(e) {
     showToast('Export failed: ' + e.message);
   }
@@ -15249,20 +15367,29 @@ function closeRestoreModal() {
   document.getElementById('restoreModal').classList.remove('active');
 }
 
+const RESTORE_BAD = 'var(--cp-st-ftr-bg)';
 async function importBackup() {
   const file = document.getElementById('restoreFile').files[0];
-  const msgEl = document.getElementById('restoreMsg');
-  if (!file) { showRestoreMsg('Please select a backup file.', '#ff7675'); return; }
+  if (!file) { showRestoreMsg('Choose a backup file first.', RESTORE_BAD); return; }
+  let payload;
+  try { payload = JSON.parse(await file.text()); } catch (e) {
+    showRestoreMsg('That file is not a Platoon Manager backup. Choose the .json file the export saved.', RESTORE_BAD);
+    return;
+  }
   if (!await confirmDialog('Restore from this backup?', "This replaces this organization's units, personnel and absences with the contents of the backup file. It cannot be undone.", 'Restore')) return;
+  const btn = document.getElementById('restoreBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = 'Restoring…';
+  let done = false;
   try {
-    const text = await file.text();
-    const payload = JSON.parse(text);
     const res = await fetch('/api/backup/restore', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (!res.ok) { showRestoreMsg(data.error || 'Restore failed.', '#ff7675'); return; }
+    if (!res.ok) { showRestoreMsg(data.error || 'Restore failed.', RESTORE_BAD); return; }
+    done = true;
     // A version-3 restore reports what it put back and, separately, what it
     // could not place — a row naming a unit the file never defined, or a user
     // whose Clerk id already belongs to someone else. Silently dropping those
@@ -15273,10 +15400,13 @@ async function importBackup() {
     const unknown = (data.skipped_units || []).length ? ` (unknown units: ${data.skipped_units.join(', ')})` : '';
     const note = skipped.length ? ` ${skipped.join(' and ')} skipped${unknown}.` : '';
     showRestoreMsg(`Restored ${data.personnel} personnel into ${data.units_created} units.${note} Reloading…`,
-                   skipped.length ? '#e17055' : '#00b894');
+                   skipped.length ? 'var(--cp-st-leave)' : 'var(--cp-st-present)');
     setTimeout(() => { closeRestoreModal(); location.reload(); }, skipped.length ? 6000 : 2000);
   } catch(e) {
-    showRestoreMsg('Invalid file or parse error: ' + e.message, '#ff7675');
+    showRestoreMsg('The restore could not be confirmed. Check your connection, then reload to see whether it went through.', RESTORE_BAD);
+  } finally {
+    // A restore that went through reloads the page: no second one meanwhile.
+    if (!done) { btn.disabled = false; btn.textContent = 'Restore'; }
   }
 }
 
@@ -15340,9 +15470,10 @@ initApp();
 <!-- Edit User Modal (global — works from any screen) -->
 <div class="modal-overlay" id="userEditModal">
   <div class="modal" role="dialog" aria-modal="true">
-    <h2 id="userEditTitle">Edit Access</h2>
-    <label for="userEditUsername">Display Name</label>
-    <input type="text" id="userEditUsername" placeholder="Display name" autocomplete="off" />
+    <h2 id="userEditTitle">Edit access</h2>
+    <label for="userEditUsername">Username</label>
+    <input type="text" id="userEditUsername" autocomplete="off" />
+    <div class="role-help">Shown in the audit log and on saved reports. Their full name comes from their own sign-in.</div>
     <label for="userUnit">Unit</label>
     <select id="userUnit" onchange="syncRoleSelect('userUnit', 'userRole'); renderAccessReach('userUnit', 'userReach')"></select>
     <div class="role-help" id="userReach"></div>
@@ -15375,12 +15506,12 @@ initApp();
   <div class="modal" role="dialog" aria-modal="true" style="max-width:380px;">
     <h2>&#128228; Restore from backup</h2>
     <p class="cp-notice cp-notice-warn" style="margin-bottom:12px;">&#9888; This replaces this organization's units, personnel and absences with the backup's.</p>
-    <label style="display:block;margin-bottom:6px;">Select backup file (.json)</label>
+    <label for="restoreFile" style="display:block;margin-bottom:6px;">Select backup file (.json)</label>
     <input type="file" id="restoreFile" accept=".json" style="width:100%;padding:8px;background:var(--cp-input);border:1px solid var(--cp-border);border-radius:var(--cp-radius);color:var(--cp-text);margin-bottom:12px;">
-    <div id="restoreMsg" style="display:none;margin-bottom:10px;font-size:0.85em;"></div>
+    <div id="restoreMsg" role="status" style="display:none;margin-bottom:10px;font-size:0.85em;"></div>
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeRestoreModal()">Cancel</button>
-      <button class="btn-small btn-add" onclick="importBackup()">Restore</button>
+      <button class="btn-small btn-danger" id="restoreBtn" onclick="importBackup()">Restore</button>
     </div>
   </div>
 </div>
