@@ -32,6 +32,8 @@ enum Theme {
         case "ftr": return (dynamic(0xffffff, 0x1a0503), dynamic(0xb42318, 0xf07a72))
         case "scheduled": return (dynamic(0xa0266f, 0xec8fc6), dynamic(0xfbe9f3, 0x321527))
         case "unaccounted": return (danger, dangerSoft)
+        // A full accountability check: reached, needs assistance.
+        case "help": return (warning, warningSoft)
         default: return (dynamic(0x4b5563, 0xb4bec9), dynamic(0xeef0f3, 0x232a33))
         }
     }

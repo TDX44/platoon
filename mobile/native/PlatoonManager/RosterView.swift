@@ -13,6 +13,8 @@ struct RosterView: View {
     @State private var search = ""
     @State private var collapsed: Set<SectionKey> = []
     @State private var showsAllPresent = false
+    /// Whether a full accountability check covers this unit.
+    @State private var checks: ChecksModel?
 
     private enum SectionKey: String { case present, away, ftr, scheduled }
 
@@ -30,6 +32,9 @@ struct RosterView: View {
             if store.loadedAt != nil {
                 if let error = store.loadError {
                     StaleSection(message: error, since: store.loadedAt) { await store.refresh() }
+                }
+                if let check = checks?.current {
+                    Section { CheckBanner(check: check) { open(.fullAccountability(unitId: store.unitId)) } }
                 }
                 if !everyone.isEmpty {
                     if term.isEmpty { summary(everyone.count, unaccounted: all.unaccounted.count) }
@@ -53,6 +58,11 @@ struct RosterView: View {
         }
         .task {
             if store.needsRefresh { await store.refresh() }
+        }
+        // Looked at again whenever the roster is.
+        .task(id: store.loadedAt) {
+            if checks == nil { checks = ChecksModel(session: session, unitId: store.unitId) }
+            await checks?.reload()
         }
     }
 

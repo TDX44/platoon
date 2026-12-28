@@ -1,0 +1,123 @@
+import PlatoonCore
+import XCTest
+@testable import PlatoonManager
+
+/// Full accountability over the stand-in server: starting, marking, closing,
+/// and what is said when an answer is lost.
+final class FullAccountabilityModelTests: DemoTestCase {
+    private func started(_ unit: Int = 1, title: String = "Holiday block leave") async throws -> CheckModel {
+        let checks = ChecksModel(session: session, unitId: unit)
+        guard case .started(let check) = await checks.start(title: title) else { throw XCTSkip("not started") }
+        let model = CheckModel(session: session, checkId: check.id)
+        let loaded = await model.reload()
+        XCTAssertTrue(loaded)
+        return model
+    }
+
+    func testTheListHasHistoryAndNothingOpen() async {
+        let checks = ChecksModel(session: session, unitId: 1)
+        await checks.reload()
+        XCTAssertNil(checks.current)
+        XCTAssertEqual(checks.list.value?.history.map(\.id), [301])
+        XCTAssertEqual(requests("GET", "checks").last?.query, ["unit": "1"])
+    }
+
+    func testStartingTwiceOpensTheOneThatIsThere() async throws {
+        let model = try await started()
+        XCTAssertEqual(model.check?.counts.total, 24, "everyone, the away and no-formation included")
+        XCTAssertEqual(model.check?.title, "Holiday block leave")
+        // A squad below it is covered by the company's check.
+        let squad = ChecksModel(session: session, unitId: 3)
+        await squad.reload()
+        XCTAssertEqual(squad.current?.id, model.checkId, "the banner on a sub-unit's roster")
+        guard case .alreadyOpen(let open) = await squad.start(title: "") else { return XCTFail("started a second") }
+        XCTAssertEqual(open?.id, model.checkId)
+        XCTAssertEqual(server.checks.filter(\.isOpen).count, 1)
+    }
+
+    func testMarkingAndUndo() async throws {
+        let model = try await started()
+        let id = id("Thornbury")
+        let outcome = await model.mark(id, "help", method: "phone", note: "  Needs a ride  ")
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(model.entry(id)?.result, "help")
+        XCTAssertEqual(model.entry(id)?.note, "Needs a ride")
+        XCTAssertEqual(model.check?.counts.help, 1)
+        XCTAssertEqual(model.check?.counts.accountedFor, 1)
+        XCTAssertEqual(server.checks.last?.entries.first { $0.personId == id }?.method, "phone")
+        let undo = try XCTUnwrap(session.notices.toast?.undo)
+        undo()
+        for _ in 0..<100 where model.entry(id)?.result != "pending" { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.entry(id)?.result, "pending")
+        XCTAssertEqual(model.entry(id)?.note, "", "pending clears the note")
+    }
+
+    func testTheFormationMarkTakesOnlyThoseAtFormationNotCheckedYet() async throws {
+        let model = try await started()
+        await model.mark(id("Alderwick"), "unreached")
+        let expected = checkFormationMarks(model.entries).map(\.personId)
+        XCTAssertEqual(expected.count, DemoData.marked.count - 1)
+        XCTAssertFalse(expected.contains(id("Alderwick")))
+        let outcome = await model.markFormation()
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(model.entries.filter { $0.method == "formation" }.count, expected.count)
+        XCTAssertEqual(model.entry(id("Alderwick"))?.result, "unreached")
+        XCTAssertTrue(checkFormationMarks(model.entries).isEmpty)
+        XCTAssertEqual(requests("POST", "marks").count, 2, "one request for the lot")
+        XCTAssertEqual(server.people.first { $0.last == "Juniper" }?.status, "present", "the daily roster is never touched")
+    }
+
+    func testALostAnswerIsLookedUp() async throws {
+        let model = try await started()
+        server.fault = .lost
+        let saved = await model.mark(id("Juniper"), "accounted", method: "text")
+        XCTAssertEqual(saved, .saved, "the server has it")
+        XCTAssertEqual(model.entry(id("Juniper"))?.method, "text")
+        server.fault = .offline
+        let failed = await model.mark(id("Yarrow"), "accounted")
+        guard case .failed = failed else { return XCTFail("\(failed)") }
+        XCTAssertEqual(model.entry(id("Yarrow"))?.result, "pending")
+        XCTAssertTrue(model.saving.isEmpty)
+    }
+
+    func testMarkingAClosedCheckSaysSo() async throws {
+        let model = try await started()
+        let other = CheckModel(session: session, checkId: model.checkId)
+        await other.reload()
+        let r1 = await other.close()
+        XCTAssertEqual(r1, .saved)
+        let outcome = await model.mark(id("Juniper"), "accounted")
+        guard case .failed(let why) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertTrue(why.contains("closed"), why)
+        XCTAssertEqual(model.isOpen, false, "it loaded the check again")
+    }
+
+    func testCloseGivesTheServersReportAndDeleteRemovesIt() async throws {
+        let model = try await started()
+        XCTAssertTrue(model.detail.value?.report.contains("In progress") == true)
+        let r2 = await model.close()
+        XCTAssertEqual(r2, .saved)
+        XCTAssertFalse(model.isOpen)
+        XCTAssertTrue(model.detail.value?.report.hasPrefix("FULL ACCOUNTABILITY") == true)
+        XCTAssertTrue(model.detail.value?.report.contains("Closed") == true)
+        let r3 = await model.close()
+        XCTAssertEqual(r3, .saved, "closed already is what was wanted")
+        let r4 = await model.delete()
+        XCTAssertEqual(r4, .saved)
+        let checks = ChecksModel(session: session, unitId: 1)
+        await checks.reload()
+        XCTAssertEqual(checks.list.value?.history.map(\.id), [301])
+        let r5 = await model.delete()
+        XCTAssertEqual(r5, .saved, "gone already")
+    }
+
+    func testAFailedStartSaysWhy() async {
+        let checks = ChecksModel(session: session, unitId: 1)
+        server.fault = .error500
+        let outcome = await checks.start(title: "")
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        server.fault = .lost
+        guard case .started = await checks.start(title: "") else { return XCTFail("the server started it") }
+        XCTAssertEqual(server.checks.filter(\.isOpen).count, 1)
+    }
+}

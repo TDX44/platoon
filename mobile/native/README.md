@@ -175,6 +175,7 @@ xcrun simctl launch booted com.platoonmanager.app -demo
 | `-demo-no-quick` | An account that is not offered quick add |
 | `-demo-no-email` | An account without an email address |
 | `-demo-slow` | Every answer takes a second and a half |
+| `-demo-check` | A full accountability check under way on the company, part marked |
 
 The failures can also be switched on and off from the account menu while it
 runs. `Demo/DemoServer*.swift` copies the behaviour of the `server.py` routes the app

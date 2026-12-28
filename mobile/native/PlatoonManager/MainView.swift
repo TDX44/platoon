@@ -12,12 +12,17 @@ enum Route: Hashable {
     case directory(unitId: Int)
     case availability(unitId: Int)
     case duty(unitId: Int)
+    /// Full accountability: the open check covering a unit, or starting one.
+    case fullAccountability(unitId: Int)
+    case check(id: Int, unitId: Int)
+    case checkHistory(unitId: Int)
 
     var unitId: Int {
         switch self {
         case .unit(let id): return id
         case .soldier(_, let unitId), .history(let unitId), .savedReport(_, let unitId),
-             .directory(let unitId), .availability(let unitId), .duty(let unitId): return unitId
+             .directory(let unitId), .availability(let unitId), .duty(let unitId),
+             .fullAccountability(let unitId), .check(_, let unitId), .checkHistory(let unitId): return unitId
         }
     }
 }
@@ -75,6 +80,9 @@ struct MainView: View {
                 case .directory(let unitId): DirectoryView(session: session, unitId: unitId) { path.append($0) }
                 case .availability(let unitId): AvailabilityView(session: session, unitId: unitId) { path.append($0) }
                 case .duty(let unitId): DutyView(store: session.roster(for: unitId)) { path.append($0) }
+                case .fullAccountability(let unitId): FullAccountabilityView(session: session, unitId: unitId) { path.append($0) }
+                case .check(let id, let unitId): CheckView(session: session, checkId: id, unitId: unitId) { path.append($0) }
+                case .checkHistory(let unitId): CheckHistoryView(session: session, unitId: unitId)
                 }
             }
         }
