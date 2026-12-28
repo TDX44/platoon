@@ -4994,14 +4994,21 @@ def _check_payload(conn, check):
         e['present_today'] = bool(is_open and r['live_status'] == 'present' and r['present_date'] == today)
         entries.append(e)
     entries.sort(key=full_accountability.rank_key)
-    group_of, groups = _report_groups(conn, check)
+    partial = not can_access(check['unit_id'])
+    reported = check
+    if partial:
+        # Only the caller's own people are in it, so it is headed, and broken
+        # down, as their unit and not as the whole check.
+        own = conn.execute('SELECT id, name FROM units WHERE id = %s', (g.current_user['unit_id'],)).fetchone()
+        reported = dict(check, unit_id=own['id'], unit_name=own['name'], part_of=check['unit_name'])
+    group_of, groups = _report_groups(conn, reported)
     report = full_accountability.report_text(
-        check, entries, group_of, groups,
+        reported, entries, group_of, groups,
         now_label='' if not is_open else full_accountability.stamp_label(app_stamp()))
     return {
         'check': _check_summary(check, full_accountability.counts(rows)),
         'entries': entries,
-        'partial': not can_access(check['unit_id']),
+        'partial': partial,
         'report': report,
     }
 
@@ -5079,6 +5086,8 @@ def mark_check(check_id):
         parsed, err = full_accountability.validate_mark(m)
         if err:
             return jsonify({'error': err}), 400
+        if m.get('seen_result') is not None and m['seen_result'] not in full_accountability.RESULTS:
+            return jsonify({'error': 'Unknown seen_result.'}), 400
         clean.append(parsed)
     conn = get_db()
     # FOR SHARE: marks wait for a close in flight, and a close waits for them.
@@ -5089,12 +5098,21 @@ def mark_check(check_id):
         return jsonify({'error': 'check_closed', 'message': 'This check is closed.'}), 409
     pids = [m[0] for m in clean]
     found = {r['person_id']: r for r in conn.execute(
-        'SELECT person_id, unit_id, rank, last FROM accountability_entries '
-        'WHERE check_id = %s AND person_id = ANY(%s)', (check_id, pids))}
+        'SELECT person_id, unit_id, rank, last, result FROM accountability_entries '
+        'WHERE check_id = %s AND person_id = ANY(%s) ORDER BY person_id FOR UPDATE', (check_id, pids))}
     if any(pid not in found for pid in pids):
         return jsonify({'error': 'Someone in this batch is not on this check.'}), 400
     if any(not can_access(found[pid]['unit_id']) for pid in pids):
         return jsonify({'error': 'Forbidden'}), 403
+    # A sender says which result it was looking at (the way a present mark
+    # carries seen_status): a tap on a list seconds old must not replace
+    # another leader's "needs help" unseen. Optional; nothing is written.
+    changed = {m['person_id'] for m in marks
+               if m.get('seen_result') is not None and m['seen_result'] != found[m['person_id']]['result']}
+    if changed:
+        payload = _check_payload(conn, check)
+        return jsonify({'error': 'mark_changed', 'message': 'Another leader has changed this since.',
+                        'entries': [e for e in payload['entries'] if e['person_id'] in changed]}), 409
     user, stamp = g.current_user['username'], app_stamp()
     # Person-id order, the same order the sync locks in, so two writers
     # cannot each hold a row the other wants.

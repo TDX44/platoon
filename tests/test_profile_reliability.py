@@ -295,8 +295,8 @@ def test_double_tap_answers_for_one_soldier(page):
     }""")
     double_tap(page, '.dash-row-needs .dash-btn-check')
     assert len(page.evaluate('window.__saves')) == 1, 'a double tap on the tick marked two soldiers'
-    assert page.locator('#apiToast .toast-undo').is_visible(), 'no Undo after marking present'
-    page.locator('#apiToast .toast-undo').click()
+    assert page.locator('#apiToast .app-toast-action').is_visible(), 'no Undo after marking present'
+    page.locator('#apiToast .app-toast-action').click()
     page.wait_for_function('window.__saves.length === 2 && personnel.every(isUnaccounted)')
     page.evaluate('window.__saves = []; startFormation()')
     page.wait_for_timeout(500)

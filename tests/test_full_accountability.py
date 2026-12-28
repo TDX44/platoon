@@ -82,6 +82,10 @@ def check_rule():
     assert fa.status_context(entries[1]) == 'Leave to 3JAN | Dallas'
     assert fa.status_context(entries[2]) == 'Late | car'        # same-day: no date
     assert fa.status_context(entries[0]) == 'Present'
+    # Not away, but nobody marked them today: never reported as "Present".
+    assert fa.status_context(dict(entries[0], present_today=False)) == ''
+    assert fa.status_context(dict(entries[0], present_today=True)) == 'Present'
+    assert fa.status_context(dict(entries[1], present_today=False)) == 'Leave to 3JAN | Dallas'
     assert fa.stamp_label('2026-12-27 14:05:00') == '27 Dec 2026 1405'
     assert [e['last'] for e in sorted(entries, key=fa.rank_key)] == ['Baker', 'Dog', 'Able', 'Charlie']
     check = {'unit_name': 'B Co', 'title': 'Block leave', 'started_at': '2026-12-27 14:00:00',
@@ -101,6 +105,14 @@ def check_rule():
                           [entries[0]], lambda e: None, [])
     assert 'BY UNIT' not in text and 'NEEDS ASSISTANCE' not in text and 'Closed 27 Dec 2026 1600 by boss' in text
     assert 'PVT   Able, A  Present | At formation' in text, text
+    # A viewer below the check's unit: headed as their unit, and says so.
+    text = fa.report_text(dict(check, unit_name='1st SQD', part_of='B Co'), [entries[3]], lambda e: None, [], 'now')
+    assert text.split('\n')[1:4] == ['1st SQD - Block leave', '1st SQD only, part of the B Co check',
+                                     'Started 27 Dec 2026 1400 by jsmith'], text
+    # Nothing to say about them is a bare name, no trailing separator.
+    text = fa.report_text(check, [dict(entries[0], result='pending', method='', present_today=False)],
+                          lambda e: None, [])
+    assert 'PVT   Able, A' in text.split('\n'), text
 
 
 def check_flow():
@@ -154,6 +166,14 @@ def check_flow():
     body = sq.get(f'/api/checks/{cid}').get_json()
     assert body['partial'] is True and {e['person_id'] for e in body['entries']} == {sq_tdy, sq_noform}
     assert body['check']['counts']['total'] == 4
+    # Their report is plainly the squad's: its name, its numbers, no BY UNIT
+    # line crediting the squad's count to a unit above it.
+    head = body['report'].split('\n')
+    assert head[1:3] == ['1st Squad - Block leave', '1st Squad only, part of the 2nd Platoon check'], head
+    assert '2 Assigned | 0 Accounted for | 0 Not reached | 2 Pending' in head, head
+    assert 'BY UNIT' not in head, head
+    # The soldier nobody marked today is not reported "Present".
+    assert 'Noform' in body['report'] and 'Present' not in body['report'], body['report']
     # ...and may mark them, but nobody outside the squad.
     r = sq.post(f'/api/checks/{cid}/marks', json={'marks': [{'person_id': sq_tdy, 'result': 'accounted',
                                                                'method': 'phone', 'note': 'at Bliss'}]})
@@ -179,6 +199,20 @@ def check_flow():
         {'person_id': sq_noform, 'result': 'unreached'}]})
     assert r.status_code == 200, r.get_json()
     assert r.get_json()['check']['counts'] == {'total': 4, 'accounted': 2, 'help': 1, 'unreached': 1, 'pending': 0}
+    # A tap on a stale list does not replace a result its sender never saw,
+    # and the whole batch is refused; one that matches goes through.
+    r = c.post(f'/api/checks/{cid}/marks', json={'marks': [
+        {'person_id': plt_leave, 'result': 'accounted', 'seen_result': 'pending'},
+        {'person_id': sq_noform, 'result': 'accounted', 'seen_result': 'unreached'}]})
+    got = r.get_json()
+    assert r.status_code == 409 and got['error'] == 'mark_changed', got
+    assert [(e['person_id'], e['result'], e['note']) for e in got['entries']] == [(plt_leave, 'help', 'flat tire')]
+    body = {e['person_id']: e for e in c.get(f'/api/checks/{cid}').get_json()['entries']}
+    assert body[plt_leave]['result'] == 'help' and body[sq_noform]['result'] == 'unreached'
+    assert c.post(f'/api/checks/{cid}/marks', json={'marks': [
+        {'person_id': plt_leave, 'result': 'help', 'seen_result': 'nope'}]}).status_code == 400
+    assert c.post(f'/api/checks/{cid}/marks', json={'marks': [
+        {'person_id': plt_leave, 'result': 'help', 'note': 'flat tire', 'seen_result': 'help'}]}).status_code == 200
     # Clearing takes the method, note and marker away.
     r = c.post(f'/api/checks/{cid}/marks', json={'marks': [{'person_id': sq_noform, 'result': 'pending', 'note': 'x'}]})
     e = r.get_json()['entries'][0]

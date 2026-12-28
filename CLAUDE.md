@@ -74,6 +74,7 @@ python tests/test_quick_add.py        # quick add: the org gate, roster scoping,
 python tests/test_last_route_js.py    # a cold start at / returns to the page the user left
 python tests/test_full_accountability.py # the 100% check: snapshot, gates, marks, close, backup
 python tests/test_full_accountability_js.py # its page's filters, grouping, rows and escaping, under node
+python tests/test_shared_components_js.py # modals, toasts, confirm, date picker keyboard, api() failures
 python tests/test_settings_usability.py # settings and navigation: failed saves, confirms, active tab
 python tests/test_people_pages_js.py  # directory search, unmarked is never "Present", load failures
 ```
@@ -567,7 +568,10 @@ to both the web and iOS apps, so neither re-implements it. Routes are
 `check_open` on the unit, an ancestor or a descendant; per-root advisory lock
 plus a partial unique index). A check is visible to anyone whose subtree holds
 its unit **and to anyone below it** — a squad leader works the company's check
-but gets only their own entries (`partial`), with check-wide counts. Entries
+but gets only their own entries (`partial`), with check-wide counts, and a
+report headed as their own unit ("part of the X check"). A mark may carry
+`seen_result`, what its sender was looking at: if another leader has changed it
+since, the whole batch is a 409 `mark_changed`. Entries
 are a snapshot (`_sync_check()`: newcomers added, unmarked leavers dropped,
 rank/name/status refreshed) on every read while open, frozen at close.
 Backed up as `accountability_checks` with nested `entries`. Web page

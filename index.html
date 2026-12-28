@@ -93,7 +93,7 @@
   }
   .modal-overlay.active { display: flex; }
   /* The box takes focus on open so no control looks pre-picked; no ring on it. */
-  [role="dialog"]:focus { outline: none; }
+  [role="dialog"]:focus, [role="alertdialog"]:focus { outline: none; }
   .modal { background: #2d2d44; border-radius: 10px; padding: 25px; width: 460px; max-width: 95vw; }
   .modal-wide { width: 580px; }
   .modal-xl { width: 660px; }
@@ -243,6 +243,7 @@
 
   /* Absence date inputs (native pickers) */
   .date-pick-row { display: flex; gap: 12px; margin-bottom: 14px; }
+  .date-pick-row > * { min-width: 0; }   /* a date input's own width is wider than half a small phone */
   .date-pick-col { flex: 1; }
   .date-pick-col label { margin-bottom: 6px; display: block; }
   .date-input {
@@ -294,6 +295,9 @@
     border-radius: 4px; padding: 3px 6px; margin: 0 3px; cursor: pointer;
   }
   .rp-pop.rp-single .rp-month { min-width: 262px; }
+  /* Inside a modal the modal's own full-width field rule stretched these under
+     the month arrows. */
+  .rp-pop .rp-title select.rp-sel { width: auto; margin: 0 3px; padding: 3px 6px; font-size: 1em; }
   .rp-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
   .rp-dow { text-align: center; color: var(--cp-muted); padding: 4px 0 8px; font-weight: 500; }
   .rp-d {
@@ -304,7 +308,8 @@
   .rp-d.empty { cursor: default; }
   .rp-d:not(.empty):not(.sel):hover { background: var(--cp-hover, rgba(20,107,197,0.10)); border-radius: 4px; }
   .rp-d.in { background: color-mix(in srgb, var(--cp-accent) 14%, transparent); }
-  .rp-d.sel { background: var(--cp-accent); color: #fff; border-radius: 4px; font-weight: 600; }
+  .rp-d:focus-visible { outline-offset: -2px; }
+  .rp-d.sel { background: var(--cp-accent); color: var(--cp-accent-text); border-radius: 4px; font-weight: 600; }
   .rp-d.today:not(.sel) { font-weight: 700; text-decoration: underline; }
   .rp-nav {
     position: absolute; top: 14px; width: 32px; height: 32px;
@@ -317,13 +322,14 @@
   .rp-nav.next { right: 12px; }
   .rp-foot {
     display: flex; justify-content: flex-end; align-items: center; gap: 18px;
-    margin: 14px -20px 0; padding: 12px 20px;
+    margin: 14px -20px 0; padding: 12px 20px; flex-wrap: wrap;
     border-top: 1px solid var(--cp-border);
   }
   .rp-reset { border: 0; background: none; color: var(--cp-accent); font: inherit; cursor: pointer; }
   .rp-reset:hover { text-decoration: underline; }
+  .rp-hint { margin-right: auto; color: var(--cp-text); font-weight: 600; }
   .rp-done {
-    border: 1px solid var(--cp-accent); background: var(--cp-accent); color: #fff;
+    border: 1px solid var(--cp-accent); background: var(--cp-accent); color: var(--cp-accent-text);
     font: inherit; font-weight: 600; padding: 9px 26px;
     border-radius: var(--cp-radius); cursor: pointer;
   }
@@ -345,6 +351,10 @@
   }
   .rp-sheet .rp-month { min-width: 0; }
   .rp-sheet .rp-foot { margin: 12px -16px 0; flex-shrink: 0; }
+  .rp-sheet .rp-hint { flex-basis: 100%; }
+  .rp-sheet .rp-nav { top: 6px; width: 44px; height: 44px; }
+  .rp-sheet .rp-d { height: 40px; }
+  .rp-sheet .rp-reset, .rp-sheet .rp-done, .rp-sheet .rp-sel { min-height: 44px; }
 
   /* ─── Login screen ─── */
   #loginScreen {
@@ -850,10 +860,14 @@
   select:focus-visible,
   textarea:focus-visible,
   .date-display:focus-visible,
-  .platoon-card:focus-visible {
-    outline: 3px solid var(--cp-focus-ring);
+  .platoon-card:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--cp-accent);
     outline-offset: 2px;
   }
+  /* Lighter than a typed value, still readable (4.5:1). */
+  ::placeholder { color: var(--cp-muted); opacity: 1; }
 
   .controls {
     justify-content: flex-start;
@@ -968,6 +982,27 @@
     color: var(--theme_text);
     font-size: 1.25em;
     font-weight: 650;
+  }
+  /* Every action in a modal on a phone is a thumb target, and its fields are
+     16px: iOS zooms the page in on anything smaller and leaves it there. A
+     keyboard covers the bottom of a sheet, so --kb (syncKeyboardInset) lifts it. */
+  @media (max-width: 900px) {
+    .modal input, .modal select, .modal textarea, .report-box textarea { font-size: 16px; }
+    .status-toggle, .modal .btn-small, .report-box button { min-height: 44px; }
+    html.kb-open .modal-overlay.active, html.kb-open .report-overlay.active { padding-bottom: var(--kb); }
+    html.kb-open .modal, html.kb-open .report-box { max-height: calc(100svh - 20px - var(--kb)); }
+  }
+  .modal, .report-box { overscroll-behavior: contain; }
+  /* A phone sheet's button bar sticks to the very bottom edge, over the sheet's
+     own padding: a field scrolled past it used to show underneath. The padding
+     includes the home indicator's strip. */
+  @media (max-width: 480px) {
+    .modal-overlay .modal, .report-overlay .report-box {
+      --sheet-pad: calc(18px + env(safe-area-inset-bottom)); padding-bottom: var(--sheet-pad);
+    }
+    .modal-overlay .modal > .modal-buttons:last-child {
+      bottom: calc(-1 * var(--sheet-pad)); margin-bottom: calc(-1 * var(--sheet-pad)); padding-bottom: var(--sheet-pad);
+    }
   }
   .modal label,
   .login-card label,
@@ -1489,7 +1524,7 @@
     border-color: var(--theme_action);
     box-shadow: 0 0 0 3px rgba(27,97,201,0.12);
   }
-  .search-input::placeholder { color: var(--theme_text-weak); }
+  .search-input::placeholder { color: var(--cp-muted); }
   .quick-filter-wrap {
     display: flex;
     flex-wrap: wrap;
@@ -2105,6 +2140,11 @@
   body.fullacc-active .dash-main { grid-column: 2 / 4; max-width: none; }
   body.fullacc-active .fullacc-view { display: block; }
   body.soldier-active .fullacc-view { display: none; }
+  /* The header's Report, Formation Mode and "As of" are the daily roster's;
+     beside this page's own report and counts they read as the check's. */
+  body.fullacc-active:not(.soldier-active) .dash-header-actions,
+  body.fullacc-active:not(.soldier-active) .dash-asof,
+  body.fullacc-active:not(.soldier-active) .roster-sync-state { display: none; }
   .fullacc-view { max-width: 960px; }
   .fullacc-view .soldier-back { min-height: 44px; margin-bottom: 4px; }
   .fa-card {
@@ -2118,6 +2158,7 @@
   .fa-lead { margin: 0 0 8px; color: var(--cp-text); font-size: 0.92em; line-height: 1.5; }
   .fa-lead-quiet { color: var(--cp-muted); }
   .fa-label { display: block; margin: 12px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--cp-text); }
+  .fa-hint { margin: 0 0 6px; color: var(--cp-muted); font-size: 0.82em; }
   .fa-start-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .fa-start-row .search-input { flex: 1 1 220px; min-width: 0; min-height: 44px; font-size: 0.92em; }
   .fa-start-row .dash-btn { min-height: 44px; }
@@ -2144,15 +2185,22 @@
     background: var(--cp-hover); color: var(--cp-muted);
   }
   .fa-state-open { background: var(--cp-accent-soft); color: var(--cp-accent); }
-  .fa-meta { margin: 0 0 12px; color: var(--cp-muted); font-size: 0.82em; }
+  .fa-meta-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .fa-meta { margin: 0; color: var(--cp-muted); font-size: 0.82em; }
   .fa-count { margin: 0; font-size: 1.05em; color: var(--cp-text); font-variant-numeric: tabular-nums; }
   .fa-count strong { font-size: 2em; font-weight: 700; color: var(--cp-text-strong); margin-right: 2px; }
   .fa-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .fa-partial { margin: 10px 0 0; font-size: 0.84em; color: var(--cp-text-weak); }
+  .fa-scope { margin: 0 0 0 -8px; padding: 0 8px; min-height: 44px; border: none; background: none;
+    color: var(--cp-accent); font: inherit; font-size: 0.84em; font-weight: 600; text-align: left; cursor: pointer; }
+  .fa-scope + .fa-actions { margin-top: 4px; }
+  .fa-scope:hover { text-decoration: underline; }
+  .fa-lost { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cp-warn-border); border-radius: var(--cp-radius);
+    background: var(--cp-warn-bg); color: var(--cp-warn); font-size: 0.84em; }
   .fa-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .fa-actions .dash-btn { min-height: 44px; }
-  .fa-delete { margin-left: auto; color: var(--cp-st-ftr-bg); }
-  body.dark-mode .fa-delete { color: var(--cp-red); }
+  .fullacc-view .fa-delete { margin-left: auto; min-height: 44px; border-color: transparent; color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fullacc-view .fa-delete { color: var(--cp-red); }
   .fa-badge {
     display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
     font-size: 0.76em; font-weight: 700; white-space: nowrap;
@@ -2176,6 +2224,7 @@
     background: var(--cp-hover); color: var(--cp-text); font-variant-numeric: tabular-nums; font-size: 0.9em;
   }
   .fa-chip.active .fa-chip-n { background: rgba(255,255,255,0.2); color: inherit; }
+  .fullacc-view input.search-input { min-height: 44px; }
   .fa-search { flex: 1 1 200px; min-width: 0; min-height: 44px; font-size: 0.9em; }
   .fa-group { margin-bottom: 16px; }
   .fa-group-head {
@@ -2205,7 +2254,7 @@
   .fa-note { flex-basis: 100%; color: var(--cp-text-weak); font-size: 0.84em; overflow-wrap: anywhere; }
   .fa-row .fa-ok {
     flex: none; min-height: 44px; min-width: 6.5em; background: var(--cp-surface);
-    color: var(--cp-green); border-color: var(--cp-green);
+    color: var(--cp-st-present); border-color: var(--cp-green);
   }
   .fa-row .fa-ok:hover { background: var(--cp-green-bg); }
   .fa-ok:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -2229,10 +2278,11 @@
   .fa-mark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
   .fa-mark .fa-mark-grid .dash-btn { min-height: 48px; width: 100%; }
   .fa-mark-grid .dash-btn[aria-pressed="true"] { border-color: var(--cp-accent); background: var(--cp-accent-soft); color: var(--cp-accent); }
-  .fa-mark-help { color: var(--cp-st-leave); }
-  .fa-mark-unreached { color: var(--cp-st-ftr-bg); }
-  body.dark-mode .fa-mark-unreached { color: var(--cp-red); }
-  .fa-mark .modal-buttons { justify-content: space-between; }
+  .fa-mark .fa-mark-grid .fa-mark-help { color: var(--cp-st-leave); }
+  .fa-mark .fa-mark-grid .fa-mark-unreached { color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fa-mark .fa-mark-grid .fa-mark-unreached { color: var(--cp-red); }
+  .fa-mark button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .fa-mark .modal-buttons { display: flex; flex-wrap: wrap; justify-content: space-between; }
   .fa-mark .modal-buttons .btn-small { min-height: 44px; }
   .home-fullacc {
     display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
@@ -2251,7 +2301,17 @@
     .fa-row-main { padding: 6px 10px; }
     .fa-sum { grid-template-columns: 1fr; }
     .fa-sum-n { grid-column: 1; grid-row: auto; justify-content: flex-start; }
-    .fa-delete { margin-left: 0; }
+    /* The list is the work: everything above it is kept to what fits over it. */
+    .fa-progress { padding: 12px 14px; }
+    .fa-count strong { font-size: 1.6em; }
+    .fa-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; }
+    .fa-actions .fa-bulk { grid-column: 1 / -1; }
+    .fa-chips { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+    .fa-chip { flex-direction: column; justify-content: center; gap: 0; padding: 4px 2px; font-size: 0.76em; line-height: 1.2; }
+    .fa-row .fa-ok { padding: 9px 10px; }
+    .fa-banner { flex-wrap: nowrap; }
+    .fa-mark .modal-buttons button { flex: 1; }
+    .fa-mark .modal-buttons #faMarkSaveNote { flex-basis: 100%; order: -1; }
   }
 
   /* ── TDY Lists page (same full-width treatment as the directory) ── */
@@ -3584,7 +3644,7 @@
 
   /* ─── Accountability dashboard: aliases onto the command-post tokens.
      Dark mode flips automatically via the --cp-* overrides on body.dark-mode. ─── */
-  .dash-layout {
+  .dash-layout, .modal-overlay, .report-overlay {
     --dash-bg: var(--cp-bg);
     --dash-card: var(--cp-surface);
     --dash-border: var(--cp-border);
@@ -3656,7 +3716,7 @@
     background: var(--cp-input); color: var(--cp-text); font: inherit; font-size: 0.86em;
     -webkit-appearance: none; appearance: none;
   }
-  .topbar-search-input::placeholder { color: var(--cp-faint); }
+  .topbar-search-input::placeholder { color: var(--cp-muted); }
   .topbar-search-input::-webkit-search-cancel-button { display: none; }
   .topbar-search-input:focus { outline: 2px solid var(--cp-accent); outline-offset: -1px; border-color: transparent; }
   .topbar-kbd {
@@ -4027,8 +4087,30 @@
   .app-toast {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
     padding: 10px 18px; border-radius: var(--cp-radius-lg); font-size: 0.9em;
-    z-index: 9999; max-width: 90vw; text-align: center; border: 1px solid transparent;
-    box-shadow: var(--cp-shadow-lg);
+    z-index: 9999; width: max-content; max-width: min(90vw, 34em); box-sizing: border-box;
+    text-align: left; border: 1px solid transparent; box-shadow: var(--cp-shadow-lg);
+    display: flex; align-items: center; gap: 10px;
+    /* A tap meant for what is under it goes through; only its button takes one. */
+    pointer-events: none;
+  }
+  /* Not by colour alone. */
+  .app-toast::before { font-weight: 700; }
+  .app-toast-error::before { content: '!'; flex: none; width: 1.4em; height: 1.4em; line-height: 1.4em; text-align: center; border-radius: 50%; border: 2px solid currentColor; }
+  .app-toast-success::before { content: '\2713'; }
+  .app-toast-action {
+    pointer-events: auto; flex: none; min-height: 44px; margin: -6px -10px -6px 0; padding: 0 12px;
+    border: none; border-radius: var(--cp-radius); background: none; color: inherit;
+    font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer;
+  }
+  .app-toast-action:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+  /* A phone's bottom edge is the navigation, or a sheet's own buttons. */
+  @media (max-width: 900px) {
+    body.dash-active .app-toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+    body.soldier-active .app-toast { bottom: calc(136px + env(safe-area-inset-bottom)); }
+    body.formation-active .app-toast,
+    body:has(.modal-overlay.active, .report-overlay.active, .more-sheet.open) .app-toast {
+      bottom: auto; top: calc(12px + env(safe-area-inset-top));
+    }
   }
   .app-toast-error   { background: var(--cp-st-ftr-bg); color: var(--cp-st-ftr); }
   .app-toast-success { background: var(--cp-st-present); color: var(--cp-surface); }
@@ -4326,11 +4408,6 @@
   .dash-layout .bulk-bar.visible { position: sticky; top: 72px; z-index: 30; box-shadow: var(--cp-shadow-lg); }
   body .dash-layout .bulk-bar { background: var(--cp-surface); border-color: var(--cp-accent); }
   body .dash-layout .bulk-bar-label { color: var(--cp-text); }
-  .toast-undo {
-    margin-left: 12px; min-height: 44px; padding: 0 14px; font: inherit; font-weight: 700; cursor: pointer;
-    color: inherit; background: none; border: 1px solid currentColor; border-radius: var(--cp-radius);
-  }
-  .toast-undo:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .date-pick-col { min-width: 0; }
   #tdyLeaveModal .date-input { min-width: 0; }
   #quickAddNotice { margin: 0 0 12px; }
@@ -4382,8 +4459,6 @@
     .dash-layout #bulkStatusSelect { grid-column: 1 / 3; grid-row: 2; }
     .dash-layout #bulkApplyBtn { grid-column: 3; grid-row: 2; }
     .dash-layout:has(.bulk-bar.visible) { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
-    /* An Undo has to clear the bottom nav, or the thumb hits Reports. */
-    .app-toast:has(.toast-undo) { bottom: calc(74px + env(safe-area-inset-bottom)); width: max-content; }
   }
   .ss-short { display: none; }
   @media (max-width: 380px) {
@@ -4653,8 +4728,12 @@
      confirmDialog() below; nothing calls the browser's native confirm().
      Outside #platoonScreen: /admin and the home screen ask through it too,
      and inside a hidden screen it opened where nobody could see it. -->
+<!-- showToast()'s live regions. In the page from the start: a region added
+     together with its message is not read out. -->
+<div id="toastPolite" role="status"></div>
+<div id="toastUrgent" role="alert"></div>
 <div class="modal-overlay" id="confirmModal">
-  <div class="modal" role="dialog" aria-modal="true">
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmBody">
     <h2 id="confirmTitle">Are you sure?</h2>
     <div id="confirmBody"></div>
     <div class="modal-buttons">
@@ -4951,6 +5030,9 @@
   <div class="modal fa-mark" role="dialog" aria-modal="true" aria-labelledby="faMarkTitle">
     <h2 id="faMarkTitle">Mark</h2>
     <div class="fa-mark-ctx" id="faMarkCtx"></div>
+    <!-- Above the buttons: each of them saves, so a note has to come first. -->
+    <label for="faMarkNote">Note (optional, saved with your answer)</label>
+    <textarea id="faMarkNote" rows="2" maxlength="200" placeholder="Where they are, what they need, when you tried"></textarea>
     <p class="fa-mark-label">Accounted for &mdash; how?</p>
     <div class="fa-mark-grid">
       <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="in_person" onclick="fullAccMarkFrom(this)">In person</button>
@@ -4959,14 +5041,13 @@
       <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="other" onclick="fullAccMarkFrom(this)">Other</button>
     </div>
     <div class="fa-mark-grid">
-      <button type="button" class="dash-btn dash-btn-secondary fa-mark-help" data-result="help" onclick="fullAccMarkFrom(this)">Needs assistance</button>
+      <button type="button" class="dash-btn dash-btn-secondary fa-mark-help" data-result="help" onclick="fullAccMarkFrom(this)">Needs help</button>
       <button type="button" class="dash-btn dash-btn-secondary fa-mark-unreached" data-result="unreached" onclick="fullAccMarkFrom(this)">Couldn&rsquo;t reach</button>
     </div>
-    <label for="faMarkNote">Note (optional)</label>
-    <textarea id="faMarkNote" rows="2" maxlength="200" placeholder="Where they are, what they need, when you tried"></textarea>
     <div class="modal-buttons">
       <button type="button" class="btn-small btn-danger fa-mark-clear" id="faMarkClear" data-result="pending" onclick="fullAccMarkFrom(this)">Clear mark</button>
       <button type="button" class="btn-small btn-cancel" onclick="closeFullAccMark()">Cancel</button>
+      <button type="button" class="btn-small btn-add" id="faMarkSaveNote" onclick="fullAccSaveNote(this)">Save note</button>
     </div>
   </div>
 </div>
@@ -5553,9 +5634,29 @@ const API = '/api';
 // handles it itself (full accountability's check_open / check_closed), instead
 // of a toast. quiet: a failure is null with no toast and no resync, for a read
 // that only decorates a page (the roster's "check in progress" banner).
-async function api(method, path, body, { conflict = false, quiet = false } = {}) {
+// missing: a 404 comes back as { status: 404 }, for a caller that tells "it was
+// deleted" from "it did not load".
+const API_NO_READ = 'Could not load data. Check your connection and try again.';
+const API_NO_WRITE = 'Connection problem: your change may not be saved. Check it, then try again.';
+// One bar of signal can hold a request open for ever, with the button that sent
+// it disabled. Longer than the server's own 30 s limit, so a slow answer it did
+// send is not thrown away.
+const API_TIMEOUT_MS = 45000;
+function apiDeadline() {
+  const abort = new AbortController();
+  setTimeout(() => abort.abort(), API_TIMEOUT_MS);   // aborting an answered request does nothing
+  return abort.signal;
+}
+// The server's bare words for a refusal, as a leader would need to hear them.
+const API_PLAIN = {
+  'Forbidden': 'You do not have access to do that.',
+  'Not found': 'That is no longer there. It may have been removed.',
+};
+
+async function api(method, path, body, { conflict = false, quiet = false, missing = false } = {}) {
   const opts = { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
+  opts.signal = apiDeadline();
   let res;
   try {
     res = await fetch(API + path, opts);
@@ -5567,7 +5668,7 @@ async function api(method, path, body, { conflict = false, quiet = false } = {})
     if (res.status === 401 && await refreshClerkSession()) res = await fetch(API + path, opts);
   } catch (e) {
     if (quiet) return null;
-    apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
+    apiError(method === 'GET' ? API_NO_READ : API_NO_WRITE, method);
     return null;
   }
   if (res.status === 401) { showLoginScreen(); return null; }
@@ -5582,12 +5683,13 @@ async function api(method, path, body, { conflict = false, quiet = false } = {})
     return null;
   }
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
+    let msg = res.status >= 500 ? `The server had a problem (${res.status}). Try again in a moment.` : `Request failed (${res.status})`;
     try {
       const j = await res.json();
       if (j && j.code === 'account_inactive') { showInactiveAccountScreen(); return null; }
       if (conflict && res.status === 409 && j && typeof j === 'object') return Object.assign({}, j, { status: 409 });
-      if (j && j.error) msg = j.error;
+      if (missing && res.status === 404) return { status: 404 };
+      if (j && j.error) msg = API_PLAIN[j.error] || j.error;
     } catch (e) {}
     if (quiet) return null;
     apiError(msg, method);
@@ -5597,7 +5699,8 @@ async function api(method, path, body, { conflict = false, quiet = false } = {})
   // it as the connection failure it is, not as an uncaught SyntaxError.
   let data;
   try { data = await res.json(); } catch (e) {
-    apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
+    if (quiet) return null;
+    apiError(method === 'GET' ? API_NO_READ : API_NO_WRITE, method);
     return null;
   }
   if (path === '/me' && data && data.is_active === false) { showInactiveAccountScreen(); return null; }
@@ -5633,28 +5736,56 @@ createRootUnit = singleFlight(createRootUnit);
 extendTrial = singleFlight(extendTrial);
 startCheckout = singleFlight(startCheckout);
 startFormation = singleFlight(startFormation);
+confirmImport = singleFlight(confirmImport);
+confirmReset = singleFlight(confirmReset);
+importBackup = singleFlight(importBackup);
+saveListEdit = singleFlight(saveListEdit);
+addTdyListItem = singleFlight(addTdyListItem);
+fullAccBulkFormation = singleFlight(fullAccBulkFormation);
+fullAccClose = singleFlight(fullAccClose);
+fullAccDelete = singleFlight(fullAccDelete);
 
 let _toastTimer = null;
-// type is 'error' (the default: api() failures), 'success' or 'info'.
-function showToast(msg, type = 'error') {
+// type is 'error' (the default: api() failures), 'success' or 'info'. action:
+// { label, run }, one button, for an Undo; the toast then stays long enough to use it.
+function showToast(msg, type = 'error', action = null) {
   let el = document.getElementById('apiToast');
   if (!el) {
     el = document.createElement('div');
     el.id = 'apiToast';
-    document.body.appendChild(el);
   }
-  el.className = `app-toast app-toast-${['success', 'info'].includes(type) ? type : 'error'}`;
-  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  const kind = ['success', 'info'].includes(type) ? type : 'error';
+  el.className = `app-toast app-toast-${kind}`;
   el.textContent = msg;
-  el.style.display = 'block';
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'app-toast-action';
+    btn.textContent = action.label;
+    btn.onclick = () => { hideToast(); action.run(); };
+    el.appendChild(btn);
+  }
+  el.style.display = 'flex';
+  document.getElementById(kind === 'error' ? 'toastUrgent' : 'toastPolite').appendChild(el);
   clearTimeout(_toastTimer);
-  // Five seconds, or long enough to read a longer reason.
-  _toastTimer = setTimeout(() => { el.style.display = 'none'; }, Math.max(5000, String(msg).length * 60));
+  // Five seconds, or long enough to read a longer reason; an error or an Undo longer.
+  _toastTimer = setTimeout(hideToast, Math.max(kind === 'error' || action ? 9000 : 5000, String(msg).length * 60));
+}
+function hideToast() {
+  const el = document.getElementById('apiToast');
+  if (el) el.style.display = 'none';
+}
+// Leaving the page its Undo belongs to.
+function hideToastAction() {
+  if (document.querySelector('#apiToast .app-toast-action')) hideToast();
 }
 
 let _resyncing = false;
 let lastApiError = '';   // for a bulk save, whose own summary replaces the toast
 function apiError(msg, method) {
+  // The reload below fails too when the connection is what broke. Its "could not
+  // load" must not replace "your change may not be saved" before it is read.
+  if (_resyncing && method === 'GET') return;
   lastApiError = msg;
   showToast(msg);
   // A failed write leaves optimistic local state out of sync — re-pull server
@@ -7514,6 +7645,10 @@ let fullAcc = {
   checkId: null,     // the check on screen; null = the list
   error: '', filter: 'todo', query: '', req: 0,
   markPid: null,     // person_id whose mark sheet is open
+  markNote: '', markSeen: '',   // that soldier's mark as the sheet last showed it
+  wide: false,       // true = the whole check, not only the viewed unit's people
+  lost: '',          // the clock time of the last good read, while reads are failing
+  loadedAt: '',
   sending: new Set(),
   refreshTimer: null,
 };
@@ -7535,6 +7670,13 @@ function fullAccTally(counts) {
   const total = n('total'), help = n('help'), unreached = n('unreached'), pending = n('pending');
   const done = Math.min(total, n('accounted') + help);
   return { total, done, help, unreached, pending, pct: total ? Math.round(done * 100 / total) : 0 };
+}
+
+// The same shape as the server's counts, for the entries given.
+function fullAccCountOf(entries) {
+  const c = { total: 0, accounted: 0, help: 0, unreached: 0, pending: 0 };
+  (entries || []).forEach(e => { c.total++; c[Object.prototype.hasOwnProperty.call(FULLACC_RESULTS, e.result) ? e.result : 'pending']++; });
+  return c;
 }
 
 // Filters partition the list: To do + Needs help + Accounted = All.
@@ -7577,8 +7719,14 @@ function fullAccGroups(entries, filter, query, order) {
     .map(g => { g.entries.sort(rankSort); return g; });
 }
 
-// Their roster status, for context only: "Leave 20DEC–3JAN · Dallas".
-function fullAccStatusHtml(e) {
+// Their roster status, for context only: "Leave 20DEC–3JAN · Dallas". 'present'
+// on the roster only means "not on an absence", so the Present pill is for
+// someone actually marked today; anyone else is what the daily roster calls
+// them. A closed check does not know who was marked that day and says nothing.
+function fullAccStatusHtml(e, open = true) {
+  if (e.status === 'present' && !(open && e.present_today)) {
+    return open ? '<span class="fa-ctx-meta">Unaccounted on today&rsquo;s roster</span>' : '';
+  }
   let dates = '';
   if (e.status !== 'present' && e.status !== 'late' && e.status !== 'excused') {
     const from = e.from_date ? formatDateShort(e.from_date) : '';
@@ -7588,7 +7736,7 @@ function fullAccStatusHtml(e) {
   const bits = [];
   if (dates) bits.push(dates);
   if (e.detail) bits.push(escapeHtml(e.detail));
-  if (e.present_today && e.status === 'present') bits.push('at formation today');
+  if (e.present_today && e.status === 'present') bits.push('marked today');
   return `${dashPill(e.status)}${bits.length ? `<span class="fa-ctx-meta">${bits.join(' &middot; ')}</span>` : ''}`;
 }
 
@@ -7606,27 +7754,29 @@ function fullAccResultHtml(e) {
 // One soldier. open: the check takes marks. The row's main part opens the mark
 // sheet; Accounted is a separate button so one tap never opens and marks at once.
 // Only numbers reach the onclicks.
-function fullAccRowHtml(e, open, sending) {
+// quietPending: the To do list, where "Pending" on every row says nothing.
+function fullAccRowHtml(e, open, sending, quietPending = false) {
   const pid = Number(e.person_id);
   const name = `${escapeHtml(e.rank)} ${escapeHtml(lastFirst(e))}`;
-  const inner = `<span class="fa-name">${name}</span>`
-    + `<span class="fa-ctx">${fullAccStatusHtml(e)}</span>`
-    + `<span class="fa-res">${fullAccResultHtml(e)}</span>`
-    + (e.note ? `<span class="fa-note">${escapeHtml(e.note)}</span>` : '');
   const r = Object.prototype.hasOwnProperty.call(FULLACC_RESULTS, e.result) ? e.result : 'pending';
+  const ctx = fullAccStatusHtml(e, open);
+  const inner = `<span class="fa-name">${name}</span>`
+    + (ctx ? `<span class="fa-ctx">${ctx}</span>` : '')
+    + (quietPending && r === 'pending' ? '' : `<span class="fa-res">${fullAccResultHtml(e)}</span>`)
+    + (e.note ? `<span class="fa-note">${escapeHtml(e.note)}</span>` : '');
   if (!open) return `<div class="fa-row fa-r-${r}"><div class="fa-row-main">${inner}</div></div>`;
   const quick = (r === 'pending' || r === 'unreached')
-    ? `<button type="button" class="dash-btn fa-ok" onclick="fullAccQuick(${pid})"${sending ? ' disabled' : ''}`
-      + ` aria-label="Accounted: ${name}">Accounted</button>`
+    ? `<button type="button" class="dash-btn fa-ok" data-k="ok-${pid}" onclick="fullAccQuick(${pid})"${sending ? ' disabled' : ''}`
+      + ` aria-label="Mark accounted: ${name}">${sending ? 'Saving&hellip;' : 'Mark accounted'}</button>`
     : '';
   return `<div class="fa-row fa-r-${r}">`
-    + `<button type="button" class="fa-row-main" onclick="fullAccOpenMark(${pid})" aria-haspopup="dialog">${inner}</button>`
+    + `<button type="button" class="fa-row-main" data-k="row-${pid}" onclick="fullAccOpenMark(${pid})" aria-haspopup="dialog">${inner}</button>`
     + quick + `</div>`;
 }
 
 const FULLACC_EMPTY = {
   todo: 'Everyone on your list is accounted for.',
-  help: 'Nobody needs assistance.',
+  help: 'Nobody needs help.',
   accounted: 'Nobody marked accounted yet.',
   all: 'Nobody on this check.',
 };
@@ -7635,8 +7785,13 @@ const FULLACC_EMPTY = {
 function fullAccRowsHtml(entries, filter, query, ctx = {}) {
   const groups = fullAccGroups(entries, filter, query, ctx.order);
   if (!groups.length) {
-    const msg = String(query || '').trim() ? 'No one matches that search.' : (FULLACC_EMPTY[filter] || FULLACC_EMPTY.all);
-    return `<div class="dash-section-empty">${msg}</div>`;
+    if (!String(query || '').trim()) return `<div class="dash-section-empty">${FULLACC_EMPTY[filter] || FULLACC_EMPTY.all}</div>`;
+    // Someone already marked is not on the To do list: say so, not "no match".
+    const elsewhere = (entries || []).filter(e => fullAccMatches(e, 'all', query)).length;
+    if (!elsewhere) return '<div class="dash-section-empty">No one matches that search.</div>';
+    const label = (FULLACC_FILTERS.find(([k]) => k === filter) || ['', 'this list'])[1];
+    return `<div class="dash-section-empty">No one in ${label} matches. ${elsewhere} ${elsewhere === 1 ? 'match' : 'matches'} in All. `
+      + `<button type="button" class="fa-scope" onclick="fullAccSetFilter('all')">Show ${elsewhere === 1 ? 'them' : 'all ' + elsewhere}</button></div>`;
   }
   const sending = ctx.sending || new Set();
   return groups.map(g => {
@@ -7645,13 +7800,17 @@ function fullAccRowsHtml(entries, filter, query, ctx = {}) {
     return `<section class="fa-group">`
       + `<h3 class="fa-group-head"><span>${escapeHtml(g.unit_name || 'Unit')}</span>`
       + `<span class="fa-group-n">${done}/${all.length}</span></h3>`
-      + g.entries.map(e => fullAccRowHtml(e, !!ctx.open, sending.has(Number(e.person_id)))).join('')
+      + g.entries.map(e => fullAccRowHtml(e, !!ctx.open, sending.has(Number(e.person_id)), filter === 'todo')).join('')
       + `</section>`;
   }).join('');
 }
 
-function fullAccProgressHtml(check) {
-  const t = fullAccTally(check && check.counts);
+// own: the counts of just the people listed, when that is not the whole check
+// (a squad leader on the company's check, or the check seen from one platoon).
+// They lead, and the whole check is a line under them: "0 of 60" over a list
+// of three said nothing about the leader's own three.
+function fullAccProgressHtml(check, own = null) {
+  const t = fullAccTally(own || (check && check.counts));
   const flags = [];
   if (t.help) flags.push(`<span class="fa-badge fa-b-help">${t.help} need${t.help === 1 ? 's' : ''} help</span>`);
   if (t.unreached) flags.push(`<span class="fa-badge fa-b-unreached">${t.unreached} not reached</span>`);
@@ -7660,7 +7819,8 @@ function fullAccProgressHtml(check) {
   return `<p class="fa-count"><strong>${t.done}</strong> of ${t.total} accounted for</p>`
     + `<div class="home-bar${t.pending || t.unreached ? '' : ' home-bar-done'}" role="progressbar" aria-label="Accounted for" `
     + `aria-valuemin="0" aria-valuemax="${t.total}" aria-valuenow="${t.done}"><div style="width:${t.pct}%"></div></div>`
-    + (flags.length ? `<div class="fa-flags">${flags.join('')}</div>` : '');
+    + (flags.length ? `<div class="fa-flags">${flags.join('')}</div>` : '')
+    + (own ? (w => `<p class="fa-partial">Whole check${check.unit_name ? ` (${escapeHtml(check.unit_name)})` : ''}: ${w.done} of ${w.total} accounted for.</p>`)(fullAccTally(check.counts)) : '');
 }
 
 function fullAccCheckName(s) {
@@ -7712,6 +7872,8 @@ async function openFullAcc(push = true, checkId = null) {
   fullAcc.error = '';
   fullAcc.query = '';
   fullAcc.filter = 'todo';
+  fullAcc.wide = false;
+  fullAcc.lost = '';
   fullAcc.checkId = checkId != null && Number.isFinite(Number(checkId)) ? Number(checkId) : null;
   if (push) pushAppRoute(currentUnit, fullAcc.checkId != null ? `full-accountability/${fullAcc.checkId}` : 'full-accountability');
   syncNavActive();
@@ -7727,6 +7889,7 @@ function closeFullAccPage(push = true) {
   if (!document.body.classList.contains('fullacc-active')) return;
   document.body.classList.remove('fullacc-active');
   closeFullAccMark();
+  hideToastAction();
   clearTimeout(fullAcc.refreshTimer);
   fullAcc.req++;   // anything in flight lands nowhere
   if (push) pushAppRoute(currentUnit, 'accountability');
@@ -7738,15 +7901,94 @@ function fullAccActive() {
   return document.body.classList.contains('fullacc-active') && !!currentUnit;
 }
 
+// "1405", the duty day's clock.
+function fullAccClock() {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: APP_TZ, hour: '2-digit', minute: '2-digit', hour12: false })
+    .format(new Date()).replace(':', '');
+}
+
+// A background read that failed: keep what is on screen, and say how old it is.
+function fullAccReadFailed() {
+  fullAcc.lost = fullAcc.loadedAt || '';
+  renderFullAccLost();
+}
+function fullAccReadOk() {
+  fullAcc.loadedAt = fullAccClock();
+  fullAcc.lost = '';
+  renderFullAccLost();
+}
+function renderFullAccLost() {
+  const el = document.getElementById('faLost');
+  if (!el) return;
+  el.hidden = !fullAcc.lost;
+  el.textContent = fullAcc.lost
+    ? `No connection. This is the list as of ${fullAcc.lost}. Marks cannot be saved until it is back.` : '';
+}
+
+// Redraw a live part of the page. Untouched markup is left alone, and keyboard
+// focus stays where it was, or moves to the same control on the next row when
+// its own row has just left the list.
+function fullAccPut(el, html) {
+  if (!el || el._faHtml === html) return;
+  const a = document.activeElement;
+  const keyed = () => [...el.querySelectorAll('[data-k]')];
+  const at = a && el.contains(a) ? keyed().indexOf(a) : -1;
+  const key = at >= 0 ? a.dataset.k : '';
+  el.innerHTML = html;
+  el._faHtml = html;
+  if (at < 0) return;
+  const now = keyed().filter(b => !b.disabled);
+  const kind = key.split('-')[0];
+  const from = keyed().slice(at).filter(b => !b.disabled);
+  const next = now.find(b => b.dataset.k === key) || from.find(b => b.dataset.k.startsWith(kind + '-'))
+    || from[0] || now[now.length - 1];
+  if (next) next.focus({ preventScroll: true });
+}
+
+// The people to list. Seen from a unit below the check's own, that unit's
+// people: under a header that reads "3rd Platoon" the whole company's list is
+// somebody else's work. null = no narrowing applies.
+function fullAccScope() {
+  const d = fullAcc.check;
+  if (!d || !currentUnit) return null;
+  const ids = new Set(unitSubtree(currentUnit.id));
+  if (ids.has(Number(d.check.unit_id))) return null;
+  const list = d.entries.filter(e => ids.has(Number(e.unit_id)));
+  return list.length < d.entries.length ? list : null;
+}
+function fullAccShown() {
+  return (!fullAcc.wide && fullAccScope()) || (fullAcc.check ? fullAcc.check.entries : []);
+}
+function fullAccSetWide(on) {
+  fullAcc.wide = !!on;
+  renderFullAccLive();
+}
+
 // autoOpen: on the way in, a single open check is what the leader came for.
-async function loadFullAccList(autoOpen = false) {
+// quiet: the 20 s refresh, so a check another leader starts or closes shows up
+// on a list left open. A title being typed survives it.
+async function loadFullAccList(autoOpen = false, quiet = false) {
   const req = ++fullAcc.req;
   const unitId = currentUnit.id;
-  const data = await api('GET', `/checks?unit=${unitId}`);
-  if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId) return;
+  const data = await api('GET', `/checks?unit=${unitId}`, null, { quiet });
+  if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId || fullAcc.checkId != null) return;
+  if (quiet && (!data || !Array.isArray(data.open))) { fullAccReadFailed(); return; }
   if (!data || !Array.isArray(data.open)) { fullAcc.error = 'Could not load full accountability.'; renderFullAcc(); return; }
+  const same = quiet && JSON.stringify(data) === JSON.stringify(fullAcc.list);
+  const started = quiet && fullAcc.list && !fullAcc.list.open.length && data.open[0];
   fullAcc.list = data;
   fullAccBanner = { unitId, open: data.open };
+  if (quiet) {
+    fullAccReadOk();
+    if (same) return;
+    const box = document.getElementById('faTitle');
+    const typed = box ? box.value : '', focused = box && document.activeElement === box;
+    renderFullAcc();
+    const now = document.getElementById('faTitle');
+    if (now) { now.value = typed; if (focused) now.focus({ preventScroll: true }); }
+    if (started) showToast(`${started.started_by} started a full accountability check.`, 'info');
+    return;
+  }
   if (autoOpen && data.open.length === 1) {
     fullAcc.checkId = Number(data.open[0].id);
     pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`, null, true);
@@ -7754,6 +7996,7 @@ async function loadFullAccList(autoOpen = false) {
     return;
   }
   renderFullAcc();
+  fullAccReadOk();
 }
 
 async function loadFullAccCheck({ quiet = false } = {}) {
@@ -7761,11 +8004,12 @@ async function loadFullAccCheck({ quiet = false } = {}) {
   if (id == null) return;
   const req = ++fullAcc.req;
   const unitId = currentUnit.id;
-  const data = await api('GET', `/checks/${id}`, null, quiet ? { quiet: true } : {});
+  const data = await api('GET', `/checks/${id}`, null, { quiet, missing: true });
   if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId || fullAcc.checkId !== id) return;
+  if (data && data.status === 404) { fullAccGone(); return; }
   if (!data || !data.check) {
-    if (quiet) return;   // a missed poll keeps what is on screen
-    fullAcc.error = 'Could not load this check. It may have been deleted.';
+    if (quiet) { fullAccReadFailed(); return; }   // a missed poll keeps what is on screen
+    fullAcc.error = 'Could not load this check.';
     renderFullAcc();
     return;
   }
@@ -7774,16 +8018,31 @@ async function loadFullAccCheck({ quiet = false } = {}) {
   fullAcc.check = data;
   fullAcc.check.entries = Array.isArray(data.entries) ? data.entries : [];
   if (wasNew && !data.check.open) fullAcc.filter = 'all';
+  if (wasNew && !data.check.open && fullAcc.markPid != null) closeFullAccMark();
   if (wasNew) renderFullAcc(); else renderFullAccLive();
+  fullAccReadOk();
+  fullAccSyncMark();
 }
 
-function fullAccShowList() {
+// Deleted, by this leader or another: its address leaves the history too, or
+// Back walks onto a check that no longer exists.
+function fullAccGone() {
+  fullAccShowList(true);
+  showToast('That check is no longer there. It was deleted.', 'info');
+}
+
+function fullAccRoute(section, replace = false) {
+  pushAppRoute(currentUnit, section, null, replace || appRoutePath(currentUnit, section) === window.location.pathname);
+}
+
+function fullAccShowList(replace = false) {
   closeFullAccMark();
+  hideToastAction();
   fullAcc.checkId = null;
   fullAcc.check = null;
   fullAcc.error = '';
   fullAcc.list = null;
-  pushAppRoute(currentUnit, 'full-accountability');
+  fullAccRoute('full-accountability', replace);
   renderFullAcc();
   loadFullAccList(false);
 }
@@ -7794,7 +8053,8 @@ function fullAccOpenCheck(id) {
   fullAcc.error = '';
   fullAcc.query = '';
   fullAcc.filter = 'todo';
-  pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`);
+  fullAcc.wide = false;
+  fullAccRoute(`full-accountability/${fullAcc.checkId}`);
   renderFullAcc();
   window.scrollTo({ top: 0 });
   loadFullAccCheck();
@@ -7816,14 +8076,16 @@ function renderFullAcc() {
   if (fullAcc.error) {
     view.innerHTML = `${back}<div class="directory-head"><h2>Full accountability</h2></div>`
       + `<div class="dash-section-empty">${escapeHtml(fullAcc.error)} `
-      + `<button type="button" class="dash-more-btn" onclick="${inCheck ? 'fullAccOpenCheck(fullAcc.checkId)' : 'fullAccShowList()'}">Try again</button></div>`;
+      + `<button type="button" class="fa-scope" onclick="${inCheck ? 'fullAccOpenCheck(fullAcc.checkId)' : 'fullAccShowList()'}">Try again</button></div>`;
     return;
   }
   if (inCheck ? !fullAcc.check : !fullAcc.list) {
     view.innerHTML = `${back}<div class="directory-head"><h2>Full accountability</h2></div><div class="dash-section-empty">Loading&hellip;</div>`;
     return;
   }
-  view.innerHTML = back + (inCheck ? fullAccCheckPageHtml() : fullAccListPageHtml());
+  view.innerHTML = back + '<p class="fa-lost" id="faLost" role="status" hidden></p>'
+    + (inCheck ? fullAccCheckPageHtml() : fullAccListPageHtml());
+  renderFullAccLost();
   if (inCheck) renderFullAccLive();
 }
 
@@ -7837,8 +8099,9 @@ function fullAccListPageHtml() {
       <p class="fa-lead">A 100% check: every soldier personally reached and confirmed, including anyone on leave, pass or TDY. Leaders across the unit mark their own people at the same time.</p>
       <p class="fa-lead fa-lead-quiet">It does not change anyone&rsquo;s status on the daily roster.</p>
       <label class="fa-label" for="faTitle">Title (optional)</label>
+      <p class="fa-hint" id="faTitleHint">What it is for, such as Holiday block leave or Ice storm.</p>
       <div class="fa-start-row">
-        <input type="text" id="faTitle" class="search-input" maxlength="80" placeholder="Holiday block leave"
+        <input type="text" id="faTitle" class="search-input" maxlength="80" aria-describedby="faTitleHint"
                onkeydown="if (event.key === 'Enter') fullAccStart()">
         <button type="button" class="dash-btn dash-btn-primary" id="faStartBtn" onclick="fullAccStart()">Start full accountability</button>
       </div>
@@ -7871,30 +8134,46 @@ function renderFullAccLive() {
   const head = document.getElementById('faHead');
   if (!head) { renderFullAcc(); return; }
   const c = fullAcc.check.check;
-  const entries = fullAcc.check.entries;
+  const entries = fullAccShown();
+  const scoped = fullAccScope();
+  const narrow = !!scoped && !fullAcc.wide;
+  const own = fullAcc.check.partial || narrow ? fullAccCountOf(entries) : null;
   const t = fullAccTally(c.counts);
   const formationN = c.open ? entries.filter(e => e.result === 'pending' && e.present_today).length : 0;
   const when = `Started ${fullAccStamp(c.started_at)} by ${escapeHtml(c.started_by)}`
     + (c.open ? '' : ` &middot; Closed ${fullAccStamp(c.closed_at)} by ${escapeHtml(c.closed_by)}`);
   const actions = [];
-  if (formationN) actions.push(`<button type="button" class="dash-btn dash-btn-secondary" onclick="fullAccBulkFormation()">Mark ${formationN} at today&rsquo;s formation</button>`);
-  if (c.open) actions.push('<button type="button" class="dash-btn dash-btn-secondary" id="faCopyOpen" onclick="fullAccCopyReport(this)">Copy report</button>');
+  if (formationN) actions.push(`<button type="button" class="dash-btn dash-btn-secondary fa-bulk" data-k="bulk" onclick="fullAccBulkFormation()">Mark accounted: ${formationN} present today</button>`);
+  if (c.open) actions.push('<button type="button" class="dash-btn dash-btn-secondary" id="faCopyOpen" data-k="copy" onclick="fullAccCopyReport(this)">Copy report</button>');
   if (c.open && c.can_close) {
     const complete = !t.pending && !t.unreached;
-    actions.push(`<button type="button" class="dash-btn ${complete ? 'dash-btn-primary' : 'dash-btn-secondary'}" onclick="fullAccClose()">Close &amp; report</button>`);
+    actions.push(`<button type="button" class="dash-btn ${complete ? 'dash-btn-primary' : 'dash-btn-secondary'}" data-k="close" onclick="fullAccClose()">Close &amp; report</button>`);
   }
-  if (c.can_delete) actions.push('<button type="button" class="dash-btn dash-btn-ghost fa-delete" onclick="fullAccDelete()">Delete</button>');
-  head.innerHTML = `<div class="fa-title-row"><h2>${fullAccCheckName(c)}</h2>`
-    + `<span class="fa-state ${c.open ? 'fa-state-open' : ''}">${c.open ? 'In progress' : 'Closed'}</span></div>`
-    + `<p class="fa-meta">${when}</p>`
-    + `<section class="fa-card fa-progress">${fullAccProgressHtml(c)}`
-    + (fullAcc.check.partial ? '<p class="fa-partial">You see only the people in your unit. The counts are for the whole check.</p>' : '')
-    + (actions.length ? `<div class="fa-actions">${actions.join('')}</div>` : '') + `</section>`;
+  // Whose people are listed, and how to see the rest. The report and Close
+  // always cover everyone the viewer may see, so a narrowed list says so.
+  const mine = currentUser && unitById(currentUser.unit_id);
+  const all = escapeHtml(fullAcc.check.partial ? unitLabel(mine) : c.unit_name) || 'the whole check';
+  let scope = '';
+  if (narrow) {
+    scope = `<p class="fa-partial">Showing ${escapeHtml(unitLabel(currentUnit))} only. The report${c.can_close ? ' and Close' : ''} cover${c.can_close ? '' : 's'} all of ${all}.</p>`
+      + `<button type="button" class="fa-scope" data-k="scope" onclick="fullAccSetWide(true)">Show all of ${all}</button>`;
+  } else if (scoped) {
+    scope = `<button type="button" class="fa-scope" data-k="scope" onclick="fullAccSetWide(false)">Show only ${escapeHtml(unitLabel(currentUnit))}</button>`;
+  } else if (fullAcc.check.partial) {
+    scope = '<p class="fa-partial">You see and report on your own unit only.</p>';
+  }
+  fullAccPut(head, `<div class="fa-title-row"><h2>${fullAccCheckName(c)}</h2>`
+    + `<span class="fa-state ${c.open ? 'fa-state-open' : ''}">${c.open ? 'In progress' : 'Closed'}</span>`
+    + `</div><div class="fa-meta-row"><p class="fa-meta">${when}</p>`
+    + (c.can_delete ? '<button type="button" class="dash-btn dash-btn-ghost dash-btn-sm fa-delete" data-k="delete" onclick="fullAccDelete()">Delete</button>' : '')
+    + '</div>'
+    + `<section class="fa-card fa-progress">${fullAccProgressHtml(c, own)}${scope}`
+    + (actions.length ? `<div class="fa-actions">${actions.join('')}</div>` : '') + `</section>`);
   const fc = fullAccFilterCounts(entries);
   const chips = document.getElementById('faChips');
-  if (chips) chips.innerHTML = FULLACC_FILTERS.map(([k, label]) =>
-    `<button type="button" class="fa-chip${fullAcc.filter === k ? ' active' : ''}" aria-pressed="${fullAcc.filter === k}"`
-    + ` onclick="fullAccSetFilter('${k}')">${label}<span class="fa-chip-n">${fc[k]}</span></button>`).join('');
+  if (chips) fullAccPut(chips, FULLACC_FILTERS.map(([k, label]) =>
+    `<button type="button" class="fa-chip${fullAcc.filter === k ? ' active' : ''}" aria-pressed="${fullAcc.filter === k}" data-k="chip-${k}"`
+    + ` onclick="fullAccSetFilter('${k}')">${k === 'todo' && !c.open ? 'Not accounted' : label}<span class="fa-chip-n">${fc[k]}</span></button>`).join(''));
   const rep = document.getElementById('faReport');
   if (rep) rep.textContent = fullAcc.check.report || '';
   renderFullAccRows();
@@ -7903,8 +8182,8 @@ function renderFullAccLive() {
 function renderFullAccRows() {
   const el = document.getElementById('faRows');
   if (!el || !fullAcc.check) return;
-  el.innerHTML = fullAccRowsHtml(fullAcc.check.entries, fullAcc.filter, fullAcc.query,
-    { order: fullAccOrder(), open: !!fullAcc.check.check.open, sending: fullAcc.sending });
+  fullAccPut(el, fullAccRowsHtml(fullAccShown(), fullAcc.filter, fullAcc.query,
+    { order: fullAccOrder(), open: !!fullAcc.check.check.open, sending: fullAcc.sending }));
 }
 
 function fullAccSetFilter(k) {
@@ -7946,10 +8225,17 @@ function fullAccEntry(pid) {
 }
 
 // Merge the server's answer (the summary and the changed entries) and redraw.
-// The report text is not in it, so a fresh read follows shortly.
-async function fullAccSendMarks(marks) {
+// The report text is not in it, so a fresh read follows shortly. done: what to
+// say once it is saved, with an Undo that puts every mark back as it was.
+async function fullAccSendMarks(marks, done = '') {
   if (!fullAcc.check || !marks.length) return false;
   const id = fullAcc.check.check.id;
+  // What this leader was looking at, so a tap on a list a few seconds old
+  // cannot replace another leader's "Needs help" unseen (409 mark_changed).
+  marks = marks.map(m => { const e = fullAccEntry(m.person_id); return e ? { ...m, seen_result: e.result } : m; });
+  const before = marks.map(m => fullAccEntry(m.person_id)).filter(Boolean)
+    .map(e => ({ person_id: Number(e.person_id), result: e.result, method: e.method || '', note: e.note || '' }));
+  const saved = new Map();
   fullAcc.req++;   // a read already in flight predates these marks
   const pids = marks.map(m => Number(m.person_id));
   pids.forEach(p => fullAcc.sending.add(p));
@@ -7957,16 +8243,30 @@ async function fullAccSendMarks(marks) {
   let ok = true;
   try {
     for (let i = 0; i < marks.length; i += FULLACC_MARK_BATCH) {
-      const res = await api('POST', `/checks/${id}/marks`, { marks: marks.slice(i, i + FULLACC_MARK_BATCH) }, { conflict: true });
+      const res = await api('POST', `/checks/${id}/marks`, { marks: marks.slice(i, i + FULLACC_MARK_BATCH) }, { conflict: true, missing: true });
       if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return false;
+      if (res && res.status === 404) { fullAccGone(); return false; }
+      if (res && res.status === 409 && res.error === 'mark_changed') {
+        const now = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
+        fullAcc.check.entries = fullAcc.check.entries.map(e => now.get(Number(e.person_id)) || e);
+        const [e] = now.values();
+        const open = fullAcc.markPid != null && now.get(fullAcc.markPid);
+        if (open) fullAccDrawMark(open);
+        showToast(e ? `Not saved: ${e.marked_by || 'another leader'} just changed ${fullAccWho(e)} to ${FULLACC_RESULTS[e.result] || ''}${now.size > 1 ? `, and ${now.size - 1} more` : ''}. The list is up to date now; mark again if you still want to.`
+          : 'Not saved: another leader just changed this. Try again.');
+        ok = false;
+        break;
+      }
       if (res && res.status === 409) {
-        showToast('This check has been closed. Nothing more can be marked on it.', 'info');
+        closeFullAccMark();
+        showToast('Not saved: this check has been closed. Nothing more can be marked on it.');
         ok = false;
         break;
       }
       if (!res || !res.check) { ok = false; break; }
       fullAcc.check.check = res.check;
       const changed = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
+      changed.forEach((e, p) => saved.set(p, e));
       fullAcc.check.entries = fullAcc.check.entries.map(e => changed.get(Number(e.person_id)) || e);
     }
   } finally {
@@ -7974,41 +8274,94 @@ async function fullAccSendMarks(marks) {
   }
   if (fullAccActive()) {
     renderFullAccLive();
+    if (ok && done) showToast(done, 'success', { label: 'Undo', run: () => fullAccUndo(id, before, saved) });
     clearTimeout(fullAcc.refreshTimer);
     fullAcc.refreshTimer = setTimeout(() => {
-      if (fullAccActive() && fullAcc.markPid == null) loadFullAccCheck({ quiet: true });
+      if (fullAccActive() && !fullAcc.sending.size) loadFullAccCheck({ quiet: true });
     }, ok ? 1500 : 0);
   }
   return ok;
 }
 
+// Only marks still as this leader left them: another leader's later one stands.
+async function fullAccUndo(id, before, saved) {
+  if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return;
+  const back = before.filter(m => {
+    const now = fullAccEntry(m.person_id), mine = saved.get(m.person_id);
+    return now && mine && now.result === mine.result && now.marked_at === mine.marked_at && now.marked_by === mine.marked_by;
+  });
+  const kept = before.length - back.length;
+  if (!back.length) { showToast('Not undone: another leader has changed it since.', 'info'); return; }
+  if (await fullAccSendMarks(back)) {
+    showToast(`Undone.${kept ? ` ${kept} changed since by another leader ${kept === 1 ? 'was' : 'were'} left alone.` : ''}`, 'info');
+  }
+}
+
+function fullAccWho(e) { return `${e.rank} ${e.last}`; }
+
 function fullAccQuick(pid) {
   const e = fullAccEntry(pid);
   if (!e || fullAcc.sending.has(Number(pid))) return;
-  fullAccSendMarks([{ person_id: Number(pid), result: 'accounted', method: '', note: e.note || '' }]);
+  fullAccSendMarks([{ person_id: Number(pid), result: 'accounted', method: '', note: e.note || '' }], `${fullAccWho(e)} accounted for.`);
 }
+
+function fullAccMarkKey(e) { return JSON.stringify([e.result, e.method, e.note, e.marked_by, e.marked_at]); }
 
 function fullAccOpenMark(pid) {
   const e = fullAccEntry(pid);
   if (!e || !fullAcc.check.check.open) return;
   fullAcc.markPid = Number(pid);
   document.getElementById('faMarkTitle').textContent = `${e.rank} ${lastFirst(e)}`;
+  document.getElementById('faMarkNote').value = e.note || '';
+  fullAccDrawMark(e);
+  fullAccMarkBusy(false);
+  document.getElementById('fullAccMarkModal').classList.add('active');
+}
+
+// The sheet's own view of the mark: redrawn if another leader changes it while
+// the sheet is open, so this one's answer is not given blind.
+function fullAccDrawMark(e) {
+  fullAcc.markSeen = fullAccMarkKey(e);
+  fullAcc.markNote = e.note || '';
   document.getElementById('faMarkCtx').innerHTML =
     `<span class="fa-ctx">${fullAccStatusHtml(e)}</span><span class="fa-res">${fullAccResultHtml(e)}</span>`;
-  document.getElementById('faMarkNote').value = e.note || '';
   document.querySelectorAll('#fullAccMarkModal [data-method]').forEach(b =>
     b.setAttribute('aria-pressed', String(e.result === 'accounted' && b.dataset.method === e.method)));
   // Help and Couldn't reach only: the method buttons carry data-result too.
   document.querySelectorAll('#fullAccMarkModal [data-result]:not([data-method]):not([data-result="pending"])').forEach(b =>
     b.setAttribute('aria-pressed', String(e.result === b.dataset.result)));
   document.getElementById('faMarkClear').hidden = e.result === 'pending' && !e.note;
-  document.getElementById('fullAccMarkModal').classList.add('active');
+  // A note goes with a mark, so there is none to save for someone still pending.
+  document.getElementById('faMarkSaveNote').hidden = e.result === 'pending';
+}
+
+function fullAccSyncMark() {
+  const e = fullAcc.markPid != null && !fullAcc.sending.size ? fullAccEntry(fullAcc.markPid) : null;
+  if (!e || fullAccMarkKey(e) === fullAcc.markSeen) return;
+  const note = document.getElementById('faMarkNote');
+  const untouched = note.value === fullAcc.markNote;
+  fullAccDrawMark(e);
+  if (untouched) note.value = e.note || '';
+  showToast(e.marked_by ? `${e.marked_by} has just marked ${fullAccWho(e)}: ${FULLACC_RESULTS[e.result] || ''}.` : `${fullAccWho(e)} was just cleared.`, 'info');
+}
+
+function fullAccMarkBusy(on) {
+  document.querySelectorAll('#fullAccMarkModal button:not(.btn-cancel)').forEach(b => { b.disabled = on; });
 }
 
 function closeFullAccMark() {
   const m = document.getElementById('fullAccMarkModal');
+  const pid = fullAcc.markPid;
+  const inside = m && m.contains(document.activeElement);
   if (m) m.classList.remove('active');
   fullAcc.markPid = null;
+  // The row behind may have been redrawn since; the shared focus return only
+  // knows the button that was there when the sheet opened.
+  if (inside && pid != null) setTimeout(() => {
+    const row = document.querySelector(`#faRows [data-k="row-${Number(pid)}"]`) || document.querySelector('#faRows [data-k]');
+    const at = document.activeElement;
+    if (row && !topModal() && (!at || at === document.body || m.contains(at))) row.focus({ preventScroll: true });
+  });
 }
 
 // From the sheet's buttons, which carry their result/method in data-*.
@@ -8020,20 +8373,38 @@ async function fullAccMarkFrom(btn) {
   const note = result === 'pending' ? '' : document.getElementById('faMarkNote').value.trim().slice(0, 200);
   let method = btn.dataset.method || '';
   if (result === 'help' && (e.result === 'accounted' || e.result === 'help')) method = e.method || '';
-  closeFullAccMark();
-  await fullAccSendMarks([{ person_id: Number(pid), result, method: result === 'pending' ? '' : method, note }]);
+  const said = { accounted: 'accounted for', help: 'needs help', unreached: 'not reached', pending: 'mark cleared' }[result];
+  await fullAccSaveMark({ person_id: Number(pid), result, method: result === 'pending' ? '' : method, note }, `${fullAccWho(e)}: ${said}.`);
+}
+
+// The mark as it stands, with the note changed.
+async function fullAccSaveNote() {
+  const e = fullAccEntry(fullAcc.markPid);
+  if (!e || e.result === 'pending') { closeFullAccMark(); return; }
+  await fullAccSaveMark({ person_id: Number(e.person_id), result: e.result, method: e.method || '',
+    note: document.getElementById('faMarkNote').value.trim().slice(0, 200) }, `Note saved for ${fullAccWho(e)}.`);
+}
+
+// The sheet closes once the mark is saved. A failed save leaves it open with
+// the note still in it: on one bar of signal that note was the thing lost.
+async function fullAccSaveMark(mark, done) {
+  fullAccMarkBusy(true);
+  const ok = await fullAccSendMarks([mark], done);
+  if (fullAcc.markPid !== mark.person_id) return;
+  fullAccMarkBusy(false);
+  if (ok) closeFullAccMark();
 }
 
 async function fullAccBulkFormation() {
   if (!fullAcc.check || !fullAcc.check.check.open) return;
-  const list = fullAcc.check.entries.filter(e => e.result === 'pending' && e.present_today);
+  const list = fullAccShown().filter(e => e.result === 'pending' && e.present_today);
   if (!list.length) return;
   const ok = await confirmDialog(`Mark ${list.length} accounted for?`,
-    `Everyone still pending who was marked present at today\u2019s formation, recorded as seen at formation. You can change any of them afterwards.`,
+    `Everyone still pending here who is marked present on today\u2019s roster. They are recorded as seen at formation. Anyone not marked today still has to be reached.`,
     `Mark ${list.length}`, { danger: false });
   if (!ok) return;
-  const done = await fullAccSendMarks(list.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '' })));
-  if (done) showToast(`${list.length} marked accounted for.`, 'success');
+  await fullAccSendMarks(list.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '' })),
+    `${list.length} marked accounted for.`);
 }
 
 function fullAccCopyReport(btn) {
@@ -8050,15 +8421,16 @@ async function fullAccClose() {
   if (left) {
     const parts = [];
     if (t.unreached) parts.push(`${t.unreached} not reached`);
-    if (t.pending) parts.push(`${t.pending} not checked`);
+    if (t.pending) parts.push(`${t.pending} still pending`);
     const ok = await confirmDialog(`Close with ${left} not accounted for?`,
       `${parts.join(' and ')}. The report lists them that way. A closed check cannot be reopened or marked.`,
       'Close & report');
     if (!ok) return;
   }
   const id = c.id;
-  const res = await api('POST', `/checks/${id}/close`, null, { conflict: true });
+  const res = await api('POST', `/checks/${id}/close`, null, { conflict: true, missing: true });
   if (!fullAccActive() || fullAcc.checkId !== Number(id)) return;
+  if (res && res.status === 404) { fullAccGone(); return; }
   if (res && res.status === 409) showToast('Someone has already closed this check.', 'info');
   else if (!res || !res.check) return;
   else showToast('Check closed. Copy the report below.', 'success');
@@ -8075,10 +8447,10 @@ async function fullAccDelete() {
     `${c.title || 'This full accountability check'} and every mark on it will be gone, with no report. This cannot be undone.`,
     'Delete');
   if (!ok) return;
-  const res = await api('DELETE', `/checks/${c.id}`);
-  if (!res || !fullAccActive()) return;
+  const res = await api('DELETE', `/checks/${c.id}`, null, { missing: true });
+  if (!res || !fullAccActive() || fullAcc.checkId !== Number(c.id)) return;
+  fullAccShowList(true);
   showToast('Check deleted.', 'success');
-  fullAccShowList();
 }
 
 // The roster banner. Quiet: a failure only means no banner.
@@ -8099,16 +8471,18 @@ function fullAccBannerFor(unitId) {
   return fullAccBanner.unitId === unitId ? fullAccBanner.open : [];
 }
 
-// Every 20 s while an open check is on screen and the tab is visible; never
-// under an open mark sheet or while a mark is on its way.
-setInterval(() => {
-  if (document.hidden || !fullAccActive() || fullAcc.markPid != null || fullAcc.sending.size) return;
-  if (fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
-}, FULLACC_POLL_MS);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && fullAccActive() && fullAcc.markPid == null && !fullAcc.sending.size
-      && fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
-});
+// Every 20 s while the page is on screen and the tab is visible, and at once on
+// coming back to it or to a signal; never while a mark is on its way.
+function pollFullAcc() {
+  if (document.hidden || !fullAccActive() || document.body.classList.contains('soldier-active')
+      || fullAcc.error || fullAcc.sending.size) return;
+  if (fullAcc.checkId == null) { if (fullAcc.list) loadFullAccList(false, true); }
+  else if (fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
+}
+setInterval(pollFullAcc, FULLACC_POLL_MS);
+document.addEventListener('visibilitychange', pollFullAcc);
+window.addEventListener('online', pollFullAcc);
+window.addEventListener('offline', () => { if (fullAccActive() && (fullAcc.list || fullAcc.check)) fullAccReadFailed(); });
 
 // ─── Formation mode ────────────────────────────────────────────────────────
 // 0630, phone in one hand, platoon standing in front of you. Scrolling a list
@@ -8794,6 +9168,7 @@ let confirmDismissValue = false;
 // button's false unless the caller's Cancel is itself an action (the report's
 // "Go mark them"), when dismissing has to mean "neither".
 function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, cancelLabel = 'Cancel', dismissValue = false, danger = true } = {}) {
+  if (confirmResolve) dismissConfirm();   // a second question answers the first as dismissed
   confirmDismissValue = dismissValue;
   document.getElementById('confirmCancelBtn').textContent = cancelLabel;
   document.getElementById('confirmTitle').textContent = title;
@@ -10227,18 +10602,11 @@ async function markPresentToday(i, ev) {
   const p = personnel[i];
   if (!p || !await savePersonChange(i, { present_date: getTodayStr() })) return;
   if (!isPresentToday(p)) return;   // the server had an absence for them
-  showToast(`${personLabel(p)} marked present.`, 'success');
   // The soldier is now somewhere in a long Present list; undo it from here.
-  const undo = document.createElement('button');
-  undo.type = 'button';
-  undo.className = 'toast-undo';
-  undo.textContent = 'Undo';
-  undo.onclick = () => {
-    document.getElementById('apiToast').style.display = 'none';
+  showToast(`${personLabel(p)} marked present.`, 'success', { label: 'Undo', run: () => {
     const at = personnel.findIndex(x => x.id === p.id);
     if (at >= 0) unmarkPresent(at);
-  };
-  document.getElementById('apiToast').append(undo);
+  } });
 }
 
 function unmarkPresent(i) {
@@ -10339,7 +10707,7 @@ function rpOpen(event, fromId, toId, which) {
   const anchor = input.closest('.date-pick-row') || input;
   const start = rpParse(fromEl.value) || appDate();
   rp = {
-    fromEl, toEl, single, anchor,
+    fromEl, toEl, single, anchor, input,
     view: new Date(start.getFullYear(), start.getMonth(), 1),
     next: !single && which === 'to' && fromEl.value ? 'to' : 'from',
     pop: document.createElement('div')
@@ -10352,8 +10720,11 @@ function rpOpen(event, fromId, toId, which) {
   rp.pop.addEventListener('change', rpOnChange);
   // Keep a dialog's picker in its focus/inert boundary.
   const host = topModal();
-  const dialog = host && (host.querySelector('[role="dialog"]') || host);
+  const dialog = host && (host.querySelector(DIALOG_BOX) || host);
   (dialog || document.body).appendChild(rp.pop);
+  rp.pop.addEventListener('keydown', rpOnKey);
+  rp.pop.setAttribute('role', 'group');
+  rp.pop.setAttribute('aria-label', single ? 'Choose a date' : 'Choose the first and last day');
   rpRender();
   document.addEventListener('mousedown', rpOutside, true);
   document.addEventListener('scroll', rpScroll, true);
@@ -10367,8 +10738,10 @@ function rpScroll(e) {
 
 function rpClose() {
   if (!rp) return;
+  const back = rp.pop.contains(document.activeElement) && !RP_TOUCH ? rp.input : null;
   rp.pop.remove();
   rp = null;
+  if (back && back.isConnected) back.focus({ preventScroll: true });
   document.removeEventListener('mousedown', rpOutside, true);
   document.removeEventListener('scroll', rpScroll, true);
   window.removeEventListener('resize', rpClose);
@@ -10392,8 +10765,8 @@ function rpTitleHTML(view) {
   // data-sel, NOT data-act: rpOnClick() matches [data-act] and would have
   // treated a click on the year as a click on a day, set the date to
   // undefined and closed the picker.
-  return `<select class="rp-sel" data-sel="month">${months}</select>` +
-         `<select class="rp-sel" data-sel="year">${years}</select>`;
+  return `<select class="rp-sel" data-sel="month" aria-label="Month">${months}</select>` +
+         `<select class="rp-sel" data-sel="year" aria-label="Year">${years}</select>`;
 }
 
 function rpMonthHTML(base, offset) {
@@ -10403,12 +10776,15 @@ function rpMonthHTML(base, offset) {
   const cells = [];
   for (let i = 0; i < view.getDay(); i++) cells.push('<div class="rp-d empty"></div>');
   for (let d = 1; d <= days; d++) {
-    const iso = rpISO(new Date(view.getFullYear(), view.getMonth(), d));
+    const day = new Date(view.getFullYear(), view.getMonth(), d);
+    const iso = rpISO(day);
     const cls = ['rp-d'];
     if (iso === from || iso === to) cls.push('sel');
     else if (from && to && iso > from && iso < to) cls.push('in');
     if (iso === today) cls.push('today');
-    cells.push(`<button type="button" class="${cls.join(' ')}" data-d="${iso}">${d}</button>`);
+    const picked = iso === from || iso === to;
+    cells.push(`<button type="button" class="${cls.join(' ')}" data-d="${iso}" aria-pressed="${picked}"`
+      + ` aria-label="${RP_DOW[day.getDay()]} ${d} ${RP_MON[view.getMonth()]} ${view.getFullYear()}${iso === today ? ', today' : ''}">${d}</button>`);
   }
   return `<div class="rp-month">
     <div class="rp-title">${rpTitleHTML(view)}</div>
@@ -10420,16 +10796,61 @@ function rpMonthHTML(base, offset) {
 }
 
 function rpRender() {
+  // Redrawn on every click: keep a keyboard user on the control they used.
+  const a = rp.pop.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const was = a && ['act', 'sel', 'd'].filter(k => a[k]).map(k => `[data-${k}="${a[k]}"]`)[0];
+  // Two fields share the calendar, so say which one the next tap fills.
+  const hint = rp.single ? '' : `<span class="rp-hint" role="status">${
+    rp.next === 'to' ? 'Now pick the last day' : rp.fromEl.value && rp.toEl.value ? 'Dates picked' : 'Pick the first day'}</span>`;
   rp.pop.innerHTML = `
     <button type="button" class="rp-nav prev" data-act="prev" aria-label="Previous month">&#8249;</button>
     <button type="button" class="rp-nav next" data-act="next" aria-label="Next month">&#8250;</button>
     <div class="rp-months">${rpMonthHTML(rp.view, 0)}${rp.single ? '' : rpMonthHTML(rp.view, 1)}</div>
-    <div class="rp-foot">
-      <button type="button" class="rp-reset" data-act="reset">${rp.single ? 'Clear Date' : 'Reset Dates'}</button>
+    <div class="rp-foot">${hint}
+      <button type="button" class="rp-reset" data-act="reset">${rp.single ? 'Clear date' : 'Clear dates'}</button>
       <button type="button" class="rp-done" data-act="done">Done</button>
     </div>`;
   rpPosition();
+  const keep = was && rp.pop.querySelector(was);
+  if (keep) keep.focus({ preventScroll: true });
 }
+
+// The keyboard's way in (Space, F4 or Alt+Down on the field) and around: arrows
+// by day and week, Page Up/Down by month, Enter picks, Escape closes. Typing
+// the date into the field still works as before.
+function rpFocusDay(iso) {
+  const d = rpParse(iso);
+  const shown = (d.getFullYear() - rp.view.getFullYear()) * 12 + d.getMonth() - rp.view.getMonth();
+  if (shown < 0 || shown > (rp.single ? 0 : 1)) {
+    rp.view = new Date(d.getFullYear(), d.getMonth(), 1);
+    rpRender();
+  }
+  const btn = rp.pop.querySelector(`[data-d="${iso}"]`);
+  if (btn) btn.focus({ preventScroll: true });
+}
+function rpOnKey(e) {
+  const iso = e.target.dataset && e.target.dataset.d;
+  if (!iso) return;
+  const d = rpParse(iso);
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (step) d.setDate(d.getDate() + step);
+  else if (e.key === 'PageUp' || e.key === 'PageDown') {
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + (e.key === 'PageUp' ? -1 : 1));
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  } else return;
+  e.preventDefault();
+  rpFocusDay(rpISO(d));
+}
+document.addEventListener('keydown', e => {
+  const f = e.target;
+  if (!f.classList || !f.classList.contains('rp-field') || f.disabled) return;
+  if (e.key !== ' ' && e.key !== 'F4' && !(e.altKey && e.key === 'ArrowDown')) return;
+  e.preventDefault();
+  f.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  if (rp) rpFocusDay(rpParse(f.value) ? f.value : getTodayStr());
+}, true);
 
 function rpPosition() {
   if (RP_TOUCH) return; // sheet is positioned by CSS
@@ -11744,9 +12165,9 @@ function fallbackCopy(text, btn, idleLabel = 'Copy to Clipboard') {
   ta.select();
   let copied = false;
   try { copied = document.execCommand('copy'); } catch (e) { /* said below */ }
-  btn.textContent = copied ? 'Copied!' : 'Not copied';
-  if (!copied) showToast('Could not copy. Select the text and copy it yourself.');
   document.body.removeChild(ta);
+  if (copied) btn.textContent = 'Copied!';
+  else showToast('Could not copy. Select the text and copy it yourself.');
   setTimeout(() => btn.textContent = idleLabel, 1500);
 }
 function closeReport() { document.getElementById('reportModal').classList.remove('active'); }
@@ -13137,16 +13558,7 @@ function closeAdmin() {
 }
 
 // ─── Event Listeners ───
-document.getElementById('addModal').addEventListener('click', function(e) { if (e.target === this) closeAddModal(); });
-// A stray tap beside the sheet must not throw away a pasted list; Cancel does that.
-document.getElementById('importModal').addEventListener('click', function(e) { if (e.target === this && !document.getElementById('importText').value.trim()) closeImportModal(); });
-document.getElementById('quickAddModal').addEventListener('click', function(e) { if (e.target === this) closeQuickAdd(); });
-document.getElementById('rotationModal').addEventListener('click', function(e) { if (e.target === this && !rotationData) closeRotationModal(); });
-document.getElementById('tdyLeaveModal').addEventListener('click', function(e) { if (e.target === this) closeTdyLeaveModal(); });
-document.getElementById('reportModal').addEventListener('click', function(e) { if (e.target === this) closeReport(); });
 document.getElementById('addFirst').addEventListener('keydown', function(e) { if (e.key === 'Enter') savePerson(); });
-document.getElementById('listEditModal').addEventListener('click', function(e) { if (e.target === this) closeListEdit(); });
-document.getElementById('confirmModal').addEventListener('click', function(e) { if (e.target === this) dismissConfirm(); });
 
 // ─── Modals: one Escape, focus in and back ───
 // Every modal opens and closes by toggling .active, each from its own code, so
@@ -13167,6 +13579,7 @@ const MODAL_CLOSERS = {
   sessionWarnModal: () => extendSession(), reportModal: () => closeReport(),
 };
 const MODAL_SELECTOR = '.modal-overlay, .report-overlay';
+const DIALOG_BOX = '[role="dialog"], [role="alertdialog"]';
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function topModal() {
@@ -13190,10 +13603,48 @@ function closeTopModal() {
   if (!m) return false;
   if (m.id === 'moreSheet') { closeMoreSheet(); return true; }
   if (m.id === 'formationOverlay') { exitFormation(); return true; }
-  const close = MODAL_CLOSERS[m.id];
-  if (close) close(); else m.classList.remove('active');
+  dismissModal(m);
   return true;
 }
+
+// Escape or a tap outside, neither of which is a decision to throw work away:
+// a modal with something typed in it asks first. Its own Cancel does not.
+const modalTouched = new WeakSet();
+['input', 'change'].forEach(type => document.addEventListener(type, e => {
+  const m = e.target.closest && e.target.closest(MODAL_SELECTOR);
+  if (m) modalTouched.add(m);
+}));
+async function dismissModal(m) {
+  const typed = [...m.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), textarea')]
+    .some(f => f.getClientRects().length && !f.readOnly && f.value.trim());
+  // A rotation preview is work too, whether or not anything was typed.
+  if (((m.id !== 'confirmModal' && modalTouched.has(m) && typed) || (m.id === 'rotationModal' && rotationData))
+      && !await confirmDialog('Discard what you entered?', 'It has not been saved.', 'Discard', { cancelLabel: 'Keep editing' })) return;
+  if (!m.classList.contains('active')) return;
+  const close = MODAL_CLOSERS[m.id];
+  if (close) close(); else m.classList.remove('active');
+}
+
+// A tap on the backdrop. Only one that also began there: selecting text in a
+// field and letting go outside the box is not a tap outside. Never the session
+// warning, which would be answered by a stray tap.
+let _pressedOn = null;
+document.addEventListener('pointerdown', e => { _pressedOn = e.target; }, true);
+document.addEventListener('click', e => {
+  const m = e.target;
+  if (!m.matches || !m.matches(MODAL_SELECTOR) || !m.classList.contains('active') || m.id === 'sessionWarnModal') return;
+  if (_pressedOn && _pressedOn !== m) return;
+  dismissModal(m);
+});
+
+// How much of the page an on-screen keyboard covers, for the modal rules above.
+function syncKeyboardInset() {
+  const v = window.visualViewport;
+  const covered = v && v.scale < 1.05 ? Math.round(window.innerHeight - v.height - v.offsetTop) : 0;
+  document.documentElement.classList.toggle('kb-open', covered > 80);
+  document.documentElement.style.setProperty('--kb', `${Math.max(0, covered)}px`);
+}
+if (window.visualViewport) ['resize', 'scroll'].forEach(t => window.visualViewport.addEventListener(t, syncKeyboardInset));
 
 const _modalOpener = new Map();
 let isolatedModal = null;
@@ -13212,12 +13663,12 @@ function syncModalIsolation() {
   // Inert the siblings along the path to body, including nested page shells.
   for (let branch = modal; branch && branch !== document.body; branch = branch.parentElement) {
     for (const sibling of branch.parentElement.children) {
-      if (sibling === branch || sibling.id === 'apiToast' || (modal === sheet && sibling.id === 'moreSheetScrim') || /^(SCRIPT|STYLE)$/.test(sibling.tagName)) continue;
+      if (sibling === branch || /^toast(Polite|Urgent)$/.test(sibling.id) || (modal === sheet && sibling.id === 'moreSheetScrim') || /^(SCRIPT|STYLE)$/.test(sibling.tagName)) continue;
       modalInertChanges.set(sibling, sibling.inert);
       sibling.inert = true;
     }
   }
-  const box = modal.querySelector('[role="dialog"]') || modal;
+  const box = modal.querySelector(DIALOG_BOX) || modal;
   const heading = box.querySelector('h2, h3');
   if (heading && !box.hasAttribute('aria-label') && !box.hasAttribute('aria-labelledby')) {
     if (!heading.id) heading.id = modal.id + 'Heading';
@@ -13230,6 +13681,8 @@ function syncModalIsolation() {
 }
 
 document.addEventListener('keydown', e => {
+  // A held Enter repeats: it opened a confirm and then answered it.
+  if (e.key === 'Enter' && e.repeat && e.target.tagName === 'BUTTON') { e.preventDefault(); return; }
   if (e.key !== 'Tab') return;
   const modal = topModal();
   if (!modal) return;
@@ -13252,13 +13705,14 @@ new MutationObserver(records => {
     const was = (r.oldValue || '').split(/\s+/).includes('active');
     if (open === was) continue;
     if (open) {
+      modalTouched.delete(m);
       _modalOpener.set(m, m.contains(document.activeElement) ? _prevFocus : document.activeElement);
       // An open function that already focused a field (savePerson's name box,
       // the confirm OK button) keeps it; otherwise the dialog box itself takes
       // focus. Not its first control: in the status modal that was TDY, and a
       // focus ring on it on a phone read as "TDY is already picked".
       if (m === topModal() && !m.contains(document.activeElement)) {
-        const box = m.querySelector('[role="dialog"]') || m;
+        const box = m.querySelector(DIALOG_BOX) || m;
         if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
         box.focus({ preventScroll: true });
       }
@@ -15996,7 +16450,7 @@ initApp();
   <div class="modal" role="dialog" aria-modal="true">
     <h2>Invite Link Ready</h2>
     <p style="font-size:0.85em;color:var(--cp-text-weak);margin:0 0 10px;">Works once, expires in 7 days. Send it however you like — they create their own account with it.</p>
-    <input type="text" class="invite-link-field" id="inviteLinkValue" readonly onclick="this.select()" />
+    <input type="text" class="invite-link-field" id="inviteLinkValue" aria-label="Invite link" readonly onclick="this.select()" />
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeInviteLinkModal()">Done</button>
       <button class="btn-small btn-edit" id="inviteShareBtn" hidden onclick="shareInviteLink(document.getElementById('inviteLinkValue').value)">Share</button>

@@ -47,7 +47,8 @@ status only to show context ("Leave · to 3JAN · Dallas").
   the check's unit gets only the entries inside their own subtree; the
   check-wide counts are always included (numbers only, no names).
 - **Who marks:** any attached leader, for entries whose `unit_id` is in their
-  subtree, while the check is open. Last write wins; `marked_by` /
+  subtree, while the check is open. Last write wins, unless the mark says what
+  its sender saw (`seen_result`, below) and that has changed; `marked_by` /
   `marked_at` record who.
 - **Who closes:** anyone whose subtree contains the check's unit. **Who
   deletes** (a check started by mistake, open or closed): the same, and only
@@ -151,7 +152,12 @@ formation". 404 for another tenant's check or one the caller cannot see.
 ### `POST /api/checks/<id>/marks` `{marks: [{person_id, result, method?, note?}]}`
 One to 500 marks in one transaction. `result` one of the four, `method` one of
 the methods or empty (forced empty for `pending`), `note` trimmed, ≤ 200
-chars (`pending` clears it). Every person must have an entry on this check
+chars (`pending` clears it). A mark may also carry `seen_result`, the result
+its sender was looking at; if any of them differs from what is stored, nothing
+is written and the answer is 409 `{error: 'mark_changed', message, entries:
+[Entry]}` with the entries that changed, so a tap on a list seconds old cannot
+replace another leader's "needs help" unseen. Without it the mark is not
+checked. Every person must have an entry on this check
 inside the caller's subtree, else the whole batch is refused (400 unknown
 person, 403 outside subtree). 409 `check_closed` on a closed check. Returns
 `{check: Summary, entries: [Entry]}` (the changed entries). Audit
@@ -206,7 +212,14 @@ one-tap **Accounted** button; tapping the row opens a sheet with the methods
 note, and Clear. "Mark N at today's formation" bulk-marks `present_today`
 pending entries as `accounted` / `formation`. "Copy report" any time; "Close
 & report" confirms when anyone is pending or not reached. Polls every 20 s
-while open and visible.
+while open and visible, on the list as well as on a check.
+
+A soldier who is not away reads as present only if they were marked today
+(`present_today`); otherwise no daily status is shown, here or in the report.
+Every mark, single or bulk, offers Undo. The sheet's note has its own "Save
+note", and stays open with the text if a save fails. Viewing a sub-unit shows
+its own people first, with "Show all of <unit>". A viewer below the check's
+unit gets a report headed `<their unit> only, part of the <unit> check`.
 
 ## iOS app
 

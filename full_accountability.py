@@ -102,8 +102,14 @@ def short_date(iso):
 
 
 def status_context(e):
-    """'Leave to 3JAN | Dallas' — the daily status the check was worked against."""
+    """'Leave to 3JAN | Dallas' — the daily status the check was worked against.
+
+    'present' on the roster only means "not on an absence". Where the caller
+    says nobody marked them present today (present_today False), it is left out:
+    "Present" beside a soldier nobody has reached would be a false report."""
     status = e.get('status') or 'present'
+    if status == 'present' and e.get('present_today') is False:
+        return ''
     label = STATUS_LABELS.get(status, status)
     parts = [label]
     if status != 'present' and status not in SAME_DAY and e.get('to_date'):
@@ -123,18 +129,23 @@ def _line(e, unit_name):
     parts = []
     if unit_name:
         parts.append(unit_name)
-    parts.append(status_context(e))
+    context = status_context(e)
+    if context:
+        parts.append(context)
     if e.get('method'):
         parts.append(METHOD_LABELS.get(e['method'], e['method']))
     if e.get('note'):
         parts.append(e['note'])
-    return f'{_name(e)}  ' + ' | '.join(parts)
+    return f'{_name(e)}  ' + ' | '.join(parts) if parts else _name(e)
 
 
 def report_text(check, entries, group_of, groups, now_label=''):
     """The check as plain text, for copying into whatever the unit reports on.
 
     check     {'unit_name', 'title', 'started_at', 'started_by', 'closed_at', 'closed_by'}
+              and, for a viewer below the check's unit, 'part_of': unit_name is
+              then the viewer's own unit and part_of the check's, so one
+              squad's lines can never be read as the company's report.
     entries   the entries to report (a viewer below the check's unit passes
               only their own).
     group_of  entry -> the key of the sub-unit it is reported under.
@@ -145,8 +156,10 @@ def report_text(check, entries, group_of, groups, now_label=''):
     head = check.get('unit_name') or ''
     if check.get('title'):
         head = f'{head} - {check["title"]}'
-    lines = ['FULL ACCOUNTABILITY', head,
-             f'Started {stamp_label(check.get("started_at"))} by {check.get("started_by") or ""}']
+    lines = ['FULL ACCOUNTABILITY', head]
+    if check.get('part_of'):
+        lines.append(f'{check.get("unit_name") or ""} only, part of the {check["part_of"]} check')
+    lines.append(f'Started {stamp_label(check.get("started_at"))} by {check.get("started_by") or ""}')
     if check.get('closed_at'):
         lines.append(f'Closed {stamp_label(check["closed_at"])} by {check.get("closed_by") or ""}')
     else:
