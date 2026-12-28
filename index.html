@@ -59,7 +59,8 @@
   .import-hint { font-size: 0.78em; color: #636e72; margin-bottom: 8px; line-height: 1.5; }
   .import-preview { margin-top: 10px; max-height: 200px; overflow-y: auto; overflow-x: auto; }
   .import-preview table { width: 100%; font-size: 0.85em; }
-  .import-preview td { padding: 3px 6px; border-bottom: 1px solid #3a3a55; }
+  .import-preview th { text-align: left; padding: 6px 6px 3px; }
+  .import-preview td { padding: 5px 6px; border-bottom: 1px solid var(--cp-hairline); }
   .import-error { color: #e17055; font-size: 0.8em; margin-top: 4px; }
   .import-file-row { margin: 8px 0; font-size: 0.85em; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .import-file-label { margin: 0; }
@@ -69,10 +70,13 @@
   .import-map-col { display: flex; flex-direction: column; gap: 2px; font-size: 0.8em; min-width: 0; margin: 0; }
   .import-map-col span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .import-map-col select { width: 100%; min-width: 0; }
-  .import-dups { display: flex; gap: 6px; align-items: center; font-size: 0.85em; margin: 8px 0 0; }
-  .import-flag { color: var(--cp-amber); }
+  .modal .import-dups { display: flex; gap: 8px; align-items: center; font-size: 0.85em; margin: 8px 0 0; }
+  /* .modal input is full width; a checkbox beside its words must not be. */
+  .modal .import-dups input, .modal .rot-check input, .modal .rot-pool input {
+    width: 18px; height: 18px; margin: 0; padding: 0; flex: none; accent-color: var(--cp-accent); }
+  .import-flag { color: var(--cp-warn); }
   .import-row-error td { color: var(--cp-red); }
-  .import-row-dup td { opacity: 0.6; }
+  .import-row-dup td { color: var(--cp-muted); }
   .repeat-row { margin-top: 10px; }
   .notify-time { width: auto; min-width: 7em; }
   .repeat-days { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 0.85em; }
@@ -1763,12 +1767,25 @@
   .duty-row:last-child {
     border-bottom: 0;
   }
-  .rot-check { display: flex; gap: 6px; align-items: center; margin: 0; }
+  /* Both of these grow past the window once there is something to preview. They
+     scroll inside themselves, with the buttons always in view at the bottom;
+     the negative offset cancels the dialog's padding so no row shows under them. */
+  #rotationModal .modal, #importModal .modal { --pad: 25px; padding: var(--pad); max-height: calc(100dvh - 36px); overflow-y: auto; }
+  #rotationModal .modal-buttons, #importModal .modal-buttons {
+    position: sticky; z-index: 1; bottom: calc(-1 * var(--pad)); margin-bottom: calc(-1 * var(--pad));
+    padding: 10px 0 var(--pad); background: var(--cp-surface); }
+  @media (max-width: 760px) { #rotationModal .modal, #importModal .modal { --pad: 18px; } }
+  .modal .rot-check { display: flex; gap: 8px; align-items: center; margin: 0; }
   .rot-pool-head { display: flex; gap: 6px; align-items: center; }
   .rot-pool-head label { margin: 0 auto 0 0; }
   .rot-pool { max-height: 11em; overflow-y: auto; border: 1px solid var(--cp-border); border-radius: var(--cp-radius);
               padding: 4px 8px; margin-top: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(12em, 1fr)); }
-  .rot-pool label { display: flex; gap: 6px; align-items: center; margin: 0; min-height: 32px; font-size: 0.85em; min-width: 0; }
+  .modal .rot-pool label { display: flex; gap: 8px; align-items: center; margin: 0; min-height: 32px; font-size: 0.85em; min-width: 0; }
+  @media (max-width: 900px) {
+    .modal .rot-check, .modal .rot-pool label, .modal .import-dups { min-height: 44px; }
+    /* One scroll, the dialog's own: a scrolling list inside a scrolling sheet traps the thumb. */
+    #rotProposal { max-height: none; }
+  }
   .rot-row select { width: 100%; min-width: 0; }
   .rot-tag { font-size: 0.75em; color: var(--cp-muted); font-weight: 500; }
   .duty-title {
@@ -1777,7 +1794,7 @@
   }
   .duty-meta {
     color: var(--theme_text-muted);
-    font-size: 0.78rem;
+    font-size: 0.78em;
     margin-top: 3px;
   }
   .duty-warn {
@@ -4732,29 +4749,28 @@
   <div class="modal modal-wide" role="dialog" aria-modal="true">
     <h2>Import Personnel List</h2>
     <p class="import-hint">
-      Paste one person per line. Accepted formats:<br>
-      &nbsp;&bull; <code>RANK Last, First</code> &nbsp;(e.g. <em>CW2 Smith, John</em>)<br>
-      &nbsp;&bull; <code>RANK Last First</code> &nbsp;(e.g. <em>WO1 Doe Jane</em>)<br>
-      Or paste or choose a spreadsheet saved as CSV or tab-separated, with a header row
-      (Rank, Last, First or Name, and optionally Unit, Phone, Email, MOS&hellip;).
+      Paste one person per line: rank, last name, first name (<em>SGT Smith, John</em>).<br>
+      Or use a spreadsheet: copy its cells and paste them here, or save it as CSV and choose the file.
+      The first row must name the columns: Rank, Last and First (or Name), plus Unit, Phone, Email, MOS
+      and others if you have them.
     </p>
-    <label for="importText">Paste list</label>
+    <label for="importText">Names</label>
     <textarea id="importText" rows="8" placeholder="CW2 Smith, John&#10;WO1 Doe, Jane&#10;SGT Jones, Mike" oninput="previewImport()"></textarea>
     <div class="import-file-row">
-      <label class="import-file-label" for="importFile">Choose a CSV file</label>
+      <label class="import-file-label" for="importFile">Or choose a CSV file</label>
       <input type="file" id="importFile" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" onchange="loadImportFile(this)">
     </div>
     <div id="importMapping" class="import-mapping"></div>
     <label id="importDupsRow" class="import-dups" style="display:none">
-      <input type="checkbox" id="importIncludeDups" onchange="scheduleImportDryRun()"> Also import likely duplicates
+      <input type="checkbox" id="importIncludeDups" onchange="scheduleImportDryRun()"> Add them even if the name is already listed
     </label>
     <div id="importPreviewWrap" class="import-preview" style="display:none">
-      <div id="importError" class="import-error"></div>
+      <div id="importError" class="import-error" role="status"></div>
       <table id="importPreviewTable"></table>
     </div>
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeImportModal()">Cancel</button>
-      <button class="btn-small btn-add" id="confirmImportBtn" onclick="confirmImport()" disabled>Add to Roster</button>
+      <button class="btn-small btn-add" id="confirmImportBtn" onclick="confirmImport()" disabled>Add to roster</button>
     </div>
   </div>
 </div>
@@ -4947,12 +4963,12 @@
     <h2>Duty Roster</h2>
     <div class="duty-form">
       <div>
-        <label>Date</label>
+        <label for="dutyDate">Date</label>
         <input type="date" class="date-input rp-field" id="dutyDate" onchange="loadDutyRoster()"
                onmousedown="rpOpen(event, 'dutyDate', null, 'single')">
       </div>
       <div>
-        <label>Duty</label>
+        <label for="dutyType">Duty</label>
         <select id="dutyType">
           <option value="CQ">CQ</option>
           <option value="Staff Duty">Staff Duty</option>
@@ -4961,11 +4977,11 @@
         </select>
       </div>
       <div class="full-width">
-        <label>Person</label>
+        <label for="dutyPerson">Person</label>
         <select id="dutyPerson"></select>
       </div>
       <div class="full-width">
-        <label>Notes</label>
+        <label for="dutyNotes">Notes</label>
         <input type="text" id="dutyNotes" placeholder="Optional">
       </div>
     </div>
@@ -4983,7 +4999,7 @@
 <div class="modal-overlay" id="rotationModal">
   <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="rotationTitle">
     <h2 id="rotationTitle">Generate rotation</h2>
-    <div class="duty-form">
+    <div class="duty-form" onchange="rotationInputsChanged()">
       <div class="full-width">
         <label for="rotDuty">Duty</label>
         <select id="rotDuty"></select>
@@ -4999,22 +5015,22 @@
                onmousedown="rpOpen(event, 'rotFrom', 'rotTo', 'to')">
       </div>
       <div class="full-width">
-        <label class="rot-check"><input type="checkbox" id="rotWeekends" checked> Weekends and holidays keep their own count</label>
+        <label class="rot-check"><input type="checkbox" id="rotWeekends" checked> Share out weekends and holidays separately</label>
       </div>
       <div class="full-width">
         <label for="rotHolidays">Holidays (optional)</label>
-        <input type="text" id="rotHolidays" placeholder="2026-11-11, 2026-11-26">
+        <input type="text" id="rotHolidays" placeholder="e.g. 11/26/2026, 12/25/2026">
       </div>
       <div class="full-width">
         <div class="rot-pool-head">
-          <label>Pool</label>
+          <label id="rotPoolLabel">Who is in the rotation</label>
           <button type="button" class="btn-small btn-cancel" onclick="rotPoolAll(true)">All</button>
           <button type="button" class="btn-small btn-cancel" onclick="rotPoolAll(false)">None</button>
         </div>
-        <div class="rot-pool" id="rotPool"></div>
+        <div class="rot-pool" id="rotPool" role="group" aria-labelledby="rotPoolLabel"></div>
       </div>
     </div>
-    <button class="btn-small btn-add" onclick="proposeRotation()" style="width:100%;margin-bottom:12px;">Propose</button>
+    <button class="btn-small btn-add" onclick="proposeRotation()" style="width:100%;margin-bottom:12px;">Preview rotation</button>
     <div class="duty-list" id="rotProposal" style="display:none"></div>
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeRotationModal()">Cancel</button>
@@ -10751,6 +10767,10 @@ async function savePerson() {
   if (bad) { document.getElementById(bad).focus(); return; }
   const notes = document.getElementById('addNotes').value.trim();
   const noFormation = document.getElementById('addNoFormation').checked;
+  const btn = document.getElementById('savePersonBtn');
+  const busy = on => { btn.disabled = on; btn.textContent = on ? 'Saving…' : 'Save'; };
+  let done;
+  busy(true);
   if (editIndex >= 0) {
     const p = personnel[editIndex];
     const before = { rank: p.rank, last: p.last, first: p.first, no_formation: p.no_formation,
@@ -10760,15 +10780,19 @@ async function savePerson() {
     const moved = addModalUnitId();
     if (moved !== p.unit_id) p.unit_id = moved;
     const saved = await apiUpdate(p, { markPresent: false });
+    busy(false);
     // A failed save (api() has said why) keeps the modal open with what was
     // typed, and the roster row as it was.
     if (!saved || saved.error) { Object.assign(p, before); return; }
     // The server's present mark, which this edit did not send, may be newer.
     if (typeof saved.present_date === 'string') p.present_date = saved.present_date;
+    done = moved !== before.unit_id ? `${rank} ${lastFirst(p)} moved to ${unitLabel(unitById(moved))}.` : `${rank} ${lastFirst(p)} saved.`;
   } else {
     const newPerson = await api('POST', '/personnel', { rank, last, first, no_formation: noFormation,
                                                          unit_id: addModalUnitId() });
+    busy(false);
     if (!newPerson || !newPerson.id) return;
+    done = `${newPerson.rank} ${lastFirst(newPerson)} added.`;
     personnel.push({
       id: newPerson.id, rank: newPerson.rank, last: newPerson.last, first: newPerson.first,
       unit_id: newPerson.unit_id, status: newPerson.status, notes: newPerson.notes || '',
@@ -10781,6 +10805,8 @@ async function savePerson() {
   closeAddModal();
   render();
   syncSoldierPageAfterEdit();
+  refreshDirectoryIfOpen();
+  showToast(done, 'success');
 }
 
 // ─── Import Modal ───
@@ -10788,8 +10814,8 @@ function openImportModal() {
   document.getElementById('importText').value = '';
   document.getElementById('importPreviewWrap').style.display = 'none';
   document.getElementById('confirmImportBtn').disabled = true;
-  document.getElementById('confirmImportBtn').textContent = 'Add to Roster';
-  importTable = null; importPreview = null; importMapping = [];
+  document.getElementById('confirmImportBtn').textContent = 'Add to roster';
+  importTable = null; importPreview = null; importMapping = []; importLines = { rows: [], bad: [] };
   document.getElementById('importMapping').innerHTML = '';
   document.getElementById('importDupsRow').style.display = 'none';
   document.getElementById('importIncludeDups').checked = false;
@@ -10798,31 +10824,28 @@ function openImportModal() {
 }
 
 function closeImportModal() {
+  clearTimeout(importTimer);
+  importSeq++;   // an answer still on its way is for a list that is gone
   document.getElementById('importModal').classList.remove('active');
 }
 
-// A line the server would refuse is not a parsed line. Without this the
-// import posted it anyway, got a 400, and stopped halfway through the list
-// with no idea which name it choked on.
-function importRow(rank, last, first) {
-  if (!RANK_ORDER.includes(rank)) return null;
-  if (validateField('last', last) || validateField('first', first)) return null;
-  return { rank, last, first };
+// One person per line. This only splits the line; whether the rank and names
+// are good, and whether they are already on the roster, is the server's call
+// (POST /api/personnel/import), the same as for a spreadsheet.
+function parseImportLine(line) {
+  const m = line.trim().match(/^(\S+)\s+([^,]+),\s*(\S.*)$/)   // RANK Last, First
+    || line.trim().match(/^(\S+)\s+(\S+)\s+(.+)$/);           // RANK Last First
+  return m ? { rank: m[1], last: m[2].trim(), first: m[3].trim() } : null;
 }
 
-function parseImportLine(line) {
-  line = line.trim();
-  if (!line) return null;
-  // RANK Last, First
-  let m = line.match(/^([A-Z0-9]+)\s+([^,]+),\s*(.+)$/);
-  if (m) {
-    const row = importRow(m[1].trim(), m[2].trim(), m[3].trim());
-    if (row) return row;
-  }
-  // RANK Last First
-  m = line.match(/^([A-Z0-9]+)\s+(\S+)\s+(.+)$/);
-  if (m) return importRow(m[1].trim(), m[2].trim(), m[3].trim());
-  return null;
+function parseImportLines(text) {
+  const rows = [], bad = [];
+  text.split('\n').forEach((line, i) => {
+    if (!line.trim()) return;
+    const r = parseImportLine(line);
+    if (r) rows.push(r); else bad.push(`Line ${i + 1} (“${line.trim()}”)`);
+  });
+  return { rows, bad };
 }
 
 // ─── Spreadsheet import: CSV/TSV with a header row ───
@@ -10833,7 +10856,7 @@ function parseImportLine(line) {
 const IMPORT_TARGETS = [
   ['', '— ignore —'], ['rank', 'Rank'], ['last', 'Last name'], ['first', 'First name'],
   ['name', 'Name (Last, First)'], ['unit', 'Unit / section'],
-  ['phone', 'Phone'], ['email', 'Email'], ['dod_id', 'DoD ID'], ['dob', 'Date of birth'],
+  ['phone', 'Phone'], ['email', 'Email'], ['dod_id', 'DOD ID'], ['dob', 'Date of birth'],
   ['mos', 'MOS'], ['section', 'Section (profile field)'], ['clearance', 'Clearance'],
   ['date_of_rank', 'Date of rank'], ['ets_date', 'ETS date'],
   ['emergency_name', 'Emergency contact'], ['emergency_phone', 'Emergency phone'],
@@ -10851,6 +10874,7 @@ const IMPORT_HEADER_ALIASES = {
   emailaddress: 'email', dodid: 'dod_id', edipi: 'dod_id', dateofbirth: 'dob',
   dor: 'date_of_rank', ets: 'ets_date',
 };
+let importLines = { rows: [], bad: [] };   // the one-per-line list, when it is not a spreadsheet
 let importTable = null, importMapping = [], importPreview = null, importSeq = 0, importTimer = null;
 
 // RFC 4180-ish: quoted cells may hold the delimiter, "" and newlines. The
@@ -10920,9 +10944,15 @@ function mapImportRows(table, mapping) {
 async function loadImportFile(input) {
   const file = input.files && input.files[0];
   if (!file) return;
-  if (file.size > 2 * 1024 * 1024) { alert('That file is too big to import (2 MB at most).'); input.value = ''; return; }
-  document.getElementById('importText').value = await file.text();
+  if (file.size > 2 * 1024 * 1024) { showToast('That file is too big to import (2 MB at most).'); input.value = ''; return; }
+  const text = await file.text();
   input.value = '';
+  // An .xlsx is a zip ("PK"), an .xls has null bytes: unreadable as a list.
+  if (text.startsWith('PK') || text.includes('\0')) {
+    showToast('That is an Excel file. In Excel, use Save As and pick CSV, or copy the cells and paste them here.');
+    return;
+  }
+  document.getElementById('importText').value = text;
   previewImport();
 }
 
@@ -10934,7 +10964,6 @@ function renderImportMapping() {
     + importTable[0].map((h, i) => `<label class="import-map-col"><span>${escapeHtml(h.trim() || `Column ${i + 1}`)}</span>`
       + `<select onchange="setImportMapping(${i}, this.value)">${options(importMapping[i] || '')}</select></label>`).join('')
     + '</div>';
-  document.getElementById('importDupsRow').style.display = 'flex';
 }
 
 function setImportMapping(i, value) {
@@ -10943,18 +10972,20 @@ function setImportMapping(i, value) {
 }
 
 function scheduleImportDryRun() {
+  // The count on the button is for the list before this edit; wait for the new one.
+  document.getElementById('confirmImportBtn').disabled = true;
   clearTimeout(importTimer);
   importTimer = setTimeout(runImportDryRun, 250);
 }
 
 async function runImportDryRun() {
-  if (!importTable || !currentUnit) return;
-  const rows = mapImportRows(importTable, importMapping);
+  if (!currentUnit) return;
+  const rows = importTable ? mapImportRows(importTable, importMapping) : importLines.rows;
   const seq = ++importSeq;
   if (rows.length > 500) {   // server's IMPORT_MAX_ROWS
     importPreview = null; renderImportTablePreview();
     document.getElementById('importError').textContent =
-      `That file has ${rows.length} rows. Import 500 or fewer at a time.`;
+      `That list has ${rows.length} people. Import 500 or fewer at a time.`;
     return;
   }
   const res = rows.length ? await api('POST', '/personnel/import', {
@@ -10964,6 +10995,17 @@ async function runImportDryRun() {
   if (seq !== importSeq) return;   // a newer edit is already on its way
   importPreview = res && res.rows ? { rows, verdicts: res.rows, counts: res.counts } : null;
   renderImportTablePreview();
+  if (rows.length && !importPreview) {
+    document.getElementById('importError').innerHTML = 'Could not check this list. '
+      + '<button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="runImportDryRun()">Try again</button>';
+  }
+}
+
+function importBadLinesText() {
+  const { bad } = importLines;
+  if (importTable || !bad.length) return '';
+  const more = bad.length > 5 ? ` and ${bad.length - 5} more` : '';
+  return `${bad.slice(0, 5).join(', ')}${more} will be left out: each line needs a rank, last name and first name.`;
 }
 
 function renderImportTablePreview() {
@@ -10973,19 +11015,23 @@ function renderImportTablePreview() {
   const btn = document.getElementById('confirmImportBtn');
   wrap.style.display = 'block';
   if (!importPreview) {
-    errEl.textContent = 'Map at least a rank and a name column.';
+    errEl.textContent = importTable ? 'Choose which columns hold the rank and the name.' : importBadLinesText();
     table.innerHTML = '';
     btn.disabled = true;
-    btn.textContent = 'Add to Roster';
+    btn.textContent = 'Add to roster';
     return;
   }
   const { verdicts, counts } = importPreview;
   errEl.textContent = [
-    counts.error ? `${counts.error} row(s) have errors and will be left out.` : '',
-    counts.duplicate ? `${counts.duplicate} likely duplicate(s) will be skipped.` : '',
+    importBadLinesText(),
+    counts.error ? `${counts.error} with errors will be left out.` : '',
+    counts.duplicate ? `${counts.duplicate} already on the roster or listed twice will be skipped.` : '',
   ].filter(Boolean).join(' ');
+  // Only a question once there is a duplicate to ask it about.
+  document.getElementById('importDupsRow').style.display =
+    verdicts.some(v => v.duplicate) ? 'flex' : 'none';
   const statusText = v => v.action === 'error' ? escapeHtml(v.error || 'Error')
-    : v.action === 'duplicate' ? 'Likely duplicate — skipped'
+    : v.action === 'duplicate' ? 'Already listed — skipped'
     : v.duplicate ? 'Duplicate — importing anyway' : 'New';
   const unitText = v => {
     const name = escapeHtml(v.unit_name || '');
@@ -10998,22 +11044,25 @@ function renderImportTablePreview() {
       + `<td>${statusText(v)}</td><td>${escapeHtml(v.rank || '')}</td>`
       + `<td>${escapeHtml(v.last || '')}${v.first ? ', ' + escapeHtml(v.first) : ''}</td><td>${unitText(v)}</td></tr>`).join('');
   btn.disabled = !counts.add;
-  btn.textContent = `Import ${counts.add}`;
+  btn.textContent = counts.add ? `Add ${counts.add} to roster` : 'Nobody to add';
 }
 
-async function confirmTableImport() {
+async function confirmImport() {
   const btn = document.getElementById('confirmImportBtn');
   if (!importPreview || !importPreview.counts.add) return;
   btn.disabled = true;
+  btn.textContent = 'Adding…';
   const rows = importPreview.rows.filter((_, i) => importPreview.verdicts[i].action !== 'error');
   const res = await api('POST', '/personnel/import', {
     unit_id: currentUnit.id, rows,
     include_duplicates: document.getElementById('importIncludeDups').checked,
   });
-  if (!res) { btn.disabled = false; return; }   // api() has already said why
+  if (!res) { renderImportTablePreview(); return; }   // api() has already said why; nobody was added
   closeImportModal();
+  showToast(`${res.added} ${res.added === 1 ? 'person' : 'people'} added to the roster.`, 'success');
   await load();
   render();
+  refreshDirectoryIfOpen();
 }
 
 function previewImport() {
@@ -11030,67 +11079,16 @@ function previewImport() {
     scheduleImportDryRun();
     return;
   }
-  if (importTable) {
-    importTable = null; importPreview = null;
-    document.getElementById('importMapping').innerHTML = '';
-    document.getElementById('importDupsRow').style.display = 'none';
-  }
-  previewLineImport();
-}
-
-function previewLineImport() {
-  const lines = document.getElementById('importText').value.split('\n');
-  const parsed = [], errors = [];
-  lines.forEach((line, idx) => {
-    if (!line.trim()) return;
-    const r = parseImportLine(line);
-    if (r) parsed.push(r);
-    else errors.push(`Line ${idx + 1}: "${line.trim()}"`);
-  });
-  const wrap = document.getElementById('importPreviewWrap');
-  const errEl = document.getElementById('importError');
-  const table = document.getElementById('importPreviewTable');
-  const btn = document.getElementById('confirmImportBtn');
-  if (parsed.length === 0 && errors.length === 0) { wrap.style.display = 'none'; btn.disabled = true; return; }
-  wrap.style.display = 'block';
-  errEl.textContent = errors.length ? `Could not parse ${errors.length} line(s): ${errors.join('; ')}` : '';
-  table.innerHTML = parsed.length
-    ? '<tr><th style="text-align:left;padding:3px 6px;color:var(--cp-muted)">Rank</th><th style="text-align:left;padding:3px 6px;color:var(--cp-muted)">Name</th></tr>'
-      + parsed.map(p => `<tr><td>${escapeHtml(p.rank)}</td><td>${escapeHtml(lastFirst(p))}</td></tr>`).join('')
-    : '';
-  btn.disabled = parsed.length === 0;
-  btn.textContent = `Add ${parsed.length} to Roster`;
-}
-
-async function confirmImport() {
-  if (importTable) return confirmTableImport();
-  const lines = document.getElementById('importText').value.split('\n');
-  const adds = [];
-  lines.forEach(line => {
-    const r = parseImportLine(line);
-    if (r) adds.push(r);
-  });
-  const btn = document.getElementById('confirmImportBtn');
-  btn.disabled = true; // no double-click double import
-  // Add sequentially to preserve order
-  for (const r of adds) {
-    const newPerson = await api('POST', '/personnel', { rank: r.rank, last: r.last, first: r.first, unit_id: currentUnit.id });
-    if (!newPerson || !newPerson.id) {
-      // Stopping is right — the rest of the list is unverified — but stopping
-      // without saying so is how half an import looked like a whole one.
-      showToast(`Stopped at ${r.rank} ${lastFirst(r)}: ` +
-            `${(newPerson && newPerson.error) || 'the server refused it.'} ` +
-            'Everyone before this was added.');
-      break;
-    }
-    personnel.push({
-      id: newPerson.id, rank: newPerson.rank, last: newPerson.last, first: newPerson.first,
-      unit_id: newPerson.unit_id, status: newPerson.status, notes: '', from: '', to: '', present_date: '',
-      scheduled_events: []
-    });
-  }
-  closeImportModal();
-  render();
+  importTable = null;
+  document.getElementById('importMapping').innerHTML = '';
+  importLines = parseImportLines(document.getElementById('importText').value);
+  if (importLines.rows.length || importLines.bad.length) { scheduleImportDryRun(); return; }
+  clearTimeout(importTimer);
+  importSeq++;
+  importPreview = null;
+  document.getElementById('importDupsRow').style.display = 'none';
+  document.getElementById('importPreviewWrap').style.display = 'none';
+  document.getElementById('confirmImportBtn').disabled = true;
 }
 
 // ─── Report ───
@@ -11883,14 +11881,15 @@ function renderDutyPersonOptions() {
     select.innerHTML = '<option value="">No personnel loaded</option>';
     return;
   }
-  select.innerHTML = available.map(p => {
+  // Nobody is preselected: the first name on the list is not an answer.
+  select.innerHTML = '<option value="">Select a person</option>' + available.map(p => {
     // Flag the ones already away on the selected date, so a clash is visible
     // in the picker rather than only after the entry is saved.
     const conflict = dutyConflicts[String(p.id)];
     const away = conflict ? ` — ${conflict.label}` : '';
     return `<option value="${p.id}">${escapeHtml(p.rank)} ${escapeHtml(lastFirst(p))}${escapeHtml(away)}</option>`;
   }).join('');
-  if (keep) select.value = keep;
+  if (keep && available.some(p => String(p.id) === keep)) select.value = keep;
 }
 
 async function loadDutyRoster() {
@@ -11906,6 +11905,12 @@ async function loadDutyRoster() {
   currentDutyEntries = Array.isArray(rows) ? rows : [];
   dutyConflicts = away || {};
   renderDutyPersonOptions();
+  // "No duty entered" must be something the server said.
+  if (!Array.isArray(rows)) {
+    list.innerHTML = '<div class="duty-row"><div class="duty-meta">Could not load the duty roster.</div>'
+      + '<button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="loadDutyRoster()">Try again</button></div>';
+    return;
+  }
   renderDutyRoster();
 }
 
@@ -11924,7 +11929,7 @@ function renderDutyRoster() {
       <div class="duty-row">
         <div>
           <div class="duty-title">${escapeHtml(row.duty_type || 'Duty')} · ${escapeHtml(name || 'Unassigned')}</div>
-          <div class="duty-meta">${escapeHtml(row.notes || 'No notes')}</div>
+          <div class="duty-meta">${escapeHtml(row.notes || '')}</div>
           ${warn}
         </div>
         <button class="btn-small btn-danger" onclick="deleteDutyEntry(${row.id})">Remove</button>
@@ -11938,6 +11943,13 @@ async function addDutyEntry() {
   const person = personnel.find(p => p.id === personId);
   if (!person) {
     showToast('Select a person for duty.');
+    document.getElementById('dutyPerson').focus();
+    return;
+  }
+  const duty = document.getElementById('dutyType').value || 'CQ';
+  const day = formatDateShort(document.getElementById('dutyDate').value || getTodayStr());
+  if (currentDutyEntries.some(e => e.person_id === person.id && e.duty_type === duty)) {
+    showToast(`${person.rank} ${person.last} already has ${duty} on ${day}.`, 'info');
     return;
   }
   // The server owns rank/last/first now — it fills the snapshot from the
@@ -11945,7 +11957,7 @@ async function addDutyEntry() {
   const payload = {
     unit_id: currentUnit.id,
     date: document.getElementById('dutyDate').value || getTodayStr(),
-    duty_type: document.getElementById('dutyType').value || 'CQ',
+    duty_type: duty,
     person_id: person.id,
     notes: document.getElementById('dutyNotes').value.trim()
   };
@@ -11955,14 +11967,19 @@ async function addDutyEntry() {
     return;
   }
   document.getElementById('dutyNotes').value = '';
+  document.getElementById('dutyPerson').value = '';
   await loadDutyRoster();
-  if (row.conflict) {
+  if (!row.conflict) showToast(`${person.rank} ${person.last} added: ${duty}, ${day}.`, 'success');
+  else {
     showToast(`Heads up: ${person.rank} ${person.last} is ${row.conflict.label} on that date. The duty entry was still added.`, 'info');
   }
 }
 
 async function deleteDutyEntry(id) {
-  if (!await confirmDialog('Remove this duty entry?', '', 'Remove')) return;
+  const entry = currentDutyEntries.find(row => row.id === id);
+  if (!entry) return;
+  const who = [entry.rank, entry.last].filter(Boolean).join(' ') || 'nobody';
+  if (!await confirmDialog(`Remove ${who} from ${entry.duty_type || 'duty'} on ${formatDateShort(entry.date)}?`, '', 'Remove')) return;
   const res = await api('DELETE', `/duty/${id}`);
   if (!res) return;   // api() has said why; the entry stays
   if (res.error) {
@@ -11985,7 +12002,7 @@ async function randomDutyPick() {
   if (!pool.length) { showToast('Nobody is free on that date.'); return; }
   const pick = pool[Math.floor(Math.random() * pool.length)];
   document.getElementById('dutyPerson').value = String(pick.id);
-  showToast(`Picked ${pick.rank} ${pick.last} from ${pool.length} available.`, 'info');
+  showToast(`Picked ${pick.rank} ${pick.last} from ${pool.length} available. Tap Add Duty to save.`, 'info');
 }
 
 // ─── Duty rotation ───
@@ -12007,6 +12024,7 @@ function openRotationModal() {
     || '<div class="duty-meta">No personnel loaded</div>';
   rotationData = null;
   renderRotationProposal();
+  syncRotPoolCount();
   document.getElementById('dutyModal').classList.remove('active');
   document.getElementById('rotationModal').classList.add('active');
 }
@@ -12018,27 +12036,62 @@ function closeRotationModal() {
 
 function rotPoolAll(on) {
   document.querySelectorAll('#rotPool input').forEach(i => { i.checked = on; });
+  rotationInputsChanged();
+}
+
+function syncRotPoolCount() {
+  const all = document.querySelectorAll('#rotPool input').length;
+  const on = document.querySelectorAll('#rotPool input:checked').length;
+  document.getElementById('rotPoolLabel').textContent = `Who is in the rotation (${on} of ${all})`;
+}
+
+// A preview answers the choices it was made from. Once one changes, Save would
+// book the old duty, dates or people, so the preview goes until it is redone.
+function rotationInputsChanged() {
+  syncRotPoolCount();
+  if (!rotationData) return;
+  rotationData = null;
+  renderRotationProposal();
+  syncRotationSave();
+  showToast('Preview the rotation again to use that change.', 'info');
+}
+
+// Dates the way the rest of the app shows them, or ISO: "11/26/2026, 2026-12-25".
+function rotHolidays(text) {
+  return text.split(/[\s,;]+/).filter(Boolean).map(d => {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d);
+    return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : d;
+  });
 }
 
 async function proposeRotation() {
+  const badDate = rotHolidays(document.getElementById('rotHolidays').value).find(d => !/^\d{4}-\d{2}-\d{2}$/.test(d));
+  if (badDate) {
+    showToast(`Write each holiday like 11/26/2026. "${badDate}" is not a date.`);
+    document.getElementById('rotHolidays').focus();
+    return;
+  }
+  if (!document.querySelector('#rotPool input:checked')) { showToast('Tick at least one person for the rotation.'); return; }
   const res = await api('POST', '/duty/rotation', {
     unit_id: currentUnit.id,
     duty_type: document.getElementById('rotDuty').value,
     from: document.getElementById('rotFrom').value,
     to: document.getElementById('rotTo').value,
     separate_weekends: document.getElementById('rotWeekends').checked,
-    holidays: document.getElementById('rotHolidays').value.split(/[\s,]+/).filter(Boolean),
+    holidays: rotHolidays(document.getElementById('rotHolidays').value),
     person_ids: [...document.querySelectorAll('#rotPool input:checked')].map(i => Number(i.value)),
   });
   if (!res) return;   // api() has said why
   rotationData = res;
   renderRotationProposal();
+  // It lands below everything that was just filled in.
+  document.getElementById('rotProposal').scrollIntoView({ block: 'start' });
 }
 
 function rotationWarn(e) {
   const away = e.person_id && rotationData.away[e.date] && rotationData.away[e.date][String(e.person_id)];
   if (away) return `⚠ Away this date — ${escapeHtml(away)}`;
-  if (!e.person_id && e.reason === 'nobody free') return '⚠ Nobody in the pool is free';
+  if (!e.person_id && e.reason === 'nobody free') return '⚠ Nobody in the rotation is free';
   return '';
 }
 
@@ -12081,8 +12134,10 @@ function syncRotationSave() {
   const n = rotationData ? rotationData.proposal.filter(e => e.person_id && !e.existing).length : 0;
   const btn = document.getElementById('rotSaveBtn');
   btn.disabled = !n;
-  btn.textContent = n ? `Save ${n} turn${n === 1 ? '' : 's'}` : 'Save rotation';
+  btn.textContent = n ? `Save ${n} ${rotationTurns(n)}` : 'Save rotation';
 }
+
+function rotationTurns(n) { return n === 1 ? 'turn' : 'turns'; }
 
 async function saveRotation() {
   if (!rotationData) return;
@@ -12094,7 +12149,9 @@ async function saveRotation() {
   const clashes = (res.entries || []).filter(x => x.conflict).length;
   document.getElementById('dutyDate').value = entries[0].date;
   closeRotationModal();
-  if (clashes) alert(`${clashes} of the saved turns fall on an absence. They were still saved.`);
+  const saved = `${entries.length} ${rotationTurns(entries.length)} saved.`;
+  if (clashes) showToast(`${saved} ${clashes} ${clashes === 1 ? 'falls' : 'fall'} on an absence.`, 'info');
+  else showToast(saved, 'success');
 }
 
 // ─── Audit log ───
@@ -12647,9 +12704,10 @@ function closeAdmin() {
 
 // ─── Event Listeners ───
 document.getElementById('addModal').addEventListener('click', function(e) { if (e.target === this) closeAddModal(); });
-document.getElementById('importModal').addEventListener('click', function(e) { if (e.target === this) closeImportModal(); });
+// A stray tap beside the sheet must not throw away a pasted list; Cancel does that.
+document.getElementById('importModal').addEventListener('click', function(e) { if (e.target === this && !document.getElementById('importText').value.trim()) closeImportModal(); });
 document.getElementById('quickAddModal').addEventListener('click', function(e) { if (e.target === this) closeQuickAdd(); });
-document.getElementById('rotationModal').addEventListener('click', function(e) { if (e.target === this) closeRotationModal(); });
+document.getElementById('rotationModal').addEventListener('click', function(e) { if (e.target === this && !rotationData) closeRotationModal(); });
 document.getElementById('tdyLeaveModal').addEventListener('click', function(e) { if (e.target === this) closeTdyLeaveModal(); });
 document.getElementById('reportModal').addEventListener('click', function(e) { if (e.target === this) closeReport(); });
 document.getElementById('addFirst').addEventListener('keydown', function(e) { if (e.key === 'Enter') savePerson(); });
@@ -15232,15 +15290,17 @@ function exportCSV() {
   personnel.forEach((p, i) => {
     const status = p.status === 'present'
       ? (p.present_date === today ? 'Present' : 'Unaccounted')
-      : String(p.status ?? '').charAt(0).toUpperCase() + String(p.status ?? '').slice(1);
+      : STATUS_LABELS[p.status] || String(p.status ?? '');
     rows.push([i+1, p.rank, p.last, p.first, status, p.notes || '', p.from || '', p.to || '']);
   });
   const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
-  const blob = new Blob([csv], { type: 'text/csv' });
+  // The byte-order mark is what makes Excel read an accented name as one.
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `${currentUnit.slug}-${today}.csv`;
   a.click();
+  showToast(`Exported ${personnel.length} ${personnel.length === 1 ? 'person' : 'people'} to ${a.download}.`, 'success');
 }
 
 // ─── Reset Day (with confirmation modal) ───
