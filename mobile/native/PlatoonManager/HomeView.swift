@@ -65,7 +65,7 @@ struct HomeView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
+        .unitTitle(top?.name ?? (me.unitName.isEmpty ? "Home" : me.unitName))
         .noticeBar(session.notices)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

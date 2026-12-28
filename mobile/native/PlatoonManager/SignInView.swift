@@ -112,9 +112,12 @@ struct SignInView: View {
         // App Review 3.1.1: words, not a link into the site (which would show
         // billing and pricing in SFSafariViewController).
         Section {
-            Text("New? Create your account at app.platoonmanager.com on a computer.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("New? Create your account at app.platoonmanager.com on a computer.")
+                Text("Forgot your password? Reset it on the sign-in page there.")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
     }
 

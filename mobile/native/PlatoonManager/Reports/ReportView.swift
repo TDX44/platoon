@@ -54,10 +54,10 @@ struct ReportView: View {
             }
         } actions: {
             Button("Try again") { Task { await model.prepare() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).controlSize(.large)
             if let since = model.oldRosterDate {
                 Button("Use the roster from \(oldLabel(since))") { model.goOn() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.bordered).controlSize(.large)
                     .accessibilityIdentifier("report-use-old")
             }
         }

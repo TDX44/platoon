@@ -109,7 +109,8 @@ private struct DirectoryRow: View {
             if person.status != "present" {
                 FlowRow {
                     Badge(status: person.status)
-                    if !person.toDate.isEmpty { DetailText(["Until \(formatDateShort(person.toDate))"]) }
+                    // "Late until 27DEC" says nothing: it is only ever today.
+                    if !person.toDate.isEmpty, person.status != "late", person.status != "excused" { DetailText(["Until \(formatDateShort(person.toDate))"]) }
                 }
             }
             if let next = person.next {

@@ -21,6 +21,8 @@ struct RosterView: View {
     /// `DASH_PRESENT_LIMIT`: a company's worth of present soldiers must not
     /// bury who is away.
     private static let presentLimit = 8
+    /// "Show all 9" under eight of them is a tap to see one name.
+    private static func hides(_ count: Int) -> Bool { count > presentLimit + 2 }
 
     private var term: String { search.trimmingCharacters(in: .whitespaces) }
 
@@ -46,7 +48,7 @@ struct RosterView: View {
         .animation(reduceMotion ? nil : .default, value: shown)
         .noticeBar(session.notices)
         .overlay { placeholder(isEmpty: everyone.isEmpty) }
-        .navigationTitle(session.unitTree.unitById(store.unitId)?.name ?? "Roster")
+        .unitTitle(session.unitTree.unitById(store.unitId)?.name ?? "Roster")
         .searchable(text: $search, prompt: "Name or rank")
         .autocorrectionDisabled()
         .refreshable { await store.refresh() }
@@ -92,7 +94,10 @@ struct RosterView: View {
 
     @ViewBuilder
     private func formationButton(isNext: Bool) -> some View {
-        let button = Button("Formation") { start(.formation(unitId: store.unitId)) }.accessibilityIdentifier("roster-formation")
+        let button = Button { start(.formation(unitId: store.unitId)) } label: {
+            Text("Formation mode").lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .accessibilityIdentifier("roster-formation")
         if isNext { button.buttonStyle(PrimaryButtonStyle()) } else { button.buttonStyle(SecondaryButtonStyle()) }
     }
 
@@ -120,11 +125,11 @@ struct RosterView: View {
         }
 
         if !shown.present.isEmpty {
-            let limited = term.isEmpty && !showsAllPresent && shown.present.count > Self.presentLimit
+            let limited = term.isEmpty && !showsAllPresent && Self.hides(shown.present.count)
             Section {
                 if isOpen(.present) {
                     ForEach(limited ? Array(shown.present.prefix(Self.presentLimit)) : shown.present) { row($0, .present) }
-                    if term.isEmpty && shown.present.count > Self.presentLimit {
+                    if term.isEmpty && Self.hides(shown.present.count) {
                         Button(limited ? "Show all \(shown.present.count)" : "Show fewer") { showsAllPresent.toggle() }
                     }
                 }
@@ -212,7 +217,7 @@ struct RosterView: View {
                 } description: {
                     Text(error)
                 } actions: {
-                    Button("Try again") { Task { await store.refresh() } }.buttonStyle(.bordered)
+                    Button("Try again") { Task { await store.refresh() } }.buttonStyle(.bordered).controlSize(.large)
                 }
                 .disabled(store.isRefreshing)
             } else {

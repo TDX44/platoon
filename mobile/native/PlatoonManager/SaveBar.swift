@@ -22,7 +22,7 @@ struct SaveBar: View {
             }
             Button(action: save) {
                 HStack(spacing: 8) {
-                    if saving { ProgressView().tint(Theme.onAccent) }
+                    if saving { ProgressView() }
                     Text(saving ? savingTitle : title)
                 }
             }

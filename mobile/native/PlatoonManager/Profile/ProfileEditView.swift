@@ -25,7 +25,7 @@ struct ProfileEditView: View {
                             family
                             administrative
                             readiness(draft)
-                            Section("Notes") { typed("profile_notes", "Notes", Typing(capitals: .sentences, lines: true)) }
+                            Section { typed("profile_notes", "Notes", Typing(capitals: .sentences, lines: true)) }
                         }
                         .disabled(model.saving)
                         .scrollDismissesKeyboard(.interactively)

@@ -50,7 +50,7 @@ struct FormationView: View {
         } description: {
             Text("\(message)\n\nFormation only starts from today's roster, so nobody is asked twice or missed.")
         } actions: {
-            Button("Try again") { Task { await model.start() } }.buttonStyle(.borderedProminent)
+            Button("Try again") { Task { await model.start() } }.buttonStyle(.borderedProminent).controlSize(.large)
         }
     }
 }
@@ -105,14 +105,13 @@ struct AnswerButtonStyle: ButtonStyle {
             .font(minHeight > 80 ? .title2.bold() : .title3.weight(.semibold))
             .dynamicTypeSize(...FormationCardView.largestControl)
             .multilineTextAlignment(.center)
-            .foregroundStyle(isPrimary ? Theme.onAccent : Color.primary)
+            .foregroundStyle(!isEnabled ? Color.secondary : isPrimary ? Theme.onAccent : Color.primary)
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: minHeight)
             .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: RoundedRectangle(cornerRadius: 16))
-            .opacity(isEnabled ? 1 : 0.55)
             .contentShape(Rectangle())
     }
 
-    private var fill: Color { isPrimary ? .accentColor : Color(uiColor: .secondarySystemFill) }
+    private var fill: Color { isPrimary && isEnabled ? .accentColor : Color(uiColor: .secondarySystemFill) }
 }

@@ -143,14 +143,13 @@ struct AccountMenu: View {
     @Environment(SessionModel.self) private var session
     let me: Me
     let openNotifications: () -> Void
+    @State private var confirmsSignOut = false
 
     var body: some View {
         Menu {
             Section(me.fullName.isEmpty ? me.username : me.fullName) {
                 Button(action: openNotifications) { Label("Email notifications", systemImage: "envelope") }
-                Button(role: .destructive) {
-                    Task { await session.signOut() }
-                } label: {
+                Button(role: .destructive) { confirmsSignOut = true } label: {
                     Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
@@ -161,6 +160,14 @@ struct AccountMenu: View {
             Image(systemName: "person.crop.circle")
         }
         .accessibilityLabel("Account")
+        // One slip of the thumb below Email notifications, at formation, with a
+        // password to type.
+        .alert("Sign out?", isPresented: $confirmsSignOut) {
+            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+            Button("Stay signed in", role: .cancel) {}
+        } message: {
+            Text("You'll have to sign in again to see your roster.")
+        }
     }
 }
 
@@ -183,6 +190,8 @@ struct NoticeBar: View {
                     }
             }
         }
+        // Over the list, so past this it would hide the list and still be cut off.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, 12)
         .padding(.bottom, notices.toast == nil && notices.problems.isEmpty ? 0 : 8)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: notices.toast?.id)
@@ -218,7 +227,7 @@ struct NoticeBar: View {
                 // they were, so the count is enough for the rest.
                 ForEach(notices.problems.suffix(3)) { problem in
                     Label {
-                        Text(problem.text).font(.subheadline)
+                        Text(problem.text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
                     }
@@ -241,10 +250,23 @@ struct NoticeBar: View {
 }
 
 extension View {
+    /// The unit's name in large type, except at the accessibility sizes: cut to
+    /// "Demo Com…" it no longer says which unit is on screen.
+    func unitTitle(_ name: String) -> some View { modifier(UnitTitle(name: name)) }
+
     /// Every screen carries the bar itself: around the navigation stack it would
     /// sit on top of the search field.
     func noticeBar(_ notices: Notices) -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) { NoticeBar(notices: notices) }
+    }
+}
+
+private struct UnitTitle: ViewModifier {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content.navigationTitle(name).navigationBarTitleDisplayMode(typeSize.isAccessibilitySize ? .inline : .automatic)
     }
 }
 

@@ -17,8 +17,8 @@ struct LockedView: View {
             message: "This account can't open the roster right now."
         ) {
             Button("Try again") { Task { await session.bootstrap() } }
-                .buttonStyle(.borderedProminent)
-            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                .buttonStyle(PrimaryButtonStyle())
+            SignOutButton()
         }
     }
 }
@@ -34,8 +34,8 @@ struct InactiveView: View {
             message: "An organization owner has deactivated your access. Your account and unit assignment are kept. Ask an owner to reactivate you."
         ) {
             Button("Try again") { Task { await session.bootstrap() } }
-                .buttonStyle(.borderedProminent)
-            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                .buttonStyle(PrimaryButtonStyle())
+            SignOutButton()
         }
     }
 }
@@ -54,8 +54,8 @@ struct NeedsUnitView: View {
             message: "Ask your unit's leader for an invite, or create your unit at app.platoonmanager.com on a computer. Then come back and check again."
         ) {
             Button("Check again") { Task { await session.bootstrap() } }
-                .buttonStyle(.borderedProminent)
-            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                .buttonStyle(PrimaryButtonStyle())
+            SignOutButton()
         }
     }
 }
@@ -76,8 +76,8 @@ struct InviteDeadView: View {
             message: "This invite link has expired or was already used. Ask the leader who sent it for a new one, or create your unit at app.platoonmanager.com on a computer."
         ) {
             Button("Check again") { Task { await session.bootstrap() } }
-                .buttonStyle(.borderedProminent)
-            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                .buttonStyle(PrimaryButtonStyle())
+            SignOutButton()
         }
     }
 }
@@ -95,8 +95,8 @@ struct UnavailableView: View {
             message: message
         ) {
             Button("Try again") { Task { await session.bootstrap() } }
-                .buttonStyle(.borderedProminent)
-            Button("Sign out", role: .destructive) { Task { await session.signOut() } }
+                .buttonStyle(PrimaryButtonStyle())
+            SignOutButton()
         }
     }
 }
@@ -124,24 +124,42 @@ struct MessageScreen<Actions: View>: View {
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: systemImage)
-                .font(.system(size: 48))
-                .foregroundStyle(.secondary)
-            Text(title)
-                .font(.title2.bold())
+        // Scrolls: at the largest text sizes it is taller than the phone.
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 16) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 48))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(title)
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text(message)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                    VStack(spacing: 12) {
+                        actions()
+                    }
+                    .padding(.top, 8)
+                }
                 .multilineTextAlignment(.center)
-            Text(message)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            VStack(spacing: 12) {
-                actions()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(24)
+                .frame(maxWidth: 480)
+                .frame(maxWidth: .infinity, minHeight: space.size.height)
             }
-            .padding(.top, 8)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(32)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct SignOutButton: View {
+    @Environment(SessionModel.self) private var session
+
+    var body: some View {
+        Button(role: .destructive) { Task { await session.signOut() } } label: {
+            Text("Sign out").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        }
     }
 }

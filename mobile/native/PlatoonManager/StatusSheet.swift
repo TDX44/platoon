@@ -50,7 +50,7 @@ struct StatusSheet: View {
                     } description: {
                         Text(lookupError)
                     } actions: {
-                        Button("Try again") { Task { await findRunning() } }.buttonStyle(.bordered)
+                        Button("Try again") { Task { await findRunning() } }.buttonStyle(.bordered).controlSize(.large)
                     }
                 } else {
                     ProgressView("Finding the current absence…")

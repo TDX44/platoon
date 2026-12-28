@@ -99,7 +99,7 @@ struct LoadingOrFailed: View {
             } description: {
                 Text(error)
             } actions: {
-                Button("Try again") { Task { await retry() } }.buttonStyle(.bordered)
+                Button("Try again") { Task { await retry() } }.buttonStyle(.bordered).controlSize(.large)
             }
         } else {
             ProgressView(loading).controlSize(.large)

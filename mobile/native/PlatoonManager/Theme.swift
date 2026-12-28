@@ -91,12 +91,14 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .multilineTextAlignment(.center)
-            .foregroundStyle(Theme.onAccent)
+            // Not a faded accent: white on pale blue can't be read, and what the
+            // button is waiting for is on it.
+            .foregroundStyle(isEnabled ? Theme.onAccent : Color.secondary)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1), in: RoundedRectangle(cornerRadius: 12))
-            .opacity(isEnabled ? 1 : 0.55)
+            .background(isEnabled ? Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1) : Color(uiColor: .secondarySystemFill),
+                        in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
     }
 }
