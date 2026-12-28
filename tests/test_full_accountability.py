@@ -419,6 +419,46 @@ def check_two_checks_at_once():
         assert client_as(OWNER).delete(f'/api/checks/{cid}').status_code == 200
 
 
+def check_lock_order():
+    """A mark takes the other check's people in person order, whether their
+    snapshot there is current, out of date or missing: taking a later one first
+    is a deadlock with whoever is marking on that check."""
+    import threading
+    import time
+    first, stale = person('Lockone', T['child']), person('Locktwo', T['child'])
+    co = client_as(OWNER).post('/api/checks', json={'unit_id': T['root']}).get_json()['check']['id']
+    own = client_as(OWNER).post('/api/checks', json={'unit_id': T['child']}).get_json()['check']['id']
+    new = person('Lockthree', T['child'])
+    sql("UPDATE personnel SET rank = 'SGT' WHERE id = %s", (stale,))
+    c = client_as(OWNER)
+    assert c.get(f'/api/checks/{own}').status_code == 200     # only the platoon's check has caught up
+    got = []
+    other = dbharness.owner_conn()
+    try:
+        lock = 'SELECT 1 FROM accountability_entries WHERE check_id = %s AND person_id = %s FOR UPDATE'
+        other.execute(lock, (co, first))
+        t = threading.Thread(target=lambda: got.append(server.app.test_client().post(
+            f'/api/checks/{own}/marks',
+            json={'marks': [{'person_id': p, 'result': 'accounted'} for p in (new, stale, first)]}).status_code))
+        t.start()
+        for _ in range(100):       # until it is waiting for the first person
+            if sql("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%%accountability_entries%%'"):
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError('the mark never waited')
+        assert other.execute(lock + ' NOWAIT', (co, stale)).fetchall(), 'took a later person first'
+    finally:
+        other.rollback()
+        other.close()
+    t.join(20)
+    assert got == [200], got
+    by = {e['person_id']: e for e in c.get(f'/api/checks/{co}').get_json()['entries']}
+    assert [by[p]['result'] for p in (first, stale, new)] == ['accounted'] * 3, by
+    for cid in (co, own):
+        assert c.delete(f'/api/checks/{cid}').status_code == 200
+
+
 def check_backup():
     """Checks ride along in the backup and come back through the person map."""
     p = person('Backup', T['child'])
@@ -490,6 +530,7 @@ def main():
         check_flow()
         check_own_checks()
         check_two_checks_at_once()
+        check_lock_order()
         check_backup()
         check_unit_delete()
         check_rls()

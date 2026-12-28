@@ -4948,6 +4948,23 @@ def _summaries(conn, rows):
     return [_check_summary(r, counts[r['id']]) for r in rows]
 
 
+def _add_newcomers(conn, check, pids):
+    """Someone new to the unit may not be on this check yet, if nobody has
+    opened it since: without them a mark made on another check would be lost to
+    this one. Everyone in the batch is locked on the way, in person-id order,
+    since taking a newcomer before somebody with a lower id is a deadlock."""
+    new = {r['id'] for r in conn.execute(
+        'SELECT p.id FROM personnel p WHERE p.id = ANY(%s) AND p.unit_id = ANY(%s) AND NOT EXISTS '
+        '(SELECT 1 FROM accountability_entries e WHERE e.check_id = %s AND e.person_id = p.id)',
+        (pids, list(subtree_ids(conn, check['unit_id'])), check['id']))}
+    for pid in sorted(pids) if new else ():
+        if pid in new:
+            _sync_check(conn, check, only=[pid])
+        else:
+            conn.execute('SELECT 1 FROM accountability_entries WHERE check_id = %s AND person_id = %s FOR UPDATE',
+                         (check['id'], pid))
+
+
 def _sync_check(conn, check, only=None):
     """Bring an open check's snapshot up to date with the roster: a pending
     entry for anyone now in the subtree who has none, a fresh rank/name/unit/
@@ -4960,8 +4977,7 @@ def _sync_check(conn, check, only=None):
     meets even when its WHERE then skips it, and taking every entry's lock on
     every poll both serialised all readers and deadlocked against marks.
 
-    only: just these people, who are about to be marked on it from another
-    check; nobody is dropped."""
+    only: just these people (_add_newcomers()); nobody is dropped."""
     if only is None:
         _reconcile_absences(conn, app_today())
     ids = list(subtree_ids(conn, check['unit_id']))
@@ -5143,10 +5159,8 @@ def mark_check(check_id):
     pids = [m[0] for m in clean]
     found, elsewhere = {}, []
     for cid in sorted(covering):
-        # Someone new to the unit may not be on the other check yet: nobody has
-        # opened it since. Without them this mark would be lost to it.
         if cid != check_id:
-            _sync_check(conn, covering[cid], only=pids)
+            _add_newcomers(conn, covering[cid], pids)
         on_it = {r['person_id']: r for r in conn.execute(
             'SELECT person_id, unit_id, rank, last, result, method, note, marked_by, marked_at '
             'FROM accountability_entries WHERE check_id = %s AND person_id = ANY(%s) '
