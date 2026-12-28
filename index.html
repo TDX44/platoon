@@ -7890,16 +7890,37 @@ function fullAccSummaryHtml(s) {
     + `<span class="fa-sum-n"><strong>${t.done}</strong>/${t.total} ${flag}</span></button>`;
 }
 
-// Above the roster while a check covers the viewed unit.
+// The open check that is a unit's to work: its own, else the nearest above it.
+// The server lists them in that order; one below it (a platoon's own check,
+// seen from the company) is somebody else's.
+function fullAccMine(open) {
+  return (Array.isArray(open) ? open : []).find(c => c.scope !== 'below') || null;
+}
+
+// Above the roster while a check covers the viewed unit, or part of it.
 function fullAccBannerHtml(open) {
   if (!Array.isArray(open) || !open.length) return '';
-  if (open.length > 1) {
-    return `<div class="fa-banner" role="status"><span><strong>${open.length} full accountability checks</strong> in progress.</span>`
-      + `<button type="button" class="dash-btn dash-btn-primary dash-btn-sm" onclick="openFullAcc()">Continue</button></div>`;
+  const mine = fullAccMine(open);
+  if (!mine) {
+    const where = open.length === 1 ? `in ${escapeHtml(open[0].unit_name || 'a sub-unit')}` : `in ${open.length} sub-units`;
+    return `<div class="fa-banner" role="status"><span><strong>Full accountability in progress</strong> ${where}.</span>`
+      + `<button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="openFullAcc()">View</button></div>`;
   }
-  const t = fullAccTally(open[0].counts);
+  const t = fullAccTally(mine.counts);
   return `<div class="fa-banner" role="status"><span><strong>Full accountability in progress</strong> &mdash; ${t.done} of ${t.total} accounted for.</span>`
-    + `<button type="button" class="dash-btn dash-btn-primary dash-btn-sm" onclick="openFullAcc(true, ${Number(open[0].id)})">Continue</button></div>`;
+    + `<button type="button" class="dash-btn dash-btn-primary dash-btn-sm" onclick="openFullAcc(true, ${Number(mine.id)})">Continue</button></div>`;
+}
+
+// On a check's page: the other open checks its soldiers are on. unit is the
+// viewed unit when the check belongs to one above it: the way to that unit's
+// own check, or to starting it.
+function fullAccAlsoHtml(also, unit = null) {
+  also = Array.isArray(also) ? also : [];
+  const own = unit && also.find(c => Number(c.unit_id) === Number(unit.id));
+  const names = also.map(c => escapeHtml(c.title ? `${c.unit_name} (${c.title})` : c.unit_name || 'another unit'));
+  return (names.length ? `<p class="fa-partial">Also open: ${names.join(', ')}. New marks count on ${names.length > 1 ? 'all of them' : 'both'}.</p>` : '')
+    + (own ? `<button type="button" class="fa-scope" data-k="own-${Number(own.id)}" onclick="fullAccOpenCheck(${Number(own.id)})">Open the ${escapeHtml(unit.label)} check</button>`
+      : unit ? `<button type="button" class="fa-scope" data-k="own-0" onclick="fullAccShowList()">Start a separate check for ${escapeHtml(unit.label)}</button>` : '');
 }
 
 async function openFullAcc(push = true, checkId = null) {
@@ -8010,7 +8031,8 @@ function fullAccSetWide(on) {
   renderFullAccLive();
 }
 
-// autoOpen: on the way in, a single open check is what the leader came for.
+// autoOpen: on the way in, the unit's own check, or the one covering it from
+// above, is what the leader came for.
 // quiet: the 20 s refresh, so a check another leader starts or closes shows up
 // on a list left open. A title being typed survives it.
 async function loadFullAccList(autoOpen = false, quiet = false) {
@@ -8035,8 +8057,8 @@ async function loadFullAccList(autoOpen = false, quiet = false) {
     if (started) showToast(`${started.started_by} started a full accountability check.`, 'info');
     return;
   }
-  if (autoOpen && data.open.length === 1) {
-    fullAcc.checkId = Number(data.open[0].id);
+  if (autoOpen && fullAccMine(data.open)) {
+    fullAcc.checkId = Number(fullAccMine(data.open).id);
     pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`, null, true);
     loadFullAccCheck();
     return;
@@ -8140,10 +8162,14 @@ function fullAccListPageHtml() {
   let html = '<div class="directory-head"><h2>Full accountability</h2></div>';
   if (d.open.length) {
     html += `<section class="fa-card"><h3 class="fa-card-title">In progress</h3>${d.open.map(fullAccSummaryHtml).join('')}</section>`;
-  } else {
-    html += `<section class="fa-card fa-start">
-      <p class="fa-lead">A 100% check: every soldier personally reached and confirmed, including anyone on leave, pass or TDY. Leaders across the unit mark their own people at the same time.</p>
-      <p class="fa-lead fa-lead-quiet">It does not change anyone&rsquo;s status on the daily roster.</p>
+  }
+  if (!d.open.some(c => c.scope === 'own')) {
+    const unit = escapeHtml(unitLabel(currentUnit));
+    html += `<section class="fa-card fa-start">${d.open.length
+      ? `<h3 class="fa-card-title">Start one for ${unit}</h3>
+      <p class="fa-lead">${unit} gets its own count and report. Everyone starts as pending, and new marks also count on the ${d.open.length > 1 ? 'checks' : 'check'} already in progress.</p>`
+      : `<p class="fa-lead">A 100% check: every soldier personally reached and confirmed, including anyone on leave, pass or TDY. Leaders across the unit mark their own people at the same time.</p>
+      <p class="fa-lead fa-lead-quiet">It does not change anyone&rsquo;s status on the daily roster.</p>`}
       <label class="fa-label" for="faTitle">Title (optional)</label>
       <p class="fa-hint" id="faTitleHint">What it is for, such as Holiday block leave or Ice storm.</p>
       <div class="fa-start-row">
@@ -8209,6 +8235,10 @@ function renderFullAccLive() {
   } else if (fullAcc.check.partial) {
     scope = '<p class="fa-partial">You see and report on your own unit only.</p>';
   }
+  if (c.open) {
+    const above = !unitSubtree(currentUnit.id).map(Number).includes(Number(c.unit_id));
+    scope += fullAccAlsoHtml(fullAcc.check.also_open, above ? { id: currentUnit.id, label: unitLabel(currentUnit) } : null);
+  }
   fullAccPut(head, `<div class="fa-title-row"><h2>${fullAccCheckName(c)}</h2>`
     + `<span class="fa-state ${c.open ? 'fa-state-open' : ''}">${c.open ? 'In progress' : 'Closed'}</span>`
     + `</div><div class="fa-meta-row"><p class="fa-meta">${when}</p>`
@@ -8256,7 +8286,7 @@ async function fullAccStart() {
   if (res && res.status === 409 && res.check) {
     const s = res.check;
     const ok = await confirmDialog('A check is already open',
-      `${s.unit_name ? s.unit_name + ': ' : ''}${s.title || 'Full accountability'}, started ${fullAccStamp(s.started_at)} by ${s.started_by}, already covers these soldiers. Only one check can be open for a soldier at a time.`,
+      `${s.unit_name ? s.unit_name + ': ' : ''}${s.title || 'Full accountability'}, started ${fullAccStamp(s.started_at)} by ${s.started_by}, is still in progress. A unit can have one open at a time.`,
       'Open it', { danger: false });
     if (ok) fullAccOpenCheck(s.id);
     else fullAccShowList();
@@ -9026,8 +9056,13 @@ function formationFailed() {
 }
 
 async function formationKnownPresent(id) {
+  const asked = personnel.find(x => x.id === id);
+  if (!asked || formation.busy) return;
+  const { status, to } = asked;
+  if (!await confirmEndsAbsence(asked)) return;
+  // By id: the roster may have reloaded while the question was up.
   const p = personnel.find(x => x.id === id);
-  if (!p || formation.busy) return;
+  if (!p || formation.busy || p.status !== status || p.to !== to) { renderFormation(); return; }
   formation.busy = true;
   const before = { status: p.status, notes: p.notes, from: p.from, to: p.to,
                    present_date: p.present_date };
@@ -10904,16 +10939,18 @@ function unmarkPresent(i) {
 
 // Marking someone present ends their absence for good, so one with days left
 // to run is confirmed first. Late, excused and FTR are over when they turn up.
+async function confirmEndsAbsence(p) {
+  if (!['leave', 'pass', 'tdy', 'other'].includes(p.status) || (p.to && p.to <= getTodayStr())) return true;
+  const until = p.to ? `until ${formatDateShort(p.to)}` : 'with no end date';
+  return confirmDialog(`Mark ${personLabel(p)} present?`,
+    `They are on ${STATUS_LABELS[p.status]} ${until}. Marking them present ends it, and it cannot be undone.`,
+    'Mark present', { danger: false });
+}
+
 async function markPresent(i, ev) {
   if (isDoubleTick(ev)) return;
   const p = personnel[i];
-  if (!p) return;
-  if (['leave', 'pass', 'tdy', 'other'].includes(p.status) && (!p.to || p.to > getTodayStr())) {
-    const until = p.to ? `until ${formatDateShort(p.to)}` : 'with no end date';
-    if (!await confirmDialog(`Mark ${personLabel(p)} present?`,
-      `They are on ${STATUS_LABELS[p.status]} ${until}. Marking them present ends it, and it cannot be undone.`,
-      'Mark present', { danger: false })) return;
-  }
+  if (!p || !await confirmEndsAbsence(p)) return;
   const at = personnel.findIndex(x => x.id === p.id);
   if (at < 0 || !await savePersonChange(at, { status: 'present', notes: '', from: '', to: '',
                                               present_date: getTodayStr() })) return;
@@ -15835,7 +15872,7 @@ async function loadHomeFullAcc(unitId) {
   const req = ++homeFullAccReq;
   const data = await api('GET', `/checks?unit=${unitId}`, null, { quiet: true });
   if (req !== homeFullAccReq || currentUnit) return;
-  const check = data && Array.isArray(data.open) && data.open.length ? data.open[0] : null;
+  const check = data ? fullAccMine(data.open) : null;
   if (JSON.stringify({ unitId, check }) === JSON.stringify(homeFullAcc)) return;
   homeFullAcc = { unitId, check };
   const top = unitById(currentUser.unit_id);

@@ -141,11 +141,9 @@ def check_flow():
     assert chk['title'] == 'Block leave' and chk['open'] and chk['can_close'] and chk['can_delete']
     assert chk['counts'] == {'total': 4, 'accounted': 0, 'help': 0, 'unreached': 0, 'pending': 4}, chk
 
-    # One open check covers any soldier: not above it, not below it, not twice.
-    r = client_as(OWNER).post('/api/checks', json={'unit_id': T['root']})
+    # One open check per unit.
+    r = client_as(LEADER2).post('/api/checks', json={'unit_id': T['child']})
     assert r.status_code == 409 and r.get_json()['error'] == 'check_open' and r.get_json()['check']['id'] == cid
-    assert client_as(SQUADLDR).post('/api/checks', json={'unit_id': SQUAD}).status_code == 409
-    assert client_as(LEADER2).post('/api/checks', json={'unit_id': T['child']}).status_code == 409
 
     # Everyone in the subtree, absent and no-formation included; the HQ soldier is not.
     body = client_as(LEADER).get(f'/api/checks/{cid}').get_json()
@@ -282,6 +280,185 @@ def check_flow():
     assert {'CHECK_START', 'CHECK_MARK', 'CHECK_CLOSE', 'CHECK_DELETE'} <= actions, actions
 
 
+def check_carry_rule():
+    """Which other check a mark also answers for."""
+    def e(result, by='', at='', method='', note=''):
+        return {'result': result, 'method': method, 'note': note, 'marked_by': by, 'marked_at': at}
+    blank, ok = e('pending'), e('accounted', 'a', '1')
+    theirs, helped, tried = e('accounted', 'b', '2'), e('help', 'b', '2'), e('unreached', 'b', '2')
+    # News travels: a first answer, reached after all, needs help after all.
+    for other, result in ((blank, 'accounted'), (blank, 'unreached'), (blank, 'help'), (tried, 'accounted'),
+                          (tried, 'help'), (theirs, 'help')):
+        assert fa.carries(e('pending', 'x'), other, result), (other, result)
+    # Another leader's own answer does not give way to a weaker one, and
+    # clearing a mark never clears a different one.
+    for other, result in ((helped, 'accounted'), (helped, 'unreached'), (helped, 'pending'), (theirs, 'accounted'),
+                          (theirs, 'unreached'), (theirs, 'pending'), (tried, 'unreached'), (tried, 'pending')):
+        assert not fa.carries(ok, other, result), (other, result)
+    # The very same mark on both follows any change, an Undo included.
+    for result in fa.RESULTS:
+        assert fa.carries(ok, dict(ok), result) and fa.carries(blank, dict(blank), result), result
+
+
+def check_own_checks():
+    """A platoon runs its own check while the company's is open, and a squad
+    its own inside that. Marks are shared; closing one leaves the others."""
+    hq, plt, plt2, early, sq = (person('Ownhq', T['root']), person('Ownplt', T['child']),
+                                person('Ownpltb', T['child']), person('Ownearly', T['child']),
+                                person('Ownsq', SQUAD))
+
+    def start(user, unit, title):
+        r = client_as(user).post('/api/checks', json={'unit_id': unit, 'title': title})
+        assert r.status_code == 201, r.get_json()
+        return r.get_json()['check']['id']
+
+    def results(cid, *pids):
+        by = {e['person_id']: e for e in client_as(OWNER).get(f'/api/checks/{cid}').get_json()['entries']}
+        return [by[p]['result'] if p in by else None for p in pids]
+
+    def mark(user, cid, pid, result, **kw):
+        r = client_as(user).post(f'/api/checks/{cid}/marks',
+                                 json={'marks': [dict({'person_id': pid, 'result': result}, **kw)]})
+        assert r.status_code == 200, r.get_json()
+        return r.get_json()
+
+    co = start(OWNER, T['root'], 'Company')
+    mark(OWNER, co, plt2, 'accounted', method='phone')
+    mark(OWNER, co, early, 'help', note='hospital')
+    own = start(LEADER, T['child'], 'Platoon')
+    sqd = start(SQUADLDR, SQUAD, 'Squad')
+    assert client_as(OWNER).post('/api/checks', json={'unit_id': T['root']}).status_code == 409
+    # Its own count, starting from nobody: the company's earlier answer is not
+    # this check's, and only its own people are on it.
+    assert results(own, plt, plt2, sq, hq) == ['pending', 'pending', 'pending', None]
+
+    # The unit's own check first, then above it nearest first, then below.
+    def opened(user, unit):
+        return [(c['id'], c['scope']) for c in client_as(user).get(f'/api/checks?unit={unit}').get_json()['open']]
+    assert opened(LEADER, T['child']) == [(own, 'own'), (co, 'above'), (sqd, 'below')]
+    assert opened(SQUADLDR, SQUAD) == [(sqd, 'own'), (own, 'above'), (co, 'above')]
+    assert opened(OWNER, T['root']) == [(co, 'own'), (own, 'below'), (sqd, 'below')]
+    also = client_as(SQUADLDR).get(f'/api/checks/{co}').get_json()['also_open']
+    assert [(c['id'], c['unit_name'], c['title']) for c in also] == \
+        [(own, '2nd Platoon', 'Platoon'), (sqd, '1st Squad', 'Squad')], also
+
+    # A mark on any of them reaches the rest, whole; Undo takes it back.
+    mark(SQUADLDR, sqd, sq, 'accounted', method='text', note='at home')
+    assert results(co, sq) == results(own, sq) == results(sqd, sq) == ['accounted']
+    e = next(e for e in client_as(OWNER).get(f'/api/checks/{co}').get_json()['entries'] if e['person_id'] == sq)
+    assert (e['method'], e['note'], e['marked_by']) == ('text', 'at home', 'chksquad'), e
+    mark(SQUADLDR, sqd, sq, 'pending')
+    assert results(co, sq) == results(own, sq) == results(sqd, sq) == ['pending']
+    mark(OWNER, co, sq, 'unreached')                        # downwards too
+    assert results(own, sq) == results(sqd, sq) == ['unreached']
+    # An answer already on the company's check is not cleared by the platoon's.
+    mark(LEADER, own, plt2, 'accounted', method='in_person')
+    mark(LEADER, own, plt2, 'pending')
+    assert results(co, plt2) == ['accounted'] and results(own, plt2) == ['pending']
+    # Help reaches a check that had them accounted for. From then on it is one
+    # mark on both, so sorting it out on either sorts it out on both.
+    mark(LEADER, own, plt2, 'help', note='ride')
+    assert results(co, plt2) == ['help']
+    mark(LEADER, own, plt2, 'accounted', note='ride came')
+    assert results(co, plt2) == ['accounted']
+    # Help the company's check recorded by itself is not cleared from below.
+    mark(LEADER, own, early, 'accounted', method='text')
+    assert results(co, early) == ['help'] and results(own, early) == ['accounted']
+    # A tap on the other check that has not seen a shared mark is refused.
+    r = client_as(OWNER).post(f'/api/checks/{co}/marks', json={'marks': [
+        {'person_id': sq, 'result': 'accounted', 'seen_result': 'pending'}]})
+    assert r.status_code == 409 and r.get_json()['error'] == 'mark_changed'
+
+    # A newcomer the company's check has not listed yet is not lost to it.
+    new = person('Ownnew', T['child'])
+    assert client_as(LEADER).get(f'/api/checks/{own}').status_code == 200
+    assert not sql('SELECT 1 FROM accountability_entries WHERE check_id = %s AND person_id = %s', (co, new))
+    mark(LEADER, own, new, 'accounted')
+    assert results(co, new) == ['accounted']
+    assert not sql('SELECT 1 FROM accountability_entries WHERE check_id = %s AND person_id = %s', (sqd, new))
+    # Someone outside the platoon stays off its check.
+    mark(OWNER, co, hq, 'accounted')
+    assert results(own, hq) == [None]
+
+    # Closing the platoon's freezes it and leaves the company's running.
+    assert client_as(LEADER).post(f'/api/checks/{own}/close').status_code == 200
+    assert client_as(LEADER).get(f'/api/checks/{own}').get_json()['also_open'] == []
+    mark(OWNER, co, plt, 'accounted')
+    assert results(own, plt) == ['pending'] and results(co, plt) == ['accounted']
+    assert client_as(LEADER).post(f'/api/checks/{own}/marks', json={'marks': [
+        {'person_id': plt, 'result': 'accounted'}]}).status_code == 409
+    for cid in (co, own, sqd):
+        assert client_as(OWNER).delete(f'/api/checks/{cid}').status_code == 200
+
+
+def check_two_checks_at_once():
+    """Leaders marking the same people on different checks, both ways round,
+    while others read: every request is answered, none with a deadlock."""
+    import threading
+    pids = [person(f'Race{i}', T['child']) for i in range(12)]
+    co = client_as(OWNER).post('/api/checks', json={'unit_id': T['root']}).get_json()['check']['id']
+    own = client_as(OWNER).post('/api/checks', json={'unit_id': T['child']}).get_json()['check']['id']
+    codes, lock = [], threading.Lock()
+
+    def work(cid, order, result):
+        c = server.app.test_client()
+        for _ in range(6):
+            r = c.post(f'/api/checks/{cid}/marks', json={'marks': [{'person_id': p, 'result': result} for p in order]})
+            g = c.get(f'/api/checks/{own if cid == co else co}')
+            with lock:
+                codes.extend((r.status_code, g.status_code))
+
+    threads = [threading.Thread(target=work, args=a) for a in (
+        (co, pids, 'accounted'), (own, pids[::-1], 'help'), (co, pids[::-1], 'unreached'), (own, pids, 'accounted'))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert len(codes) == 48 and set(codes) == {200}, codes
+    for cid in (co, own):
+        assert client_as(OWNER).delete(f'/api/checks/{cid}').status_code == 200
+
+
+def check_lock_order():
+    """A mark takes the other check's people in person order, whether their
+    snapshot there is current, out of date or missing: taking a later one first
+    is a deadlock with whoever is marking on that check."""
+    import threading
+    import time
+    first, stale = person('Lockone', T['child']), person('Locktwo', T['child'])
+    co = client_as(OWNER).post('/api/checks', json={'unit_id': T['root']}).get_json()['check']['id']
+    own = client_as(OWNER).post('/api/checks', json={'unit_id': T['child']}).get_json()['check']['id']
+    new = person('Lockthree', T['child'])
+    sql("UPDATE personnel SET rank = 'SGT' WHERE id = %s", (stale,))
+    c = client_as(OWNER)
+    assert c.get(f'/api/checks/{own}').status_code == 200     # only the platoon's check has caught up
+    got = []
+    other = dbharness.owner_conn()
+    try:
+        lock = 'SELECT 1 FROM accountability_entries WHERE check_id = %s AND person_id = %s FOR UPDATE'
+        other.execute(lock, (co, first))
+        t = threading.Thread(target=lambda: got.append(server.app.test_client().post(
+            f'/api/checks/{own}/marks',
+            json={'marks': [{'person_id': p, 'result': 'accounted'} for p in (new, stale, first)]}).status_code))
+        t.start()
+        for _ in range(100):       # until it is waiting for the first person
+            if sql("SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%%accountability_entries%%'"):
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError('the mark never waited')
+        assert other.execute(lock + ' NOWAIT', (co, stale)).fetchall(), 'took a later person first'
+    finally:
+        other.rollback()
+        other.close()
+    t.join(20)
+    assert got == [200], got
+    by = {e['person_id']: e for e in c.get(f'/api/checks/{co}').get_json()['entries']}
+    assert [by[p]['result'] for p in (first, stale, new)] == ['accounted'] * 3, by
+    for cid in (co, own):
+        assert c.delete(f'/api/checks/{cid}').status_code == 200
+
+
 def check_backup():
     """Checks ride along in the backup and come back through the person map."""
     p = person('Backup', T['child'])
@@ -349,7 +526,11 @@ def check_rls():
 def main():
     try:
         check_rule()
+        check_carry_rule()
         check_flow()
+        check_own_checks()
+        check_two_checks_at_once()
+        check_lock_order()
         check_backup()
         check_unit_delete()
         check_rls()

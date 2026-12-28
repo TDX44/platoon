@@ -85,8 +85,18 @@ console.log(JSON.stringify({
   summary: fullAccSummaryHtml(SUMMARY),
   summaryHostile: fullAccSummaryHtml(HOSTILE_SUMMARY),
   banner: fullAccBannerHtml([SUMMARY]),
-  bannerTwo: fullAccBannerHtml([SUMMARY, Object.assign({}, SUMMARY, { id: 8 })]),
+  bannerTwo: fullAccBannerHtml([Object.assign({}, SUMMARY, { scope: 'own' }), Object.assign({}, SUMMARY, { id: 8, scope: 'above' })]),
   bannerNone: fullAccBannerHtml([]),
+  bannerBelow: fullAccBannerHtml([Object.assign({}, SUMMARY, { scope: 'below' })]),
+  bannerBelowTwo: fullAccBannerHtml([8, 9].map(id => Object.assign({}, SUMMARY, { id, scope: 'below' }))),
+  bannerBelowHostile: fullAccBannerHtml([Object.assign({}, HOSTILE_SUMMARY, { scope: 'below' })]),
+  mine: [['own', 'above', 'below'], ['above', 'above', 'below'], ['below', 'below'], []].map(l => {
+    const c = fullAccMine(l.map((scope, i) => ({ id: i + 1, scope }))); return c && c.id; }),
+  alsoNone: fullAccAlsoHtml([], null) + fullAccAlsoHtml(undefined),
+  alsoAbove: fullAccAlsoHtml([{ id: 9, unit_id: 5, unit_name: '1st PLT', title: '' }]),
+  alsoStart: fullAccAlsoHtml([], { id: 5, label: '1st PLT' }),
+  alsoOwn: fullAccAlsoHtml([{ id: 9, unit_id: 5, unit_name: '1st PLT', title: 'Storm' }, { id: 10, unit_id: 6, unit_name: '1st SQD', title: '' }], { id: 5, label: '1st PLT' }),
+  alsoHostile: fullAccAlsoHtml([{ id: '1);alert(1);//', unit_id: 5, unit_name: '<img src=x>', title: '<b>x</b>' }], { id: 5, label: '<script>x</script>' }),
   bannerHostile: fullAccBannerHtml([HOSTILE_SUMMARY]),
   qmSort: (s => [s.mark, s.already, s.help].map(l => l.map(e => e.person_id)).concat(s.gone))(
     quickMarkSort([10, 11, 12, 13, 999], entryOf)),
@@ -140,7 +150,7 @@ def render(src, node):
                  'statusClass', 'dashPill', 'lastFirst', 'fullAccStamp', 'fullAccTally',
                  'fullAccCountOf', 'fullAccMatches', 'fullAccFilterCounts', 'fullAccGroups', 'fullAccStatusHtml',
                  'fullAccResultHtml', 'fullAccRowHtml', 'fullAccRowsHtml', 'fullAccProgressHtml',
-                 'fullAccCheckName', 'fullAccSummaryHtml', 'fullAccBannerHtml', 'homeStatusHtml',
+                 'fullAccCheckName', 'fullAccSummaryHtml', 'fullAccMine', 'fullAccBannerHtml', 'fullAccAlsoHtml', 'homeStatusHtml',
                  'quickMarkSort', 'quickMarkNames', 'quickMarkResultHtml'):
         parts.append(fn(src, name))
     parts.append(DRIVER)
@@ -224,13 +234,13 @@ def test_empty_states(out):
 
 
 def test_server_strings_are_never_code(out):
-    for key in ('rowsHostile', 'summaryHostile', 'bannerHostile', 'homeLiveHostile', 'qmHostile'):
+    for key in ('rowsHostile', 'summaryHostile', 'bannerHostile', 'bannerBelowHostile', 'alsoHostile', 'homeLiveHostile', 'qmHostile'):
         html = out[key]
         for bad in ('<img', '<script', '<b>', '<i>', '<u>', '<svg'):
             assert bad not in html, f'{key}: {bad!r} reached the page: {html}'
     # Every onclick carries a number (or a fixed word), never a server string.
     for key in ('rowsOpen', 'rowsHostile', 'summary', 'summaryHostile', 'banner',
-                'bannerHostile', 'homeLive', 'qmDone', 'qmHostile', 'qmFailed'):
+                'bannerHostile', 'bannerBelow', 'alsoStart', 'alsoOwn', 'alsoHostile', 'homeLive', 'qmDone', 'qmHostile', 'qmFailed'):
         for call in re.findall(r'onclick="([^"]*)"', out[key]):
             assert re.fullmatch(r"[A-Za-z]+\((true, )?(\d+|NaN)?(,'\w+')?\)", call), f'{key}: {call}'
         for k in re.findall(r'data-k="([^"]*)"', out[key]):
@@ -255,8 +265,23 @@ def test_progress_summary_banner(out):
     b = out['banner']
     assert 'Full accountability in progress' in b and '82 of 120 accounted for' in b, b
     assert 'openFullAcc(true, 7)' in b
-    assert '2 full accountability checks' in out['bannerTwo'] and 'openFullAcc()' in out['bannerTwo']
+    # Two cover it: its own is the one to continue.
+    assert out['bannerTwo'] == b, out['bannerTwo']
     assert out['bannerNone'] == ''
+
+
+def test_a_unit_and_its_own_check(out):
+    # Its own, else the nearest above; never one that belongs below it.
+    assert out['mine'] == [1, 1, None, None], out['mine']
+    b = out['bannerBelow']
+    assert 'in B Co.' in b and 'openFullAcc()' in b and 'Continue' not in b and '82 of 120' not in b, b
+    assert 'in 2 sub-units.' in out['bannerBelowTwo'], out['bannerBelowTwo']
+    assert out['alsoNone'] == '', out['alsoNone']
+    assert 'Also open: 1st PLT. New marks count on both.' in out['alsoAbove'] and '<button' not in out['alsoAbove']
+    assert 'Start a separate check for 1st PLT' in out['alsoStart'] and 'fullAccShowList()' in out['alsoStart']
+    o = out['alsoOwn']
+    assert 'Also open: 1st PLT (Storm), 1st SQD. New marks count on all of them.' in o, o
+    assert 'fullAccOpenCheck(9)' in o and 'Open the 1st PLT check' in o and 'Start a separate' not in o, o
 
 
 def test_home_card_links_to_it(out):
@@ -308,6 +333,7 @@ def main():
     out = render(src, node)
     test_stamp_and_tally(out)
     test_filters_partition_the_list(out)
+    test_a_unit_and_its_own_check(out)
     test_groups_follow_the_tree_and_rank(out)
     test_rows_open(out)
     test_rows_closed_take_no_marks(out)
