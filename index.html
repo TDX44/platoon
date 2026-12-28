@@ -367,7 +367,9 @@
   #createUnitScreen label { margin-bottom: 6px; }
   #createUnitScreen input, #createUnitScreen select { margin-bottom: 18px; min-height: 44px; font-size: 1em; }
   #createUnitScreen .btn-login { min-height: 46px; margin-top: 6px; }
-  #createUnitScreen .login-error { margin-top: 14px; }
+  #createUnitScreen .login-error { margin: 0 0 12px; }
+  #createUnitScreen .create-unit-note { margin: -8px 0 20px; font-size: 0.85em; line-height: 1.5; }
+  #createUnitScreen .create-unit-who { margin: 16px 0 0; text-align: center; font-size: 0.85em; color: var(--cp-muted); overflow-wrap: anywhere; }
   #inviteDeadEnd .dash-btn { width: 100%; min-height: 46px; margin-top: 12px; justify-content: center; }
 
   /* ─── Billing ─── */
@@ -3668,10 +3670,10 @@
   }
   .user-menu-head strong { color: var(--cp-text-strong); overflow-wrap: anywhere; }
   .user-menu-head span { color: var(--cp-muted); font-size: 0.9em; overflow-wrap: anywhere; }
-  .user-menu-head .user-menu-role { color: var(--cp-faint); }
+  .user-menu-head .user-menu-role { color: var(--cp-muted); }
   .user-menu-label {
     font-size: 0.72em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-    color: var(--cp-faint); padding: 8px 10px 3px;
+    color: var(--cp-muted); padding: 8px 10px 3px;
   }
   .user-menu button {
     display: block; width: 100%; min-height: 40px; padding: 9px 10px; cursor: pointer;
@@ -4117,7 +4119,10 @@
     color: var(--dash-muted); font-size: 0.68em; font-weight: 700; padding: 6px 2px; border-radius: 8px;
     min-width: 0; line-height: 1.15; text-align: center; white-space: nowrap;
   }
-  .dash-bottomnav button.active, .dash-bottomnav button:hover { color: var(--dash-accent); }
+  .dash-bottomnav button.active { color: var(--dash-accent); }
+  /* Only where there is a pointer: on a touch screen :hover sticks to the last
+     tab tapped, which then looked like the open one. */
+  @media (hover: hover) { .dash-bottomnav button:hover { color: var(--dash-accent); } }
   .dash-bottomnav svg { width: 20px; height: 20px; stroke: currentColor; }
 
   .dash-layout .bulk-bar { border-radius: 10px; margin-top: 14px; }
@@ -4328,7 +4333,7 @@
     .home-topbar-slot { margin-bottom: 12px; }
     .home-body { gap: 14px; }
     /* The status card is the top unit, so the list starts at its children and
-       loses one level of indent. A unit with no children keeps its one card. */
+       loses one level of indent. */
     #homeScreen.home-has-units #unitCards .unit-card-top { display: none; }
     .home-has-units .org-branches { margin-left: 0; }
     .home-has-units .org-branches > .org-col { padding-left: 0; }
@@ -4483,13 +4488,15 @@
     <form class="login-brand" onsubmit="createRootUnit(); return false;">
       <img src="/images/app-logo.png" alt="" style="width:96px;height:96px;object-fit:contain;margin:0 auto 10px;display:block;">
       <h1 class="login-title">Name your unit</h1>
-      <p class="login-subtitle">You are the first person here. Create the unit you lead. You can add platoons, squads and teams beneath it afterwards and invite their leaders.</p>
+      <p class="login-subtitle">Create the unit you lead. You can add platoons, squads and teams beneath it afterwards and invite their leaders.</p>
+      <p class="cp-notice create-unit-note"><strong>Is your unit already on Platoon Manager?</strong> Don't create it again. Ask your leader for an invite link and open that instead.</p>
       <label for="newUnitName">Unit name</label>
       <input id="newUnitName" maxlength="80" autocomplete="off" placeholder="e.g. HHC, 2-1 CAV">
       <label for="newUnitKind">Kind</label>
       <select id="newUnitKind"></select>
-      <button type="submit" class="btn-login">Create unit</button>
-      <p id="createUnitError" class="login-error" style="display:none"></p>
+      <p id="createUnitError" class="login-error" role="alert" style="display:none"></p>
+      <button type="submit" class="btn-login" id="createUnitBtn">Create unit</button>
+      <p class="create-unit-who"><span id="createUnitWho"></span> <button type="button" class="hint-link" onclick="doLogout()">Sign out</button></p>
     </form>
   </div>
 </div>
@@ -4666,7 +4673,7 @@
   <button data-nav="directory" onclick="openDirectory()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="4" cy="6" r="0.5"/></svg>Directory</button>
   <button data-nav="accountability" onclick="dashGoAccountability()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3 7-7M21 12a9 9 0 11-9-9"/></svg>Accountability</button>
   <button onclick="generateReport()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Reports</button>
-  <button onclick="openMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
+  <button data-nav="more" aria-haspopup="dialog" onclick="openMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
 </nav>
 
 <!-- Mobile "More" sheet: every destination reachable from the bottom nav -->
@@ -5998,7 +6005,19 @@ function renderSettingsNav() {
     return;
   }
   const nav = document.getElementById('settingsNav');
-  if (nav) nav.innerHTML = settingsNavHtml(key);
+  if (nav) {
+    // Longer than a laptop screen, so it scrolls: keep where it was, and never
+    // leave the open page's own entry out of sight.
+    const top = nav.scrollTop;
+    nav.innerHTML = settingsNavHtml(key);
+    nav.scrollTop = top;
+    const on = nav.querySelector('.active');
+    if (on) {
+      const box = nav.getBoundingClientRect(), row = on.getBoundingClientRect();
+      if (row.bottom > box.bottom) nav.scrollTop += row.bottom - box.bottom + 8;
+      else if (row.top < box.top) nav.scrollTop -= box.top - row.top + 8;
+    }
+  }
   const tabs = document.getElementById('settingsTabs');
   if (tabs) tabs.innerHTML = settingsTabsHtml(key);
 }
@@ -6301,8 +6320,13 @@ function syncNavActive() {
     : c.contains('fullacc-active') ? 'fullacc'
     : c.contains('directory-active') ? 'directory'
     : 'accountability';
-  document.querySelectorAll('.dash-nav-item[data-nav], .dash-bottomnav button[data-nav]').forEach(el =>
-    el.classList.toggle('active', el.dataset.nav === current));
+  const tab = ['accountability', 'directory'].includes(current) ? current : 'more';
+  document.querySelectorAll('.dash-nav-item[data-nav], .dash-bottomnav button[data-nav]').forEach(el => {
+    const on = el.dataset.nav === (el.closest('.dash-bottomnav') ? tab : current);
+    el.classList.toggle('active', on);
+    if (on) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
   document.querySelectorAll('#userMenu [data-personal]').forEach(el => {
     el.classList.toggle('active', el.dataset.personal === personal);
     if (el.dataset.personal === personal) el.setAttribute('aria-current', 'page');
@@ -11323,6 +11347,13 @@ function placeTopbar(screen) {
   const slot = document.getElementById(screen === 'home' ? 'homeTopbarSlot' : 'dashTopbarSlot');
   if (!bar || !slot) return;
   if (bar.parentNode !== slot) slot.appendChild(bar);
+  // The home screen has no roster loaded, so it does not offer people.
+  const search = document.getElementById('globalSearch');
+  if (search) {
+    const what = screen === 'home' ? 'units, settings' : 'people, units, settings';
+    search.placeholder = `Search ${what}…`;
+    search.setAttribute('aria-label', `Search ${what}`);
+  }
   closeUserMenu();
   closeGlobalSearch();
   syncUserMenu();
@@ -11382,7 +11413,8 @@ function userMenuKey(e) {
     e.preventDefault();
     const next = e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
     items[next].focus();
-  } else if (e.key === 'Escape') {
+  } else if (e.key === 'Escape' || (e.key === 'Tab' && i !== -1)) {
+    // Tab goes on from the button, not through the menu and out behind it.
     closeUserMenu();
     document.getElementById('userMenuBtn').focus();
   }
@@ -11435,8 +11467,10 @@ const STATUS_LABELS_SEARCH = {
   late: 'Late', excused: 'Excused',
 };
 
-function globalSearchHtml(results, active) {
-  if (!results.length) return '<div class="topbar-results-empty">No matches.</div>';
+// note says where people were looked for, so "No matches" about a soldier in
+// another unit does not read as "there is no such soldier".
+function globalSearchHtml(results, active, note = '') {
+  if (!results.length) return `<div class="topbar-results-empty">No matches.${note ? ` ${escapeHtml(note)}` : ''}</div>`;
   let group = null;
   return results.map((r, i) => {
     const head = r.group !== group ? `<div class="topbar-results-group">${escapeHtml((group = r.group))}</div>` : '';
@@ -11459,7 +11493,9 @@ function onGlobalSearch() {
   const pages = NATIVE_APP ? SEARCH_PAGES.filter(p => p.label !== 'Billing') : SEARCH_PAGES;
   searchResults = globalSearchResults(q, currentUnit ? personnel : [], units, pages);
   searchActive = 0;
-  box.innerHTML = globalSearchHtml(searchResults, searchActive);
+  const note = !currentUnit ? 'To find a person, open their unit first.'
+    : `People are searched in ${unitLabel(currentUnit)} only.`;
+  box.innerHTML = globalSearchHtml(searchResults, searchActive, note);
   box.hidden = false;
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-activedescendant', searchResults.length ? 'searchResult0' : '');
@@ -13296,6 +13332,8 @@ function showCreateUnitScreen() {
   document.getElementById('createUnitCard').style.display = '';
   const sel = document.getElementById('newUnitKind');
   sel.innerHTML = UNIT_KINDS.map(k => `<option value="${k}">${kindLabel(k)}</option>`).join('');
+  const who = currentUser && (currentUser.email || currentUser.username);
+  document.getElementById('createUnitWho').textContent = who ? `Signed in as ${who}.` : '';
   document.getElementById('newUnitName').focus();
 }
 
@@ -13324,7 +13362,13 @@ async function createRootUnit() {
   const err = document.getElementById('createUnitError');
   err.style.display = 'none';
   if (!name) { err.textContent = 'Give the unit a name.'; err.style.display = 'block'; return; }
+  const btn = document.getElementById('createUnitBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = 'Creating…';
   const unit = await api('POST', '/units', { name, kind });
+  btn.disabled = false;
+  btn.textContent = 'Create unit';
   if (!unit) return;
   currentUser = await api('GET', '/me');
   await loadUnits();
@@ -14528,6 +14572,13 @@ function renderHome() {
   document.getElementById('homeUnitsLabel').hidden = !kids;
   document.getElementById('homeScreen').classList.toggle('home-has-units', !!kids);
   if (!top) { wrap.innerHTML = '<p class="modal-empty">No unit yet.</p>'; return; }
+  // One lone card under the status card said the same thing twice. An owner is
+  // told where the rest of the organization gets built instead.
+  if (!kids) {
+    wrap.innerHTML = currentUser.role === 'owner'
+      ? `<button type="button" class="home-fullacc" onclick="goToPage('units')">Add sub-units under ${escapeHtml(unitLabel(top))}</button>` : '';
+    return;
+  }
   wrap.innerHTML = orgChartHtml(top, unitChildren, unitHeadcount, unitTodayCounts);
 }
 
