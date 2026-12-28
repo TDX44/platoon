@@ -51,6 +51,15 @@ def main():
     assert rows[0]['unit_name'] == '2nd Platoon', rows[0]
     assert rows[0]['created_by'] == 'boss', rows[0]
     assert 'text' not in rows[0], 'the list must not include the report body'
+    assert rows[0]['format'] == '', rows[0]
+
+    # The list says which format each one is; both texts are buildReport()'s.
+    # Deleted again: the counts further down expect one report here.
+    for text, fmt in (('2nd Platoon\n27 Dec 2026\n4 Assigned\n\nPDY 4', 'detailed'),
+                      ('2nd Platoon\n27 Dec 2026\n\n4 Assigned, 3 PDY, 1 TDY', 'strength')):
+        extra = c.post('/api/reports', json={'unit_id': T['child'], 'unit_name': 'x', 'text': text}).get_json()
+        assert c.get(f"/api/reports?unit={T['child']}").get_json()[0]['format'] == fmt, text
+        assert c.delete(f"/api/reports/{extra['id']}").status_code == 200
 
     # 2. Fetching one by id returns the text.
     r = c.get(f'/api/reports/{saved["id"]}')

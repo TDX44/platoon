@@ -4769,7 +4769,13 @@ def get_reports():
     _, ids = scope
     conn = get_db()
     rows = conn.execute(
-        'SELECT id, unit_name, created_at, created_by FROM report_history '
+        # Which format it is, read off the text buildReport() writes: Detailed
+        # has "N Assigned" on its third line, Strength a blank one and then the
+        # counts. '' for anything else (a report saved before the formats).
+        'SELECT id, unit_name, created_at, created_by, '
+        "CASE WHEN split_part(text, chr(10), 3) LIKE '%% Assigned' THEN 'detailed' "
+        "WHEN split_part(text, chr(10), 3) = '' AND text LIKE '%% Assigned, %% PDY%%' THEN 'strength' "
+        "ELSE '' END AS format FROM report_history "
         'WHERE unit_id = ANY(%s) ORDER BY id DESC LIMIT %s',
         (list(ids), REPORT_HISTORY_MAX)
     ).fetchall()

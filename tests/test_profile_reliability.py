@@ -261,11 +261,83 @@ def test_formation_shows_an_absence_booked_meanwhile(page):
         return window.__fixtureApi(method, path, body);
       };
     }""")
+    # Taps right after a redraw are dropped (formationGuard), so wait like a person.
+    page.wait_for_timeout(400)
     page.get_by_role('button', name='Present', exact=True).click()
     page.wait_for_function("document.querySelector('#formationOverlay').innerText.includes('Now: Leave, 1MAR')")
+    page.wait_for_timeout(400)
     page.get_by_role('button', name='Present', exact=True).click()
     page.wait_for_function('window.__puts.length === 2')
     assert page.evaluate('window.__puts.map(b => b.seen_status)') == ['present', 'leave']
+
+
+def double_tap(page, selector):
+    box = page.locator(selector).first.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.click(x, y)
+    page.wait_for_timeout(120)
+    page.mouse.click(x, y)
+    page.wait_for_timeout(150)
+
+
+def test_double_tap_answers_for_one_soldier(page):
+    """The next row or card slides under the finger, so a double tap used to
+    mark a second soldier, or land on FTR from "Not here"."""
+    page.evaluate("""async () => {
+      personnel.forEach(p => Object.assign(p, { status: 'present', from: '', to: '', present_date: '' }));
+      window.__saves = [];
+      window.api = async (method, path, body) => {
+        if (method !== 'GET') { window.__saves.push(path); return { ...body }; }
+        if (path.startsWith('/personnel?')) return personnel.map(p => ({ ...p, from_date: '', to_date: '' }));
+        return window.__fixtureApi(method, path, body);
+      };
+      render();
+    }""")
+    double_tap(page, '.dash-row-needs .dash-btn-check')
+    assert len(page.evaluate('window.__saves')) == 1, 'a double tap on the tick marked two soldiers'
+    assert page.locator('#apiToast .toast-undo').is_visible(), 'no Undo after marking present'
+    page.locator('#apiToast .toast-undo').click()
+    page.wait_for_function('window.__saves.length === 2 && personnel.every(isUnaccounted)')
+    page.evaluate('window.__saves = []; startFormation()')
+    page.wait_for_timeout(500)
+    double_tap(page, '#formationOverlay .fm-btn-away')
+    assert page.evaluate('[window.__saves.length, formation.asking]') == [0, True], 'Not here went on to pick a reason'
+
+
+def test_edit_does_not_carry_a_school_onto_leave(page):
+    result = page.evaluate("""async () => {
+      const i = personnel.findIndex(p => p.id === 2), sent = [];
+      Object.assign(personnel[i], { status: 'tdy', from: '2026-10-31', to: '2026-11-09', notes: 'Airborne - Fort Moore' });
+      window.api = async (method, path, body) => {
+        if (method === 'PUT') { sent.push(body); return null; }
+        if (path.endsWith('/absences')) return { absences: [{ id: 9, state: 'active', status: 'tdy', notes: 'Airborne - Fort Moore' }] };
+        return null;
+      };
+      openUpdateStatus(i);
+      await absenceLookup;
+      setAwayStatus('leave');
+      await saveTdyLeave();
+      closeTdyLeaveModal();
+      return sent;
+    }""")
+    assert [b['notes'] for b in result] == [''], result
+
+
+def test_quick_add_says_who_it_could_not_match(page):
+    result = page.evaluate("""() => {
+      quickAddQueue = [{ person_id: null, name: 'Smith' },
+        { person_id: personnel[0].id, name: 'x', status: 'leave', from_date: '2027-02-01', to_date: '', question: 'Until when?' }];
+      nextQuickProposal();
+      const el = document.getElementById('quickAddNotice');
+      const shown = !el.hidden && el.textContent;
+      closeTdyLeaveModal();
+      openTdyLeave(0);
+      const gone = el.hidden;
+      closeTdyLeaveModal();
+      return { shown, gone };
+    }""")
+    assert 'Smith' in result['shown'] and 'Until when?' in result['shown'], result
+    assert result['gone'], 'the quick-add notice stayed on an ordinary form'
 
 
 def test_focus_refresh_preserves_open_profile(page):

@@ -2018,12 +2018,13 @@
     color: var(--cp-muted); margin: 0 0 6px;
   }
   .fm-known-row {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 9px 0; border-top: 1px solid var(--cp-hairline);
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 0; border-top: 1px solid var(--cp-hairline);
   }
-  .fm-known-row .fm-known-name { font-weight: 600; color: var(--cp-text-strong); }
+  .fm-known-row > div { min-width: 0; overflow-wrap: anywhere; }
+  .fm-known-row .fm-known-name { font-weight: 600; color: var(--cp-text-strong); margin-right: 6px; }
   .fm-known-row button {
-    margin-left: auto; min-height: 44px; padding: 8px 14px;
+    flex: none; margin-left: auto; min-height: 44px; padding: 8px 14px;
     border: 1px solid var(--cp-border); background: var(--cp-surface);
     color: var(--cp-accent); border-radius: var(--cp-radius); font-size: 0.9em; cursor: pointer;
   }
@@ -4306,6 +4307,92 @@
        they bleed into the neighbouring tab. */
     .dash-bottomnav button { font-size: 0.6em; padding: 6px 1px; }
   }
+  /* ─── Daily accountability: roster rows, bulk bar, absence form, report ─── */
+  .dash-metric-sub { color: var(--dash-muted); }
+  /* Nothing to say but the name, so the name gets the room. */
+  .dash-row-needs { grid-template-columns: 26px 52px minmax(0, 1fr) auto; }
+  .dash-check-word { font-size: 0.5em; margin-left: 6px; }
+  .dash-check-hit { display: inline-flex; align-items: center; cursor: pointer; }
+  .dash-filter-note {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap;
+    margin-top: 14px; padding: 6px 6px 6px 14px; font-size: 0.88em; color: var(--cp-text);
+    background: var(--cp-info-bg); border: 1px solid var(--cp-info-border); border-radius: var(--cp-radius-lg);
+  }
+  .dash-filter-note .dash-btn { min-height: 44px; }
+  .bulk-bar .row-checkbox { width: 18px; height: 18px; }
+  .bulk-bar-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; }
+  .bulk-bar button, #bulkStatusSelect { min-height: 44px; }
+  /* Selecting someone far down the roster has to show what to do with them. */
+  .dash-layout .bulk-bar.visible { position: sticky; top: 72px; z-index: 30; box-shadow: var(--cp-shadow-lg); }
+  body .dash-layout .bulk-bar { background: var(--cp-surface); border-color: var(--cp-accent); }
+  body .dash-layout .bulk-bar-label { color: var(--cp-text); }
+  .toast-undo {
+    margin-left: 12px; min-height: 44px; padding: 0 14px; font: inherit; font-weight: 700; cursor: pointer;
+    color: inherit; background: none; border: 1px solid currentColor; border-radius: var(--cp-radius);
+  }
+  .toast-undo:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .date-pick-col { min-width: 0; }
+  #tdyLeaveModal .date-input { min-width: 0; }
+  #quickAddNotice { margin: 0 0 12px; }
+  /* The report scrolls inside its box, so Copy is always on screen. */
+  .report-box { display: flex; flex-direction: column; }
+  .report-box > * { flex: none; }
+  .report-box > .report-text { flex: 1 1 auto; min-height: 7em; overflow-y: auto; overscroll-behavior: contain; }
+  .report-text:focus-visible { outline: 2px solid var(--cp-accent); outline-offset: 2px; }
+  .history-item { min-height: 44px; }
+  .history-item .history-item-summary { color: var(--cp-text-strong); font-weight: 600; font-size: 0.92em; }
+  .history-item .history-item-ts { color: var(--cp-muted); font-size: 0.8em; margin: 2px 0 0; }
+  .fm-done-head { padding-top: 16px; }
+  /* A long "not asked" list must not push the one thing left to do off screen. */
+  .fm-done-actions {
+    --fm-foot: max(14px, env(safe-area-inset-bottom));
+    position: sticky; bottom: calc(-1 * var(--fm-foot)); padding: 8px 0 var(--fm-foot); background: var(--cp-bg);
+  }
+  .fm-done-actions .fm-btn { min-height: 64px; padding: 12px; }
+  .fm-btn:focus-visible, .fm-exit:focus-visible, .fm-rest:focus-visible, .fm-back:focus-visible {
+    outline: 3px solid var(--cp-accent); outline-offset: 3px;
+  }
+  @media (max-width: 900px) {
+    /* Rank over the name: beside it, the two buttons left room for a few
+       letters ("Adams, …") and at 320px for one. */
+    .dash-row-needs { grid-template-columns: 22px minmax(0, 1fr) auto; row-gap: 0; }
+    .dash-row-needs > .dash-check-hit, .dash-row-needs > .dash-row-actions { grid-row: 1 / 3; }
+    .dash-row-needs > .dash-row-actions { grid-column: 3; }
+    .dash-row-needs > .dash-row-rank { grid-column: 2; grid-row: 1; align-self: end; }
+    .dash-row-needs > .dash-row-namecell { grid-column: 2; grid-row: 2; align-self: start; min-width: 0; }
+    .dash-check-word, .dash-row-needs .dash-row-detail { display: none; }
+    /* A 44px target around a small box, without growing the row. */
+    .dash-check-hit { justify-content: center; width: 44px; height: 44px; margin: -10px 0 -10px -12px; }
+    .dash-row .row-checkbox { width: 20px; height: 20px; }
+    .dash-row-menu > summary {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 44px; min-height: 44px; margin: -6px 0;
+    }
+    .dash-row-menu .dash-more-menu button { min-height: 44px; }
+    #tdyLeaveModal .status-toggle, .report-seg button { min-height: 44px; }
+    .report-opt, .repeat-days label { min-height: 44px; }
+    /* Fixed above the bottom nav: always in view, and the rows do not jump
+       under the thumb when the first box is ticked. */
+    .dash-layout .bulk-bar.visible {
+      position: fixed; top: auto; left: 8px; right: 8px; margin: 0; z-index: 55;
+      bottom: calc(66px + env(safe-area-inset-bottom));
+      grid-template-columns: auto 1fr auto; gap: 6px 12px; padding: 8px 12px; align-items: center;
+    }
+    .dash-layout .bulk-bar-label { grid-column: auto; min-height: 0; }
+    .dash-layout #bulkStatusSelect { grid-column: 1 / 3; grid-row: 2; }
+    .dash-layout #bulkApplyBtn { grid-column: 3; grid-row: 2; }
+    .dash-layout:has(.bulk-bar.visible) { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
+    /* An Undo has to clear the bottom nav, or the thumb hits Reports. */
+    .app-toast:has(.toast-undo) { bottom: calc(74px + env(safe-area-inset-bottom)); width: max-content; }
+  }
+  .ss-short { display: none; }
+  @media (max-width: 380px) {
+    .ss-long { display: none; }
+    .ss-short { display: inline; }
+    .dash-metric-card:not(.has-ring) { padding: 6px 7px; }
+    .dash-metric-label { font-size: 0.58em; letter-spacing: 0; }
+  }
+
   .roster-sync-state { font-size: 0.8em; color: var(--cp-muted); margin-top: 3px; }
   .roster-sync-state.sync-warning { color: var(--cp-red); font-weight: 600; }
   #profileSaveStatus { flex-basis: 100%; font-size: 0.8em; color: var(--cp-muted); }
@@ -4624,17 +4711,17 @@
     <details class="dash-more" id="dashMore">
       <summary>More</summary>
       <div class="dash-more-menu">
-        <button onclick="openAddModal();closeDashMenus()">+ Add Person</button>
-        <button onclick="openImportModal();closeDashMenus()">Import List</button>
+        <button onclick="openAddModal();closeDashMenus()">Add person</button>
+        <button onclick="openImportModal();closeDashMenus()">Import list</button>
         <button onclick="exportCSV();closeDashMenus()">Export CSV</button>
-        <button onclick="openDutyRoster();closeDashMenus()">Duty Roster</button>
+        <button onclick="openDutyRoster();closeDashMenus()">Duty roster</button>
         <button onclick="openHistory();closeDashMenus()">Report history</button>
         <button onclick="openFullAcc()">Full accountability</button>
         <div class="user-menu-sep" role="separator"></div>
         <button onclick="resetDay();closeDashMenus()">Clear today's marks</button>
       </div>
     </details>
-    <button class="dash-btn dash-btn-secondary" onclick="startFormation()">Formation Mode</button>
+    <button class="dash-btn dash-btn-secondary" id="formationBtn" onclick="startFormation()">Formation mode</button>
     <button class="dash-btn dash-btn-secondary quick-add-entry dash-quick-add" onclick="openQuickAdd()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg>Quick add</button>
     <!-- The one way to the report on a desktop; Detailed / Strength is chosen
@@ -4646,21 +4733,23 @@
 <div class="dash-main">
   <section class="dash-metrics" id="dashMetrics" aria-label="Accountability metrics"></section>
   <div class="bulk-bar" id="bulkBar">
-    <label class="bulk-bar-label" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+    <label class="bulk-bar-label bulk-bar-all">
       <input type="checkbox" id="selectAllChk" class="row-checkbox" onchange="toggleSelectAll()"> All
     </label>
-    <span class="bulk-bar-label"><span id="bulkCount">0</span> selected</span>
-    <select id="bulkStatusSelect" class="bulk-status-select">
+    <span class="bulk-bar-label" role="status"><span id="bulkCount">0</span> selected</span>
+    <select id="bulkStatusSelect" class="bulk-status-select" aria-label="Status for everyone selected">
       <option value="">— Set status —</option>
       <option value="present">Present</option>
       <option value="tdy">TDY</option>
       <option value="leave">Leave</option>
       <option value="pass">Pass</option>
       <option value="other">Other</option>
+      <option value="late">Late</option>
+      <option value="excused">Excused</option>
       <option value="ftr">FTR</option>
     </select>
-    <button class="btn-small btn-add" onclick="applyBulkStatus()">Apply</button>
-    <button class="btn-small btn-danger" onclick="clearBulkSelect()">Clear</button>
+    <button class="btn-small btn-add" id="bulkApplyBtn" onclick="applyBulkStatus()">Apply</button>
+    <button class="btn-small btn-cancel" onclick="clearBulkSelect()">Deselect</button>
   </div>
   <div class="dash-sections" id="personnelBody"></div>
   <!-- The settings nav again, as a row of tabs, for widths where the sidebar is gone. -->
@@ -4689,8 +4778,8 @@
     <summary class="dash-card-title" aria-label="Filters"><svg class="dash-filters-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span class="dash-filters-word">Filters</span><span class="dash-filters-count" id="dashFiltersCount" hidden></span></summary>
     <div class="dash-filters-panel">
     <div class="search-wrap">
-      <input type="text" class="search-input" id="searchInput" placeholder="Search by name, rank, or notes…" oninput="onSearch()">
-      <button class="btn-small btn-danger" id="clearSearchBtn" onclick="clearSearch()" style="display:none">&#10005;</button>
+      <input type="text" class="search-input" id="searchInput" placeholder="Search by name, rank, or notes…" aria-label="Filter this roster by name, rank or notes" oninput="onSearch()">
+      <button class="btn-small btn-cancel" id="clearSearchBtn" onclick="clearSearch()" aria-label="Clear search" style="display:none">&#10005;</button>
     </div>
     <label class="dash-filter-label" for="statusFilterSel">Status</label>
     <select id="statusFilterSel" onchange="setQuickFilter(this.value)">
@@ -4737,18 +4826,19 @@
     <h2 class="more-sheet-title">Menu</h2>
     <div class="more-group">
       <button class="quick-add-entry" onclick="closeMoreSheet();openQuickAdd()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span class="more-label">Quick add absence</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-      <button onclick="closeMoreSheet();startFormation()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 7-7M21 12a9 9 0 11-9-9"/></svg><span class="more-label">Formation Mode</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button onclick="closeMoreSheet();startFormation()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 11l3 3 7-7M21 12a9 9 0 11-9-9"/></svg><span class="more-label">Formation mode</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="closeMoreSheet();openFullAcc()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 3h6v3H9z"/><path d="M8 4.5H6a1 1 0 00-1 1V20a1 1 0 001 1h12a1 1 0 001-1V5.5a1 1 0 00-1-1h-2"/><path d="M9 13l2 2 4-4"/></svg><span class="more-label">Full accountability</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="openAvailability();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18M9 15l2 2 4-4"/></svg><span class="more-label">Availability</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="more-group-label">Rosters</div>
     <div class="more-group">
-      <button onclick="openDutyRoster();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg><span class="more-label">Duty Roster</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button onclick="closeMoreSheet();openAddModal()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0114 0M19 8v6M16 11h6"/></svg><span class="more-label">Add person</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button onclick="openDutyRoster();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg><span class="more-label">Duty roster</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="more-group-label">Data</div>
     <div class="more-group">
       <button onclick="openHistory();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="more-label">Report history</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
-      <button onclick="openImportModal();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 3v12M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><span class="more-label">Import List</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button onclick="openImportModal();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 3v12M8 11l4 4 4-4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><span class="more-label">Import list</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       <button onclick="exportCSV();closeMoreSheet()"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><span class="more-label">Export CSV</span><svg class="more-chev" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
     </div>
     <div class="more-group">
@@ -4850,7 +4940,7 @@
     <p class="import-hint">Claude reads it and fills in the absence form. You check it and save; nothing is booked until you do.</p>
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeQuickAdd()">Cancel</button>
-      <button class="btn-small btn-add" id="quickAddBtn" onclick="runQuickAdd()">Read it</button>
+      <button class="btn-small btn-add" id="quickAddBtn" onclick="runQuickAdd()">Fill in the form</button>
     </div>
   </div>
 </div>
@@ -4885,9 +4975,10 @@
 <div class="modal-overlay" id="tdyLeaveModal">
   <div class="modal modal-xl" role="dialog" aria-modal="true">
     <h2 id="tdyLeaveTitle">Status</h2>
+    <div id="quickAddNotice" class="cp-notice cp-notice-warn" role="status" hidden></div>
 
-    <label>Status Type</label>
-    <div class="status-toggle-group" id="statusToggles">
+    <label id="statusTogglesLabel">Status</label>
+    <div class="status-toggle-group" id="statusToggles" role="group" aria-labelledby="statusTogglesLabel">
       <button class="status-toggle" data-status="tdy" onclick="setAwayStatus('tdy')">TDY</button>
       <button class="status-toggle" data-status="leave" onclick="setAwayStatus('leave')">Leave</button>
       <button class="status-toggle" data-status="pass" onclick="setAwayStatus('pass')">Pass</button>
@@ -4905,16 +4996,16 @@
     </div>
 
     <div class="tdy-school-row" id="tdySchoolRow">
-      <label>School / Course</label>
+      <label for="awaySchool_sel">School / Course</label>
       <select id="awaySchool_sel" onchange="pickOnChange('awaySchool')"></select>
       <div class="pick-custom" id="awaySchool_custom" style="display:none">
-        <input type="text" id="awaySchool_txt" placeholder="e.g. IPC, SERE 220, Phase 1 WOBC" oninput="updateNotesPreview()" />
+        <input type="text" id="awaySchool_txt" aria-label="Other school or course" placeholder="e.g. IPC, SERE 220, Phase 1 WOBC" oninput="updateNotesPreview()" />
         <label class="pick-save"><input type="checkbox" id="awaySchool_save" checked> Save to list</label>
       </div>
       <div class="tdy-field-separator"><span>Location</span></div>
-      <select id="awayLocation_sel" onchange="pickOnChange('awayLocation')"></select>
+      <select id="awayLocation_sel" aria-label="Location" onchange="pickOnChange('awayLocation')"></select>
       <div class="pick-custom" id="awayLocation_custom" style="display:none">
-        <input type="text" id="awayLocation_txt" placeholder="e.g. Dothan AL, Fort Knox KY" oninput="updateNotesPreview()" />
+        <input type="text" id="awayLocation_txt" aria-label="Other location" placeholder="e.g. Dothan AL, Fort Knox KY" oninput="updateNotesPreview()" />
         <label class="pick-save"><input type="checkbox" id="awayLocation_save" checked> Save to list</label>
       </div>
     </div>
@@ -4958,11 +5049,11 @@
       </div>
     </div>
 
-    <div class="notes-preview-label">Generated Note</div>
+    <div class="notes-preview-label">Will show as</div>
     <div class="notes-preview" id="notesPreview"></div>
 
     <div id="futureScheduleNotice" class="cp-notice cp-notice-info" style="display:none">
-      &#128337; Start date is in the future — this will be <strong>scheduled</strong> and activate automatically on the start date.
+      &#128337; Starts in the future: they stay on today's roster, and this begins by itself on the start date.
     </div>
 
     <div class="notes-preview-label" id="scheduledEventsLabel" style="display:none;margin-top:10px;">Scheduled Events</div>
@@ -4971,7 +5062,7 @@
     <div class="modal-buttons">
       <button class="btn-small btn-danger" id="clearScheduleBtn" onclick="clearSchedule()" style="display:none">&#10005; Clear Scheduled</button>
       <button class="btn-small btn-cancel" onclick="closeTdyLeaveModal()">Cancel</button>
-      <button class="btn-small btn-add" onclick="saveTdyLeave()">Save</button>
+      <button class="btn-small btn-add" id="tdyLeaveSaveBtn" onclick="saveTdyLeave()">Save</button>
     </div>
   </div>
 </div>
@@ -4989,7 +5080,7 @@
       <label class="report-opt"><input type="checkbox" id="rptSplitLP"
              onchange="setReportOption('splitLeavePass', this.checked)"> Leave and Pass separate</label>
     </div>
-    <div class="report-text" id="reportText"></div>
+    <div class="report-text" id="reportText" tabindex="0" role="region" aria-label="Report text"></div>
     <div class="report-buttons">
       <button class="btn-small btn-generate" id="copyReportBtn" onclick="copyReport()">Copy to Clipboard</button>
       <button class="btn-small btn-cancel" onclick="closeReport()">Close</button>
@@ -5011,12 +5102,12 @@
 
 <!-- History View Modal -->
 <div class="report-overlay" id="historyViewModal">
-  <div class="report-box">
+  <div class="report-box" role="dialog" aria-modal="true" aria-labelledby="historyViewTitle">
     <h2 id="historyViewTitle">Report</h2>
-    <div class="report-text" id="historyViewText"></div>
+    <div class="report-text" id="historyViewText" tabindex="0" role="region" aria-label="Report text"></div>
     <div class="report-buttons">
-      <button class="btn-small btn-generate" onclick="copyHistoryReport()">Copy</button>
-      <button class="btn-small btn-danger" onclick="backToHistory()">&#8592; Back</button>
+      <button class="btn-small btn-generate" onclick="copyHistoryReport()">Copy to Clipboard</button>
+      <button class="btn-small btn-cancel" onclick="backToHistory()">&#8592; Back</button>
     </div>
   </div>
 </div>
@@ -8029,6 +8120,20 @@ document.addEventListener('visibilitychange', () => {
 let formation = { ids: [], known: [], i: 0, asking: false, reasonFor: null,
                   untilFor: null, untilDate: '', busy: false };
 
+// Every answer redraws the screen with another button under the thumb: the
+// second half of a double tap on "Not here" landed on FTR, and on "Present" it
+// answered for the next soldier. Taps this soon after a redraw were aimed at
+// the last screen, so they are dropped; so is a held-down Enter.
+const FORMATION_SETTLE_MS = 350;
+let formationDrawnAt = -FORMATION_SETTLE_MS;
+function formationGuard(e) {
+  const stale = e.type === 'keydown' ? e.repeat && e.target.closest('button')
+    : e.detail && performance.now() - formationDrawnAt < FORMATION_SETTLE_MS;
+  if (stale) { e.preventDefault(); e.stopPropagation(); }
+}
+document.getElementById('formationOverlay').addEventListener('click', formationGuard, true);
+document.getElementById('formationOverlay').addEventListener('keydown', formationGuard, true);
+
 // Leave, pass and TDY are the ones that run for days. Booking them today to
 // today made a soldier on two weeks' leave unaccounted again tomorrow, so
 // these ask one more thing: until when. "Today only" stays the one-tap answer.
@@ -8104,7 +8209,14 @@ async function startFormation() {
 function exitFormation() {
   if (!document.body.classList.contains('formation-active')) return;
   document.body.classList.remove('formation-active');
-  document.getElementById('formationOverlay').innerHTML = '';
+  const overlay = document.getElementById('formationOverlay');
+  const hadFocus = overlay.contains(document.activeElement);
+  overlay.innerHTML = '';
+  // Back where a keyboard user came from, once the page stops being inert.
+  if (hadFocus) setTimeout(() => {
+    const btn = document.getElementById('formationBtn');
+    if (btn && !topModal()) btn.focus({ preventScroll: true });
+  }, 0);
   load();   // one pull of server truth on the way out, not once per soldier
 }
 
@@ -8177,7 +8289,7 @@ async function formationRestPresent() {
   if (!rest.length) return;
   const ok = await confirmDialog(`Mark ${rest.length} present?`,
     `Everyone still to be asked (${rest.length}) is marked present for today. Anyone already away stays away.`,
-    'Mark present');
+    'Mark present', { danger: false });
   if (!ok || formation.busy) return;
   formation.busy = true;
   const results = await Promise.all(rest.map(p => guardedPresent(p)));
@@ -8332,13 +8444,28 @@ function formationNow(p) {
   return `<div class="fm-sub">Now: ${STATUS_LABELS[p.status] || escapeHtml(p.status)}${range ? `, ${range}` : ''}</div>`;
 }
 
+// Draws the screen, then puts a keyboard user back on an answer: the same
+// button if it is still there, else the main one. Without it Tab restarted at
+// "Everyone else present" after every soldier.
 function renderFormation() {
   const el = document.getElementById('formationOverlay');
   if (!el) return;
+  const had = document.activeElement;
+  const inside = had && had !== el && el.contains(had);
+  const action = inside && had.getAttribute('onclick');
+  drawFormation(el);
+  formationDrawnAt = performance.now();
+  if (!inside) return;
+  const next = [...el.querySelectorAll('button')].find(b => action && b.getAttribute('onclick') === action)
+    || el.querySelector('.fm-btn-present') || el.querySelector('.fm-btn');
+  if (next) next.focus({ preventScroll: true });
+}
+
+function drawFormation(el) {
   const total = formation.ids.length;
   if (formation.i >= total) { el.innerHTML = formationDoneHTML(); return; }
   const p = formationPerson(formation.i);
-  if (!p) { formation.i++; renderFormation(); return; }   // removed mid-formation
+  if (!p) { formation.i++; drawFormation(el); return; }   // removed mid-formation
   const prev = formation.i > 0 ? formationPerson(formation.i - 1) : null;
   const back = formation.reasonFor || formation.untilFor
     ? '<button class="fm-back" onclick="formationBack()">&larr; Pick another reason</button>'
@@ -8381,6 +8508,9 @@ function formationDoneHTML() {
     .map(id => personnel.find(p => p.id === id))
     .filter(p => p && p.status !== 'present');
   const counted = formation.ids.length;
+  // Never asked here and not in the tally, but the roster and the report still
+  // count them: "complete" would be wrong while one of them is unmarked.
+  const byHand = personnel.filter(p => p.no_formation && isUnaccounted(p)).sort(rankSort);
   return `
     <div class="fm-top">
       <span class="fm-progress-text">${counted} of ${counted}</span>
@@ -8389,9 +8519,11 @@ function formationDoneHTML() {
     <div class="fm-bar"><span style="width:100%"></span></div>
     <div class="fm-body">
       <div class="fm-done-head">
-        <h2>${t.left ? `${t.left} still unaccounted` : 'Accountability complete'}</h2>
+        <h2>${t.left ? `${t.left} still unaccounted` : byHand.length ? 'Formation complete' : 'Accountability complete'}</h2>
         <div class="fm-sub">${counted ? `${counted} soldier${counted === 1 ? '' : 's'} counted just now.`
-                                      : 'Everyone was already accounted for.'}</div>
+                                      : byHand.length ? 'No one was left to ask.' : 'Everyone was already accounted for.'}</div>
+        ${byHand.length ? `<div class="fm-sub">Not at formation, still to mark on the roster: ${
+          byHand.map(p => escapeHtml(personLabel(p))).join(', ')}</div>` : ''}
       </div>
       <div class="fm-tally">
         <span>${t.present} present</span>
@@ -8401,12 +8533,12 @@ function formationDoneHTML() {
       ${known.length ? `<div class="fm-known">
         <h3>Already on the books &mdash; not asked</h3>
         ${known.map(p => `<div class="fm-known-row">
-            <span class="fm-known-name">${formationName(p)}</span>
-            <span class="avail-meta">${STATUS_LABELS[p.status] || escapeHtml(p.status)}</span>
-            <button onclick="formationKnownPresent(${p.id})">Actually here</button>
+            <div><span class="fm-known-name">${formationName(p)}</span>
+            <span class="avail-meta">${statusLabel(p.status)}${p.to && !isSameDayState(p) ? ` to ${formatDateShort(p.to)}` : ''}</span></div>
+            <button aria-label="${escapeHtml(personLabel(p))} is actually here" onclick="formationKnownPresent(${p.id})">Actually here</button>
           </div>`).join('')}
       </div>` : ''}
-      <div class="fm-actions">
+      <div class="fm-actions fm-done-actions">
         <button class="fm-btn fm-btn-present" onclick="exitFormation();dashCopyReport()">Copy report</button>
       </div>
     </div>
@@ -9524,6 +9656,7 @@ async function saveProfile() {
 // entry looks and behaves identically everywhere. null = adding a new absence.
 let editingAbsenceId = null;
 let editingAbsenceNotes = '';
+let editingAbsenceStatus = '';   // what editingAbsenceNotes was written for
 let profileAbsences = [];
 
 function openAbsenceModal(eventId = null) {
@@ -9538,6 +9671,7 @@ function openAbsenceModal(eventId = null) {
   if (!ev) { showToast('That absence is no longer on record.'); return; }
   editingAbsenceId = eventId;
   editingAbsenceNotes = ev.notes || '';
+  editingAbsenceStatus = ev.status || '';
   document.getElementById('tdyLeaveTitle').textContent = `Edit status · ${personLabel(p)}`;
   setAwayStatus(ev.status || 'tdy');
   pickSet('awaySchool', '');
@@ -9722,11 +9856,9 @@ function render() {
   const term = getSearchTerm();
   const clearBtn = document.getElementById('clearSearchBtn');
   if (clearBtn) clearBtn.style.display = term ? 'inline-block' : 'none';
+  // One string per soldier, so "spc parker" and "parker, sam" both find them.
   const searchVisible = term ? personnel.filter(p =>
-    p.rank.toLowerCase().includes(term) ||
-    p.last.toLowerCase().includes(term) ||
-    p.first.toLowerCase().includes(term) ||
-    (p.notes || '').toLowerCase().includes(term)
+    `${p.rank} ${p.last}, ${p.first} ${p.last} ${p.notes || ''}`.toLowerCase().includes(term)
   ) : personnel;
   let visible = searchVisible.filter(p => statusFilterMatches(p, activeQuickFilter));
   if (hideAccounted) visible = visible.filter(p => isUnaccounted(p) || p.status === 'ftr');
@@ -9752,6 +9884,7 @@ function render() {
   const scheduledList   = applySort(visible.filter(p => scheduledEventsFor(p).length));
 
   const body = document.getElementById('personnelBody');
+  const refocus = rosterFocusKeeper(body);
   body.innerHTML = '';
 
   // Counts always use full (unfiltered) personnel.
@@ -9772,7 +9905,7 @@ function render() {
   const secCount = (shown, full) => (isFiltered && shown !== full) ? `${shown} of ${full}` : `${full}`;
 
   // Unaccounted — always first, always visible
-  const needsEmpty = isFiltered
+  const needsEmpty = isFiltered && counts.unaccounted
     ? 'No matching personnel in this view.'
     : 'All personnel accounted for. ✓';
   const needsRows = unaccountedList.map(p => dashNeedsRow(p)).join('');
@@ -9811,6 +9944,12 @@ function render() {
     html += dashSection('sched', 'Scheduled', 'sec-sched', schedRows, secCount(scheduledList.length, counts.scheduled));
   }
 
+  // Filters live in a closed panel, so a roster they have shortened says so.
+  if (isFiltered) {
+    html = `<div class="dash-filter-note"><span>Filtered: showing ${visible.length} of ${total}</span>
+      <button type="button" class="dash-btn dash-btn-secondary dash-btn-sm" onclick="clearDashFilters()">Show everyone</button></div>` + html;
+  }
+
   // A full accountability check covering this unit sits above everything.
   html = fullAccBannerHtml(fullAccBannerFor(currentUnit && currentUnit.id)) + html;
 
@@ -9820,8 +9959,26 @@ function render() {
       ? '<div class="dash-section-empty">Could not load this roster. <button type="button" class="dash-more-btn" onclick="load()">Try again</button></div>'
       : total ? html : emptyRosterHtml();
 
+  refocus();
   updateSortHeaders();
   updateBulkBar();
+}
+
+// render() replaces every row, which would drop a keyboard user at the top of
+// the page after each mark. Returns a function that puts focus back: on the
+// same control if it is still there, else on the ✓ now in that place.
+function rosterFocusKeeper(body) {
+  const el = document.activeElement;
+  if (!el || !body.contains(el)) return () => {};
+  const ticks = () => [...body.querySelectorAll('.dash-btn-check')];
+  const action = el.getAttribute('onclick'), id = el.dataset.id, at = ticks().indexOf(el);
+  return () => {
+    const same = [...body.querySelectorAll('button, input, .dash-row-name')].find(b =>
+      id ? b.dataset.id === id : action && b.getAttribute('onclick') === action && b.getClientRects().length);
+    const left = ticks();
+    const next = same || (at >= 0 && left[Math.min(at, left.length - 1)]) || body.querySelector('.dash-section-head');
+    if (next) next.focus({ preventScroll: true });
+  };
 }
 
 // ─── Dashboard row + section builders ───
@@ -9886,7 +10043,7 @@ function statusText(status) {
 }
 
 function dashCheckbox(p) {
-  return `<input type="checkbox" class="row-checkbox" data-id="${p.id}" onchange="toggleSelectRow(${p.id})" ${bulkSelected.has(p.id) ? 'checked' : ''}>`;
+  return `<label class="dash-check-hit"><input type="checkbox" class="row-checkbox" data-id="${p.id}" aria-label="Select ${escapeHtml(personLabel(p))}" onchange="toggleSelectRow(${p.id})" ${bulkSelected.has(p.id) ? 'checked' : ''}></label>`;
 }
 
 function dashName(p, i, extra = '') {
@@ -9894,9 +10051,9 @@ function dashName(p, i, extra = '') {
   return `<div class="dash-row-name" onclick="openSoldierPage(${p.id})" onkeydown="openSoldierPageFromKey(event, ${p.id})" role="button" tabindex="0" title="Open ${escapeHtml(p.rank)} ${nm}">${nm}${extra}</div>`;
 }
 
-function dashRowMenu(items) {
+function dashRowMenu(p, items) {
   const buttons = items.map(([label, fn]) => `<button onclick="${fn};closeDashMenus()">${label}</button>`).join('');
-  return `<details class="dash-row-menu"><summary><span class="dash-row-menu-label">Update</span>&#9662;</summary><div class="dash-more-menu">${buttons}</div></details>`;
+  return `<details class="dash-row-menu"><summary aria-label="Update ${escapeHtml(personLabel(p))}"><span class="dash-row-menu-label">Update</span>&#9662;</summary><div class="dash-more-menu">${buttons}</div></details>`;
 }
 
 // Phone layout is two lines: the status pill under the name, then the
@@ -9914,17 +10071,23 @@ function dashMobileDetail(parts) {
 }
 
 
+// The ✓ on an Unaccounted or Late row. The word shows where there is room.
+function dashTick(p, action, title) {
+  return `<button class="dash-btn dash-btn-primary dash-btn-sm dash-btn-check"
+              onclick="${action}" title="${title}" aria-label="Mark ${escapeHtml(personLabel(p))} present">&#10003;<span class="dash-check-word">Present</span></button>`;
+}
+
 function dashNeedsRow(p) {
   const i = personnel.indexOf(p);
+  const who = escapeHtml(personLabel(p));
   return `<div class="dash-row dash-row-needs">
     ${dashCheckbox(p)}
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
-    <div>${dashName(p, i)}</div>
-    <div class="dash-row-meta"><span>Not yet accounted for today${p.no_formation ? ' · not at formation' : ''}</span></div>
+    <div class="dash-row-namecell">${dashName(p, i)}${p.no_formation ? '<div class="dash-row-detail">Not at formation</div>' : ''}</div>
     <div class="dash-row-actions">
-      <button class="dash-btn dash-btn-secondary dash-btn-sm dash-btn-setstatus" onclick="openTdyLeave(${i})">Set status…</button>
-      <button class="dash-btn dash-btn-primary dash-btn-sm dash-btn-check"
-              onclick="markPresentToday(${i})" title="Mark present" aria-label="Mark present">&#10003;</button>
+      <button class="dash-btn dash-btn-secondary dash-btn-sm dash-btn-setstatus" onclick="openTdyLeave(${i})"
+              aria-label="Set status for ${who}"><span class="ss-long">Set status…</span><span class="ss-short">Status…</span></button>
+      ${dashTick(p, `markPresentToday(${i}, event)`, 'Mark present')}
     </div>
   </div>`;
 }
@@ -9936,13 +10099,20 @@ function dashPresentRow(p) {
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
     <div>${dashName(p, i)}${dashMobileTop(dashPill('present'))}</div>
     <div class="dash-row-meta"><span>${dashPill('present')}</span></div>
-    <div class="dash-row-actions">${dashRowMenu([
+    <div class="dash-row-actions">${dashRowMenu(p, [
       ['View profile', `openProfile(${i})`],
       ['Unmark present', `unmarkPresent(${i})`],
       ['Set status…', `openTdyLeave(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
   </div>`;
+}
+
+// An absence with no end says so; "27DEC –" read as a date that failed to load.
+function rosterDateRange(from, to) {
+  if (!from && !to) return '';
+  if (!to) return `${formatDateShort(from)} – no end date`;
+  return `${formatDateShort(from)} – ${formatDateShort(to)}`;
 }
 
 // Late and excused are same-day by nature. A today-to-today window and a
@@ -9954,29 +10124,27 @@ function isSameDayState(p) {
 function dashAwayRow(p, todayStr) {
   const i = personnel.indexOf(p);
   const sameDay = isSameDayState(p);
-  const dateRange = (!sameDay && (p.from || p.to))
-    ? `${formatDateShort(p.from)} – ${formatDateShort(p.to)}` : '';
-  const returningToday = !sameDay && p.to && p.to === (todayStr || getTodayStr());
+  const dateRange = sameDay ? '' : rosterDateRange(p.from, p.to);
+  // Nobody "returns" from failing to report.
+  const returningToday = !sameDay && p.status !== 'ftr' && p.to && p.to === (todayStr || getTodayStr());
   const returning = returningToday ? ' <span class="dash-badge-returning">RETURNING TODAY</span>' : '';
   const meta = [
     `<span>${dashPill(p.status)}${returning}</span>`,
     p.notes ? `<span title="${escapeHtml(p.notes)}">${escapeHtml(p.notes)}</span>` : '',
     dateRange ? `<span>${dateRange}</span>` : ''
   ].filter(Boolean).join('');
-  const mobileMeta = [escapeHtml(p.notes || ''), dateRange].filter(Boolean).join(' · ');
   return `<div class="dash-row">
     ${dashCheckbox(p)}
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
     <div>${dashName(p, i)}${dashMobileTop(dashPill(p.status) + returning)}</div>
     <div class="dash-row-meta">${meta}</div>
-    <div class="dash-row-actions">${p.status === 'late' ? `<button class="dash-btn dash-btn-primary dash-btn-sm dash-btn-check"
-              onclick="markPresent(${i})" title="Arrived: mark present" aria-label="Mark present">&#10003;</button>` : ''}${dashRowMenu([
+    <div class="dash-row-actions">${p.status === 'late' ? dashTick(p, `markPresent(${i}, event)`, 'Arrived: mark present') : ''}${dashRowMenu(p, [
       ['View profile', `openProfile(${i})`],
       ['Mark present', `markPresent(${i})`],
       ['Edit status…', `openUpdateStatus(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
-    ${dashMobileDetail([escapeHtml(p.notes || ''), dateRange])}
+    ${dashMobileDetail([dateRange, escapeHtml(p.notes || '')])}
   </div>`;
 }
 
@@ -9985,25 +10153,25 @@ function dashSchedRow(p) {
   const labels = STATUS_LABELS;
   const events = scheduledEventsFor(p);
   const eventLines = events.map(event => {
-    const dateRange = (event.from_date || event.to_date)
-      ? `${formatDateShort(event.from_date)} – ${formatDateShort(event.to_date)}` : '';
-    const notes = event.notes ? `: ${escapeHtml(event.notes)}` : '';
-    return `<span>${labels[event.status] || escapeHtml(event.status || '')}${notes}${dateRange ? ` · ${dateRange}` : ''}</span>`;
-  }).join('');
+    const dateRange = rosterDateRange(event.from_date, event.to_date);
+    const notes = event.notes ? ` · ${escapeHtml(event.notes)}` : '';
+    return `${labels[event.status] || escapeHtml(event.status || '')}${dateRange ? ` ${dateRange}` : ''}${notes}`;
+  });
+  const now = isUnaccounted(p) ? 'Unaccounted' : statusLabel(p.status);
   return `<div class="dash-row">
     ${dashCheckbox(p)}
     <span class="dash-row-rank">${escapeHtml(p.rank)}</span>
     <div>${dashName(p, i)}${dashMobileTop(`<span class="dash-pill p-sched">${events.length} Scheduled</span>`)}</div>
     <div class="dash-row-meta">
-      <span><span class="dash-pill p-sched">${events.length} Scheduled</span> <span style="font-style:italic;">Now: ${escapeHtml(p.status)}</span></span>
-      ${eventLines}
+      <span><span class="dash-pill p-sched">${events.length} Scheduled</span> <span style="font-style:italic;">Now: ${now}</span></span>
+      ${eventLines.map(l => `<span>${l}</span>`).join('')}
     </div>
-    <div class="dash-row-actions">${dashRowMenu([
+    <div class="dash-row-actions">${dashRowMenu(p, [
       ['View profile', `openProfile(${i})`],
-      ['Set status…', `openTdyLeave(${i})`],
+      p.status === 'present' ? ['Set status…', `openTdyLeave(${i})`] : ['Edit status…', `openUpdateStatus(${i})`],
       ['Edit person', `openEditModal(${i})`]
     ])}</div>
-    ${dashMobileDetail(`Now: ${STATUS_LABELS[p.status] || escapeHtml(p.status)}`)}
+    ${dashMobileDetail(eventLines[0] + (eventLines.length > 1 ? ` (+${eventLines.length - 1} more)` : ''))}
   </div>`;
 }
 
@@ -10036,21 +10204,63 @@ async function savePersonChange(i, change) {
   Object.assign(p, change);
   render();
   const res = await apiUpdate(p, { seen: before });
-  if (!res || res.error) Object.assign(p, before);
+  const saved = !!res && !res.error;
+  if (!saved) Object.assign(p, before);
   render();
+  return saved;
 }
 
-function markPresentToday(i) {
-  return savePersonChange(i, { present_date: getTodayStr() });
+// The row leaves as it is marked and the next one slides under the finger, so
+// the second half of a double tap would mark a soldier nobody looked at.
+// Only a pointer tap in the same spot counts (detail is 0 for a key or swipe).
+let lastTick = { t: -1e9, x: 0, y: 0 };
+function isDoubleTick(ev) {
+  if (!ev || !ev.detail) return false;
+  const now = performance.now();
+  const again = now - lastTick.t < 400 && Math.hypot(ev.clientX - lastTick.x, ev.clientY - lastTick.y) < 40;
+  lastTick = { t: now, x: ev.clientX, y: ev.clientY };
+  return again;
+}
+
+async function markPresentToday(i, ev) {
+  if (isDoubleTick(ev)) return;
+  const p = personnel[i];
+  if (!p || !await savePersonChange(i, { present_date: getTodayStr() })) return;
+  if (!isPresentToday(p)) return;   // the server had an absence for them
+  showToast(`${personLabel(p)} marked present.`, 'success');
+  // The soldier is now somewhere in a long Present list; undo it from here.
+  const undo = document.createElement('button');
+  undo.type = 'button';
+  undo.className = 'toast-undo';
+  undo.textContent = 'Undo';
+  undo.onclick = () => {
+    document.getElementById('apiToast').style.display = 'none';
+    const at = personnel.findIndex(x => x.id === p.id);
+    if (at >= 0) unmarkPresent(at);
+  };
+  document.getElementById('apiToast').append(undo);
 }
 
 function unmarkPresent(i) {
   return savePersonChange(i, { present_date: '' });
 }
 
-function markPresent(i) {
-  return savePersonChange(i, { status: 'present', notes: '', from: '', to: '',
-                               present_date: getTodayStr() });
+// Marking someone present ends their absence for good, so one with days left
+// to run is confirmed first. Late, excused and FTR are over when they turn up.
+async function markPresent(i, ev) {
+  if (isDoubleTick(ev)) return;
+  const p = personnel[i];
+  if (!p) return;
+  if (['leave', 'pass', 'tdy', 'other'].includes(p.status) && (!p.to || p.to > getTodayStr())) {
+    const until = p.to ? `until ${formatDateShort(p.to)}` : 'with no end date';
+    if (!await confirmDialog(`Mark ${personLabel(p)} present?`,
+      `They are on ${STATUS_LABELS[p.status]} ${until}. Marking them present ends it, and it cannot be undone.`,
+      'Mark present', { danger: false })) return;
+  }
+  const at = personnel.findIndex(x => x.id === p.id);
+  if (at < 0 || !await savePersonChange(at, { status: 'present', notes: '', from: '', to: '',
+                                              present_date: getTodayStr() })) return;
+  if (p.status === 'present') showToast(`${personLabel(p)} marked present.`, 'success');
 }
 
 async function removePerson(i) {
@@ -10357,6 +10567,11 @@ function setAwayStatus(status, { today = false } = {}) {
     awayFrom = awayTo = getTodayStr();
     document.getElementById('awayFromInput').value = awayFrom;
     document.getElementById('awayToInput').value = awayTo;
+  } else if (status && !awayFrom && editingAbsenceId === null) {
+    // A blank From is booked as today; show it rather than leave it to be guessed.
+    awayFrom = getTodayStr();
+    document.getElementById('awayFromInput').value = awayFrom;
+    document.getElementById('awayToInput').min = awayFrom;
   }
   document.querySelectorAll('.status-toggle').forEach(btn => {
     btn.className = 'status-toggle';
@@ -10366,7 +10581,7 @@ function setAwayStatus(status, { today = false } = {}) {
   });
   document.getElementById('tdySchoolRow').classList.toggle('visible', status === 'tdy');
   document.getElementById('awayToLabel').textContent =
-    status === 'leave' || status === 'pass' ? 'To (required)' : 'To';
+    status === 'leave' || status === 'pass' ? 'To (required)' : status ? 'To (optional)' : 'To';
   syncReasonField(status);
   sameDayDates();
   updateFutureNotice();
@@ -10470,8 +10685,9 @@ function updateNotesPreview() {
   const sameDay = (awayStatus === 'late' || awayStatus === 'excused') && awayFrom && awayFrom === awayTo;
   if ((awayFrom || awayTo) && !sameDay) {
     const fromStr = awayFrom ? formatDateShort(awayFrom) : '?';
-    const toStr = awayTo ? formatDateShort(awayTo) : '?';
-    parts.push(`${fromStr}-${toStr}`);
+    const needsEnd = awayStatus === 'leave' || awayStatus === 'pass';
+    parts.push(awayTo ? `${fromStr}-${formatDateShort(awayTo)}`
+      : needsEnd ? `${fromStr}-?` : `from ${fromStr}, no end date`);
   }
 
   document.getElementById('notesPreview').textContent = parts.join(' | ');
@@ -10487,6 +10703,8 @@ function openTdyLeave(i, fresh = false) {
   absenceLookup = null;
   editingAbsenceId = null;
   editingAbsenceNotes = '';
+  editingAbsenceStatus = '';
+  setQuickAddNotice('');
   syncAbsenceEditMode();   // restores anything the edit mode hid
   resetRepeat();
   const p = personnel[i];
@@ -10549,6 +10767,7 @@ function openUpdateStatus(i) {
     if (!ev) return;   // nothing running after all: Save books a new absence
     editingAbsenceId = ev.id;
     editingAbsenceNotes = ev.notes || '';
+    editingAbsenceStatus = ev.status || '';
     document.getElementById('tdyLeaveTitle').textContent = `Edit status · ${personLabel(p)}`;
     syncAbsenceEditMode();
   }).finally(() => { if (req === absenceLookupReq) absenceLookup = null; });
@@ -10587,28 +10806,45 @@ async function runQuickAdd() {
   const btn = document.getElementById('quickAddBtn');
   btn.disabled = true; btn.textContent = 'Reading…';
   const res = await api('POST', '/absences/quick', { text, unit_id: currentUnit.id });
-  btn.disabled = false; btn.textContent = 'Read it';
+  btn.disabled = false; btn.textContent = 'Fill in the form';
   if (!res) return;   // api() already showed the server's reason
   if (!res.proposals.length) { showToast('Could not find an absence in that. Try naming the soldier and the dates.', 'info'); return; }
+  // Nobody recognised: stay here with the sentence, so the name can be fixed.
+  if (!res.proposals.some(pr => personnel.some(p => p.id === pr.person_id))) {
+    showToast(res.proposals.map(quickUnmatched).join(' '), 'info');
+    return;
+  }
   closeQuickAdd();
   quickAddQueue = res.proposals.slice();
   nextQuickProposal();
 }
 
+function quickUnmatched(pr) {
+  return `Couldn't match "${pr.name}" to anyone on this roster${pr.question ? ': ' + pr.question : '.'}`;
+}
+
+// Said inside the form, not in a toast: it has to stay up while the leader
+// checks the entry, and a toast covers Save on a phone.
+function setQuickAddNotice(text) {
+  const el = document.getElementById('quickAddNotice');
+  el.textContent = text;
+  el.hidden = !text;
+}
+
 function nextQuickProposal() {
-  const pr = quickAddQueue.shift();
-  if (!pr) return;
-  const i = personnel.findIndex(p => p.id === pr.person_id);
-  if (i < 0) {
-    showToast(`Couldn't match "${pr.name}" to anyone on this roster${pr.question ? ': ' + pr.question : '.'}`, 'info');
-    if (quickAddQueue.length) setTimeout(nextQuickProposal, 0);
-    return;
+  const missed = [];
+  let pr, i = -1;
+  while ((pr = quickAddQueue.shift())) {
+    i = personnel.findIndex(p => p.id === pr.person_id);
+    if (i >= 0) break;
+    missed.push(quickUnmatched(pr));
   }
+  if (!pr) { if (missed.length) showToast(missed.join(' '), 'info'); return; }
   openTdyLeave(i, true);
   fillQuickProposal(pr);
-  const left = quickAddQueue.length ? ` (${quickAddQueue.length} more after this)` : '';
-  if (pr.question) showToast(`Check this one: ${pr.question}${left}`, 'info');
-  else if (left) showToast(`Quick add${left}`, 'info');
+  const left = quickAddQueue.length;
+  setQuickAddNotice([...missed, pr.question ? `Check this one: ${pr.question}` : '',
+    left ? `${left} more after this. Cancel skips only this one.` : ''].filter(Boolean).join(' '));
 }
 
 function fillQuickProposal(pr) {
@@ -10650,15 +10886,46 @@ async function saveBulkTdyLeave() {
     })
   ));
   const failed = results.filter(r => !r || r.error).length;
-  if (failed) showToast(`${failed} of ${ids.length} could not be saved. ${lastApiError}`);
-  if (failed === ids.length) return;   // keep the form so the leader can fix it
+  const reason = lastApiError;
+  if (failed === ids.length) {   // keep the form so the leader can fix it
+    showToast(`${failed} of ${ids.length} could not be saved. ${reason}`);
+    return;
+  }
+  const label = STATUS_LABELS[awayStatus];
   await load();   // server reconciled; pull the truth
   clearBulkSelect();
+  // Whoever failed stays selected, or nobody can tell which ones they were.
+  if (failed) bulkSelected = new Set(ids.filter((id, k) => !results[k] || results[k].error));
   closeTdyLeaveModal();
   render();
+  if (failed) showToast(`${failed} of ${ids.length} could not be saved and are still selected. ${reason}`);
+  else showToast(`${label} saved for ${ids.length}.`, 'success');
+}
+
+// What was just booked, in the roster's words. res is the saved row, or
+// {created: n} for a repeating absence.
+function absenceSavedText(who, status, res) {
+  const label = STATUS_LABELS[status];
+  if (res.created !== undefined) {
+    return res.created ? `${who}: ${label} booked ${res.created} times.` : `${who}: those dates were already booked.`;
+  }
+  const until = res.to_date && res.to_date !== res.from_date ? ` until ${formatDateShort(res.to_date)}` : '';
+  return res.from_date > getTodayStr()
+    ? `${who}: ${label} scheduled from ${formatDateShort(res.from_date)}${until}.`
+    : `${who}: ${label}${until} saved.`;
 }
 
 async function saveTdyLeave() {
+  const btn = document.getElementById('tdyLeaveSaveBtn');
+  btn.textContent = 'Saving…';
+  btn.setAttribute('aria-busy', 'true');
+  try { await submitTdyLeave(); } finally {
+    btn.textContent = 'Save';
+    btn.removeAttribute('aria-busy');
+  }
+}
+
+async function submitTdyLeave() {
   sameDayDates();
   const problem = absenceFormProblem(awayStatus, awayFrom, awayTo);
   if (problem) { showToast(problem, 'info'); return; }
@@ -10681,15 +10948,20 @@ async function saveTdyLeave() {
 
   if (editingAbsenceId !== null) {
     // Leave/Pass/FTR have no notes field in this modal, so keep whatever the row
-    // already had rather than blanking it on every edit.
+    // already had rather than blanking it on every edit. A school or a reason
+    // typed for another status does not follow the soldier onto this one, and
+    // one cleared from its own field is cleared.
+    const hasField = s => s === 'tdy' || !!REASON_FIELDS[s];
+    if (!hasField(awayStatus) && !hasField(editingAbsenceStatus)) notesVal = editingAbsenceNotes;
     const res = await api('PUT', `/schedules/${editingAbsenceId}`, {
       status: awayStatus,
       from_date: awayFrom,
       to_date: awayTo,
-      notes: notesVal || editingAbsenceNotes,
+      notes: notesVal,
       location: ''
     });
     if (!res) return;   // api() already showed the server's reason
+    showToast(`${personLabel(p)}: changes saved.`, 'success');
     closeTdyLeaveModal();
     await load();
     render();
@@ -10707,6 +10979,9 @@ async function saveTdyLeave() {
     recurrence: repeatRule()
   });
   if (!event) return;   // api() already showed the server's reason
+  // Not between quick-add entries: the next form opens at once, and the toast
+  // would sit on its Save button.
+  if (!quickAddQueue.length) showToast(absenceSavedText(personLabel(p), awayStatus, event), 'success');
   await load();   // server reconciled; pull the truth
 
   closeTdyLeaveModal();
@@ -11417,7 +11692,7 @@ async function reportUnaccountedOk() {
     `${unaccounted.length} not yet accounted for`,
     `<p class="list-confirm-lead">They will be listed on an Unaccounted line in the report.</p>
      <ul class="list-confirm-names">${names}</ul>`,
-    'Include as Unaccounted', { html: true, cancelLabel: 'Go mark them', dismissValue: null });
+    'Include as Unaccounted', { html: true, cancelLabel: 'Go mark them', dismissValue: null, danger: false });
   // Esc or a click outside chose neither: stay put, no report.
   if (include === null) return false;
   if (!include) {
@@ -11467,12 +11742,10 @@ function fallbackCopy(text, btn, idleLabel = 'Copy to Clipboard') {
   ta.style.left = '-9999px';
   document.body.appendChild(ta);
   ta.select();
-  try {
-    document.execCommand('copy');
-    btn.textContent = 'Copied!';
-  } catch (e) {
-    btn.textContent = 'Select All + Ctrl-C';
-  }
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch (e) { /* said below */ }
+  btn.textContent = copied ? 'Copied!' : 'Not copied';
+  if (!copied) showToast('Could not copy. Select the text and copy it yourself.');
   document.body.removeChild(ta);
   setTimeout(() => btn.textContent = idleLabel, 1500);
 }
@@ -11758,7 +12031,7 @@ function setSortFromSel(col) {
 function applySort(list) {
   if (sortCol === 'name') return [...list].sort((a, b) => sortDir * a.last.localeCompare(b.last));
   if (sortCol === 'status') {
-    const order = ['present', 'tdy', 'leave', 'pass', 'other', 'ftr'];
+    const order = ['present', 'tdy', 'leave', 'pass', 'late', 'excused', 'other', 'ftr'];
     return [...list].sort((a, b) => {
       const ai = order.indexOf(a.status), bi = order.indexOf(b.status);
       return ai !== bi ? sortDir * (ai - bi) : a.last.localeCompare(b.last);
@@ -11815,11 +12088,12 @@ function updateBulkBar() {
 function clearBulkSelect() {
   bulkSelected.clear();
   document.querySelectorAll('.row-checkbox').forEach(c => c.checked = false);
+  document.getElementById('bulkStatusSelect').value = '';   // not the last group's status
   updateBulkBar();
 }
 async function applyBulkStatus() {
   const status = document.getElementById('bulkStatusSelect').value;
-  if (!status) { showToast('Select a status to apply.'); return; }
+  if (!status) { showToast('Pick a status first.', 'info'); return; }
   if (!bulkSelected.size) return;
 
   if (status === 'present') {
@@ -11833,13 +12107,15 @@ async function applyBulkStatus() {
     const note = away.length
       ? `${away.length} selected ${away.length === 1 ? 'is' : 'are'} away on an absence and will be left as they are.`
       : '';
-    if (!await confirmDialog(`Mark ${mark.length} personnel present?`, note, 'Mark present')) return;
+    if (!await confirmDialog(`Mark ${mark.length} present?`, note, 'Mark present', { danger: false })) return;
     const results = await Promise.all(mark.map(p => guardedPresent(p)));
     const failed = results.filter(r => !r).length;
     const skipped = results.filter(r => r && r.skipped).length;
-    if (failed) showToast(`${failed} could not be marked present.`);
-    else showToast(`${mark.length - skipped} marked present.${skipped ? ` ${skipped} already accounted for or newly away; left unchanged.` : ''}`, 'success');
     clearBulkSelect();
+    if (failed) {
+      showToast(`${failed} could not be marked present. They are still selected.`);
+      bulkSelected = new Set(mark.filter((p, k) => !results[k]).map(p => p.id));
+    } else showToast(`${mark.length - skipped} marked present.${skipped ? ` ${skipped} already accounted for or newly away; left unchanged.` : ''}`, 'success');
     render();
     return;
   }
@@ -11875,7 +12151,8 @@ function openBulkStatusModal(status) {
   bulkTdyIds = [...bulkSelected];
   tdyLeaveIndex = -1;
   document.getElementById('tdyLeaveTitle').textContent =
-    `Status · ${bulkTdyIds.length} selected personnel`;
+    `Status · ${bulkTdyIds.length} selected`;
+  setQuickAddNotice('');
   pickSet('awaySchool', '');
   pickSet('awayLocation', '');
   document.getElementById('reasonInput').value = '';
@@ -11961,18 +12238,29 @@ async function migrateLegacyReportHistory() {
   }
 }
 
+// "2026-12-27 23:06:12" (already the unit's clock) as "27 Dec 2026, 23:06".
+function historyStamp(createdAt) {
+  const [day = '', time = ''] = String(createdAt || '').replace('T', ' ').split(' ');
+  const [y, m, d] = day.split('-').map(Number);
+  if (!y || !MONTHS[m - 1] || !d) return String(createdAt || '');
+  return `${d} ${MONTHS[m - 1]} ${y}${time ? `, ${time.slice(0, 5)}` : ''}`;
+}
+
 async function openHistory() {
   await migrateLegacyReportHistory();
   const history = await api('GET', `/reports?unit=${currentUnit.id}`);
   const list = document.getElementById('historyList');
-  if (!history || !history.length) {
+  if (!history) {
+    list.innerHTML = `<p class="modal-empty">Could not load the report history.</p>
+      <button type="button" class="dash-btn dash-btn-secondary" onclick="openHistory()">Try again</button>`;
+  } else if (!history.length) {
     list.innerHTML = '<p style="color:var(--cp-muted);font-size:0.85em;padding:10px 0">No saved reports yet. Generate a report to save it here.</p>';
   } else {
     list.innerHTML = history.map(r => {
-      const ts = (r.created_at || '').replace('T', ' ').slice(0, 16);
+      const kind = { detailed: 'Detailed report', strength: 'Strength report' }[r.format] || 'Report';
       return `<div class="history-item" onclick="viewHistory(${r.id})" onkeydown="clickOnKey(event)" role="button" tabindex="0">
-        <div class="history-item-ts">${ts} &nbsp;·&nbsp; ${escapeHtml(r.created_by || '')}</div>
-        <div class="history-item-summary">${escapeHtml(r.unit_name || 'Report')}</div>
+        <div class="history-item-summary">${escapeHtml(historyStamp(r.created_at))} &middot; ${kind}</div>
+        <div class="history-item-ts">${escapeHtml([r.unit_name, r.created_by].filter(Boolean).join(' · '))}</div>
       </div>`;
     }).join('');
   }
@@ -11983,7 +12271,7 @@ async function viewHistory(id) {
   const r = await api('GET', `/reports/${id}`);
   if (!r) return;
   historyViewData = r;
-  document.getElementById('historyViewTitle').textContent = `${r.unit_name || 'Report'} — ${(r.created_at || '').slice(0, 10)}`;
+  document.getElementById('historyViewTitle').textContent = `${r.unit_name || 'Report'} · ${historyStamp(r.created_at)}`;
   document.getElementById('historyViewText').textContent = r.text;
   document.getElementById('historyModal').classList.remove('active');
   document.getElementById('historyViewModal').classList.add('active');
@@ -11993,13 +12281,8 @@ function backToHistory() {
   openHistory();
 }
 function copyHistoryReport() {
-  const text = document.getElementById('historyViewText').textContent;
-  const btn = document.querySelector('#historyViewModal .btn-generate');
-  if (navigator.clipboard) {
-    navigator.clipboard.writeText(text).then(() => {
-      btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = 'Copy', 1500);
-    });
-  }
+  copyWithFeedback(document.getElementById('historyViewText').textContent,
+                   document.querySelector('#historyViewModal .btn-generate'), 'Copy to Clipboard');
 }
 // ─── Duty roster ───
 function openDutyRoster() {
@@ -15476,12 +15759,12 @@ function resetDay() {
   const today = getTodayStr();
   const present = personnel.filter(p => p.status === 'present' && p.present_date === today).length;
   const unaccounted = personnel.filter(p => p.status === 'present' && p.present_date !== today).length;
-  const tdy = personnel.filter(p => ['tdy','leave','pass','other','ftr'].includes(p.status)).length;
+  const away = personnel.filter(p => p.status !== 'present').length;
   document.getElementById('resetSummary').innerHTML =
     `<div>Present today: <strong style="color:var(--cp-st-present)">${present}</strong></div>` +
     `<div>Unaccounted: <strong style="color:var(--cp-red)">${unaccounted}</strong></div>` +
-    `<div>Away (TDY/Leave/etc): <strong style="color:var(--cp-st-tdy)">${tdy}</strong></div>` +
-    `<div style="margin-top:8px;color:var(--cp-warn);">After reset: all ${present + unaccounted} present soldiers will need to be marked again.</div>`;
+    `<div>Away or FTR: <strong style="color:var(--cp-st-tdy)">${away}</strong></div>` +
+    `<div style="margin-top:8px;color:var(--cp-warn);">Afterwards ${present + unaccounted} will be unaccounted.</div>`;
   document.getElementById('resetConfirmModal').classList.add('active');
 }
 function closeResetConfirm() { document.getElementById('resetConfirmModal').classList.remove('active'); }
@@ -15491,6 +15774,7 @@ async function confirmReset() {
   if (!res) return;   // api() has said why; nothing was cleared
   personnel.forEach(p => { if (p.status === 'present') p.present_date = ''; });
   render();
+  showToast("Today's marks cleared.", 'success');
 }
 
 // ─── Swipe right on an Unaccounted row to mark present ───
@@ -15746,7 +16030,7 @@ initApp();
 <div class="modal-overlay" id="resetConfirmModal">
   <div class="modal" role="dialog" aria-modal="true" style="max-width:360px;">
     <h2>&#9888; Clear today's marks</h2>
-    <p style="font-size:0.9em;color:var(--cp-muted);margin-bottom:10px;">This will clear all present markings. Everyone will need to be marked present again.</p>
+    <p style="font-size:0.9em;color:var(--cp-muted);margin-bottom:10px;">Everyone marked present today goes back to unaccounted. Absences are not changed. This cannot be undone.</p>
     <div id="resetSummary" class="cp-notice" style="margin-bottom:14px;line-height:1.8;"></div>
     <div class="modal-buttons">
       <button class="btn-small btn-cancel" onclick="closeResetConfirm()">Cancel</button>
