@@ -24,7 +24,8 @@ function el(id) {
     id, textContent: '', innerHTML: '', children: [], focused: false,
     classes: new Set(),
     classList: { add(c) { el(id).classes.add(c); }, remove(c) { el(id).classes.delete(c); },
-                 contains(c) { return el(id).classes.has(c); } },
+                 contains(c) { return el(id).classes.has(c); },
+                 toggle(c, on) { if (on) this.add(c); else this.remove(c); } },
     appendChild(n) { this.children.push(n); },
     focus() { this.focused = true; },
   };
@@ -66,6 +67,11 @@ DRIVER = r'''
   out.htmlOptIn = body.innerHTML === '<b>ok</b>';
   settleConfirm(false); await p;
 
+  // 3b. Asking again answers the question still open, or its caller waits for ever.
+  const first = confirmDialog('One?'), second = confirmDialog('Two?');
+  settleConfirm(true);
+  out.superseded = [await first, await second];
+
   // 4. Settling with nothing pending is harmless.
   settleConfirm(true);
   out.idleSettleOk = true;
@@ -97,6 +103,8 @@ def main():
         STUB_DOM,
         extract(src, r'let confirmResolve = null;', 'confirmResolve'),
         extract(src, r'function confirmDialog\(.*?\n\}', 'confirmDialog()'),
+        extract(src, r'let confirmDismissValue = false;', 'confirmDismissValue'),
+        extract(src, r'function dismissConfirm\(.*?\}', 'dismissConfirm()'),
         extract(src, r'function settleConfirm\(.*?\n\}', 'settleConfirm()'),
         DRIVER,
     ])
@@ -115,6 +123,7 @@ def main():
     assert out['okResolves'] is True, 'OK must resolve true'
     assert out['closedAfterOk'], 'modal stayed open after OK'
     assert out['cancelResolves'] is False, 'Cancel must resolve false'
+    assert out['superseded'] == [False, True], f'a second question left the first unanswered: {out}'
     assert out['textBodyNotHtml'], 'body string was parsed as HTML — XSS via a soldier name'
     assert out['htmlOptIn'], '{html: true} must allow pre-escaped markup'
     print('ok')

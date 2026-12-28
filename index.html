@@ -89,7 +89,7 @@
   }
   .modal-overlay.active { display: flex; }
   /* The box takes focus on open so no control looks pre-picked; no ring on it. */
-  [role="dialog"]:focus { outline: none; }
+  [role="dialog"]:focus, [role="alertdialog"]:focus { outline: none; }
   .modal { background: #2d2d44; border-radius: 10px; padding: 25px; width: 460px; max-width: 95vw; }
   .modal-wide { width: 580px; }
   .modal-xl { width: 660px; }
@@ -239,6 +239,7 @@
 
   /* Absence date inputs (native pickers) */
   .date-pick-row { display: flex; gap: 12px; margin-bottom: 14px; }
+  .date-pick-row > * { min-width: 0; }   /* a date input's own width is wider than half a small phone */
   .date-pick-col { flex: 1; }
   .date-pick-col label { margin-bottom: 6px; display: block; }
   .date-input {
@@ -290,6 +291,9 @@
     border-radius: 4px; padding: 3px 6px; margin: 0 3px; cursor: pointer;
   }
   .rp-pop.rp-single .rp-month { min-width: 262px; }
+  /* Inside a modal the modal's own full-width field rule stretched these under
+     the month arrows. */
+  .rp-pop .rp-title select.rp-sel { width: auto; margin: 0 3px; padding: 3px 6px; font-size: 1em; }
   .rp-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
   .rp-dow { text-align: center; color: var(--cp-muted); padding: 4px 0 8px; font-weight: 500; }
   .rp-d {
@@ -300,7 +304,8 @@
   .rp-d.empty { cursor: default; }
   .rp-d:not(.empty):not(.sel):hover { background: var(--cp-hover, rgba(20,107,197,0.10)); border-radius: 4px; }
   .rp-d.in { background: color-mix(in srgb, var(--cp-accent) 14%, transparent); }
-  .rp-d.sel { background: var(--cp-accent); color: #fff; border-radius: 4px; font-weight: 600; }
+  .rp-d:focus-visible { outline-offset: -2px; }
+  .rp-d.sel { background: var(--cp-accent); color: var(--cp-accent-text); border-radius: 4px; font-weight: 600; }
   .rp-d.today:not(.sel) { font-weight: 700; text-decoration: underline; }
   .rp-nav {
     position: absolute; top: 14px; width: 32px; height: 32px;
@@ -313,13 +318,14 @@
   .rp-nav.next { right: 12px; }
   .rp-foot {
     display: flex; justify-content: flex-end; align-items: center; gap: 18px;
-    margin: 14px -20px 0; padding: 12px 20px;
+    margin: 14px -20px 0; padding: 12px 20px; flex-wrap: wrap;
     border-top: 1px solid var(--cp-border);
   }
   .rp-reset { border: 0; background: none; color: var(--cp-accent); font: inherit; cursor: pointer; }
   .rp-reset:hover { text-decoration: underline; }
+  .rp-hint { margin-right: auto; color: var(--cp-text); font-weight: 600; }
   .rp-done {
-    border: 1px solid var(--cp-accent); background: var(--cp-accent); color: #fff;
+    border: 1px solid var(--cp-accent); background: var(--cp-accent); color: var(--cp-accent-text);
     font: inherit; font-weight: 600; padding: 9px 26px;
     border-radius: var(--cp-radius); cursor: pointer;
   }
@@ -341,6 +347,10 @@
   }
   .rp-sheet .rp-month { min-width: 0; }
   .rp-sheet .rp-foot { margin: 12px -16px 0; flex-shrink: 0; }
+  .rp-sheet .rp-hint { flex-basis: 100%; }
+  .rp-sheet .rp-nav { top: 6px; width: 44px; height: 44px; }
+  .rp-sheet .rp-d { height: 40px; }
+  .rp-sheet .rp-reset, .rp-sheet .rp-done, .rp-sheet .rp-sel { min-height: 44px; }
 
   /* ─── Login screen ─── */
   #loginScreen {
@@ -844,10 +854,14 @@
   select:focus-visible,
   textarea:focus-visible,
   .date-display:focus-visible,
-  .platoon-card:focus-visible {
-    outline: 3px solid var(--cp-focus-ring);
+  .platoon-card:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--cp-accent);
     outline-offset: 2px;
   }
+  /* Lighter than a typed value, still readable (4.5:1). */
+  ::placeholder { color: var(--cp-muted); opacity: 1; }
 
   .controls {
     justify-content: flex-start;
@@ -962,6 +976,27 @@
     color: var(--theme_text);
     font-size: 1.25em;
     font-weight: 650;
+  }
+  /* Every action in a modal on a phone is a thumb target, and its fields are
+     16px: iOS zooms the page in on anything smaller and leaves it there. A
+     keyboard covers the bottom of a sheet, so --kb (syncKeyboardInset) lifts it. */
+  @media (max-width: 900px) {
+    .modal input, .modal select, .modal textarea, .report-box textarea { font-size: 16px; }
+    .status-toggle, .modal .btn-small, .report-box button { min-height: 44px; }
+    html.kb-open .modal-overlay.active, html.kb-open .report-overlay.active { padding-bottom: var(--kb); }
+    html.kb-open .modal, html.kb-open .report-box { max-height: calc(100svh - 20px - var(--kb)); }
+  }
+  .modal, .report-box { overscroll-behavior: contain; }
+  /* A phone sheet's button bar sticks to the very bottom edge, over the sheet's
+     own padding: a field scrolled past it used to show underneath. The padding
+     includes the home indicator's strip. */
+  @media (max-width: 480px) {
+    .modal-overlay .modal, .report-overlay .report-box {
+      --sheet-pad: calc(18px + env(safe-area-inset-bottom)); padding-bottom: var(--sheet-pad);
+    }
+    .modal-overlay .modal > .modal-buttons:last-child {
+      bottom: calc(-1 * var(--sheet-pad)); margin-bottom: calc(-1 * var(--sheet-pad)); padding-bottom: var(--sheet-pad);
+    }
   }
   .modal label,
   .login-card label,
@@ -1483,7 +1518,7 @@
     border-color: var(--theme_action);
     box-shadow: 0 0 0 3px rgba(27,97,201,0.12);
   }
-  .search-input::placeholder { color: var(--theme_text-weak); }
+  .search-input::placeholder { color: var(--cp-muted); }
   .quick-filter-wrap {
     display: flex;
     flex-wrap: wrap;
@@ -3472,7 +3507,7 @@
 
   /* ─── Accountability dashboard: aliases onto the command-post tokens.
      Dark mode flips automatically via the --cp-* overrides on body.dark-mode. ─── */
-  .dash-layout {
+  .dash-layout, .modal-overlay, .report-overlay {
     --dash-bg: var(--cp-bg);
     --dash-card: var(--cp-surface);
     --dash-border: var(--cp-border);
@@ -3914,8 +3949,30 @@
   .app-toast {
     position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
     padding: 10px 18px; border-radius: var(--cp-radius-lg); font-size: 0.9em;
-    z-index: 9999; max-width: 90vw; text-align: center; border: 1px solid transparent;
-    box-shadow: var(--cp-shadow-lg);
+    z-index: 9999; width: max-content; max-width: min(90vw, 34em); box-sizing: border-box;
+    text-align: left; border: 1px solid transparent; box-shadow: var(--cp-shadow-lg);
+    display: flex; align-items: center; gap: 10px;
+    /* A tap meant for what is under it goes through; only its button takes one. */
+    pointer-events: none;
+  }
+  /* Not by colour alone. */
+  .app-toast::before { font-weight: 700; }
+  .app-toast-error::before { content: '!'; flex: none; width: 1.4em; height: 1.4em; line-height: 1.4em; text-align: center; border-radius: 50%; border: 2px solid currentColor; }
+  .app-toast-success::before { content: '\2713'; }
+  .app-toast-action {
+    pointer-events: auto; flex: none; min-height: 44px; margin: -6px -10px -6px 0; padding: 0 12px;
+    border: none; border-radius: var(--cp-radius); background: none; color: inherit;
+    font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer;
+  }
+  .app-toast-action:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+  /* A phone's bottom edge is the navigation, or a sheet's own buttons. */
+  @media (max-width: 900px) {
+    body.dash-active .app-toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+    body.soldier-active .app-toast { bottom: calc(136px + env(safe-area-inset-bottom)); }
+    body.formation-active .app-toast,
+    body:has(.modal-overlay.active, .report-overlay.active, .more-sheet.open) .app-toast {
+      bottom: auto; top: calc(12px + env(safe-area-inset-top));
+    }
   }
   .app-toast-error   { background: var(--cp-st-ftr-bg); color: var(--cp-st-ftr); }
   .app-toast-success { background: var(--cp-st-present); color: var(--cp-surface); }
@@ -4449,8 +4506,12 @@
      confirmDialog() below; nothing calls the browser's native confirm().
      Outside #platoonScreen: /admin and the home screen ask through it too,
      and inside a hidden screen it opened where nobody could see it. -->
+<!-- showToast()'s live regions. In the page from the start: a region added
+     together with its message is not read out. -->
+<div id="toastPolite" role="status"></div>
+<div id="toastUrgent" role="alert"></div>
 <div class="modal-overlay" id="confirmModal">
-  <div class="modal" role="dialog" aria-modal="true">
+  <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmBody">
     <h2 id="confirmTitle">Are you sure?</h2>
     <div id="confirmBody"></div>
     <div class="modal-buttons">
@@ -4895,7 +4956,7 @@
 
 <!-- History View Modal -->
 <div class="report-overlay" id="historyViewModal">
-  <div class="report-box">
+  <div class="report-box" role="dialog" aria-modal="true">
     <h2 id="historyViewTitle">Report</h2>
     <div class="report-text" id="historyViewText"></div>
     <div class="report-buttons">
@@ -5346,9 +5407,29 @@ const API = '/api';
 // handles it itself (full accountability's check_open / check_closed), instead
 // of a toast. quiet: a failure is null with no toast and no resync, for a read
 // that only decorates a page (the roster's "check in progress" banner).
-async function api(method, path, body, { conflict = false, quiet = false } = {}) {
+// missing: a 404 comes back as { status: 404 }, for a caller that tells "it was
+// deleted" from "it did not load".
+const API_NO_READ = 'Could not load data. Check your connection and try again.';
+const API_NO_WRITE = 'Connection problem: your change may not be saved. Check it, then try again.';
+// One bar of signal can hold a request open for ever, with the button that sent
+// it disabled. Longer than the server's own 30 s limit, so a slow answer it did
+// send is not thrown away.
+const API_TIMEOUT_MS = 45000;
+function apiDeadline() {
+  const abort = new AbortController();
+  setTimeout(() => abort.abort(), API_TIMEOUT_MS);   // aborting an answered request does nothing
+  return abort.signal;
+}
+// The server's bare words for a refusal, as a leader would need to hear them.
+const API_PLAIN = {
+  'Forbidden': 'You do not have access to do that.',
+  'Not found': 'That is no longer there. It may have been removed.',
+};
+
+async function api(method, path, body, { conflict = false, quiet = false, missing = false } = {}) {
   const opts = { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
+  opts.signal = apiDeadline();
   let res;
   try {
     res = await fetch(API + path, opts);
@@ -5360,7 +5441,7 @@ async function api(method, path, body, { conflict = false, quiet = false } = {})
     if (res.status === 401 && await refreshClerkSession()) res = await fetch(API + path, opts);
   } catch (e) {
     if (quiet) return null;
-    apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
+    apiError(method === 'GET' ? API_NO_READ : API_NO_WRITE, method);
     return null;
   }
   if (res.status === 401) { showLoginScreen(); return null; }
@@ -5375,12 +5456,13 @@ async function api(method, path, body, { conflict = false, quiet = false } = {})
     return null;
   }
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
+    let msg = res.status >= 500 ? `The server had a problem (${res.status}). Try again in a moment.` : `Request failed (${res.status})`;
     try {
       const j = await res.json();
       if (j && j.code === 'account_inactive') { showInactiveAccountScreen(); return null; }
       if (conflict && res.status === 409 && j && typeof j === 'object') return Object.assign({}, j, { status: 409 });
-      if (j && j.error) msg = j.error;
+      if (missing && res.status === 404) return { status: 404 };
+      if (j && j.error) msg = API_PLAIN[j.error] || j.error;
     } catch (e) {}
     if (quiet) return null;
     apiError(msg, method);
@@ -5390,7 +5472,8 @@ async function api(method, path, body, { conflict = false, quiet = false } = {})
   // it as the connection failure it is, not as an uncaught SyntaxError.
   let data;
   try { data = await res.json(); } catch (e) {
-    apiError(method === 'GET' ? 'Could not load data. Check your connection and try again.' : 'Network error — change may not be saved.', method);
+    if (quiet) return null;
+    apiError(method === 'GET' ? API_NO_READ : API_NO_WRITE, method);
     return null;
   }
   if (path === '/me' && data && data.is_active === false) { showInactiveAccountScreen(); return null; }
@@ -5426,28 +5509,56 @@ createRootUnit = singleFlight(createRootUnit);
 extendTrial = singleFlight(extendTrial);
 startCheckout = singleFlight(startCheckout);
 startFormation = singleFlight(startFormation);
+confirmImport = singleFlight(confirmImport);
+confirmReset = singleFlight(confirmReset);
+importBackup = singleFlight(importBackup);
+saveListEdit = singleFlight(saveListEdit);
+addTdyListItem = singleFlight(addTdyListItem);
+fullAccBulkFormation = singleFlight(fullAccBulkFormation);
+fullAccClose = singleFlight(fullAccClose);
+fullAccDelete = singleFlight(fullAccDelete);
 
 let _toastTimer = null;
-// type is 'error' (the default: api() failures), 'success' or 'info'.
-function showToast(msg, type = 'error') {
+// type is 'error' (the default: api() failures), 'success' or 'info'. action:
+// { label, run }, one button, for an Undo; the toast then stays long enough to use it.
+function showToast(msg, type = 'error', action = null) {
   let el = document.getElementById('apiToast');
   if (!el) {
     el = document.createElement('div');
     el.id = 'apiToast';
-    document.body.appendChild(el);
   }
-  el.className = `app-toast app-toast-${['success', 'info'].includes(type) ? type : 'error'}`;
-  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  const kind = ['success', 'info'].includes(type) ? type : 'error';
+  el.className = `app-toast app-toast-${kind}`;
   el.textContent = msg;
-  el.style.display = 'block';
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'app-toast-action';
+    btn.textContent = action.label;
+    btn.onclick = () => { hideToast(); action.run(); };
+    el.appendChild(btn);
+  }
+  el.style.display = 'flex';
+  document.getElementById(kind === 'error' ? 'toastUrgent' : 'toastPolite').appendChild(el);
   clearTimeout(_toastTimer);
-  // Five seconds, or long enough to read a longer reason.
-  _toastTimer = setTimeout(() => { el.style.display = 'none'; }, Math.max(5000, String(msg).length * 60));
+  // Five seconds, or long enough to read a longer reason; an error or an Undo longer.
+  _toastTimer = setTimeout(hideToast, Math.max(kind === 'error' || action ? 9000 : 5000, String(msg).length * 60));
+}
+function hideToast() {
+  const el = document.getElementById('apiToast');
+  if (el) el.style.display = 'none';
+}
+// Leaving the page its Undo belongs to.
+function hideToastAction() {
+  if (document.querySelector('#apiToast .app-toast-action')) hideToast();
 }
 
 let _resyncing = false;
 let lastApiError = '';   // for a bulk save, whose own summary replaces the toast
 function apiError(msg, method) {
+  // The reload below fails too when the connection is what broke. Its "could not
+  // load" must not replace "your change may not be saved" before it is read.
+  if (_resyncing && method === 'GET') return;
   lastApiError = msg;
   showToast(msg);
   // A failed write leaves optimistic local state out of sync — re-pull server
@@ -8457,6 +8568,7 @@ let confirmDismissValue = false;
 // button's false unless the caller's Cancel is itself an action (the report's
 // "Go mark them"), when dismissing has to mean "neither".
 function confirmDialog(title, body = '', okLabel = 'Confirm', { html = false, cancelLabel = 'Cancel', dismissValue = false, danger = true } = {}) {
+  if (confirmResolve) dismissConfirm();   // a second question answers the first as dismissed
   confirmDismissValue = dismissValue;
   document.getElementById('confirmCancelBtn').textContent = cancelLabel;
   document.getElementById('confirmTitle').textContent = title;
@@ -9843,7 +9955,7 @@ function rpOpen(event, fromId, toId, which) {
   const anchor = input.closest('.date-pick-row') || input;
   const start = rpParse(fromEl.value) || appDate();
   rp = {
-    fromEl, toEl, single, anchor,
+    fromEl, toEl, single, anchor, input,
     view: new Date(start.getFullYear(), start.getMonth(), 1),
     next: !single && which === 'to' && fromEl.value ? 'to' : 'from',
     pop: document.createElement('div')
@@ -9856,8 +9968,11 @@ function rpOpen(event, fromId, toId, which) {
   rp.pop.addEventListener('change', rpOnChange);
   // Keep a dialog's picker in its focus/inert boundary.
   const host = topModal();
-  const dialog = host && (host.querySelector('[role="dialog"]') || host);
+  const dialog = host && (host.querySelector(DIALOG_BOX) || host);
   (dialog || document.body).appendChild(rp.pop);
+  rp.pop.addEventListener('keydown', rpOnKey);
+  rp.pop.setAttribute('role', 'group');
+  rp.pop.setAttribute('aria-label', single ? 'Choose a date' : 'Choose the first and last day');
   rpRender();
   document.addEventListener('mousedown', rpOutside, true);
   document.addEventListener('scroll', rpScroll, true);
@@ -9871,8 +9986,10 @@ function rpScroll(e) {
 
 function rpClose() {
   if (!rp) return;
+  const back = rp.pop.contains(document.activeElement) && !RP_TOUCH ? rp.input : null;
   rp.pop.remove();
   rp = null;
+  if (back && back.isConnected) back.focus({ preventScroll: true });
   document.removeEventListener('mousedown', rpOutside, true);
   document.removeEventListener('scroll', rpScroll, true);
   window.removeEventListener('resize', rpClose);
@@ -9896,8 +10013,8 @@ function rpTitleHTML(view) {
   // data-sel, NOT data-act: rpOnClick() matches [data-act] and would have
   // treated a click on the year as a click on a day, set the date to
   // undefined and closed the picker.
-  return `<select class="rp-sel" data-sel="month">${months}</select>` +
-         `<select class="rp-sel" data-sel="year">${years}</select>`;
+  return `<select class="rp-sel" data-sel="month" aria-label="Month">${months}</select>` +
+         `<select class="rp-sel" data-sel="year" aria-label="Year">${years}</select>`;
 }
 
 function rpMonthHTML(base, offset) {
@@ -9907,12 +10024,15 @@ function rpMonthHTML(base, offset) {
   const cells = [];
   for (let i = 0; i < view.getDay(); i++) cells.push('<div class="rp-d empty"></div>');
   for (let d = 1; d <= days; d++) {
-    const iso = rpISO(new Date(view.getFullYear(), view.getMonth(), d));
+    const day = new Date(view.getFullYear(), view.getMonth(), d);
+    const iso = rpISO(day);
     const cls = ['rp-d'];
     if (iso === from || iso === to) cls.push('sel');
     else if (from && to && iso > from && iso < to) cls.push('in');
     if (iso === today) cls.push('today');
-    cells.push(`<button type="button" class="${cls.join(' ')}" data-d="${iso}">${d}</button>`);
+    const picked = iso === from || iso === to;
+    cells.push(`<button type="button" class="${cls.join(' ')}" data-d="${iso}" aria-pressed="${picked}"`
+      + ` aria-label="${RP_DOW[day.getDay()]} ${d} ${RP_MON[view.getMonth()]} ${view.getFullYear()}${iso === today ? ', today' : ''}">${d}</button>`);
   }
   return `<div class="rp-month">
     <div class="rp-title">${rpTitleHTML(view)}</div>
@@ -9924,16 +10044,61 @@ function rpMonthHTML(base, offset) {
 }
 
 function rpRender() {
+  // Redrawn on every click: keep a keyboard user on the control they used.
+  const a = rp.pop.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const was = a && ['act', 'sel', 'd'].filter(k => a[k]).map(k => `[data-${k}="${a[k]}"]`)[0];
+  // Two fields share the calendar, so say which one the next tap fills.
+  const hint = rp.single ? '' : `<span class="rp-hint" role="status">${
+    rp.next === 'to' ? 'Now pick the last day' : rp.fromEl.value && rp.toEl.value ? 'Dates picked' : 'Pick the first day'}</span>`;
   rp.pop.innerHTML = `
     <button type="button" class="rp-nav prev" data-act="prev" aria-label="Previous month">&#8249;</button>
     <button type="button" class="rp-nav next" data-act="next" aria-label="Next month">&#8250;</button>
     <div class="rp-months">${rpMonthHTML(rp.view, 0)}${rp.single ? '' : rpMonthHTML(rp.view, 1)}</div>
-    <div class="rp-foot">
-      <button type="button" class="rp-reset" data-act="reset">${rp.single ? 'Clear Date' : 'Reset Dates'}</button>
+    <div class="rp-foot">${hint}
+      <button type="button" class="rp-reset" data-act="reset">${rp.single ? 'Clear date' : 'Clear dates'}</button>
       <button type="button" class="rp-done" data-act="done">Done</button>
     </div>`;
   rpPosition();
+  const keep = was && rp.pop.querySelector(was);
+  if (keep) keep.focus({ preventScroll: true });
 }
+
+// The keyboard's way in (Space, F4 or Alt+Down on the field) and around: arrows
+// by day and week, Page Up/Down by month, Enter picks, Escape closes. Typing
+// the date into the field still works as before.
+function rpFocusDay(iso) {
+  const d = rpParse(iso);
+  const shown = (d.getFullYear() - rp.view.getFullYear()) * 12 + d.getMonth() - rp.view.getMonth();
+  if (shown < 0 || shown > (rp.single ? 0 : 1)) {
+    rp.view = new Date(d.getFullYear(), d.getMonth(), 1);
+    rpRender();
+  }
+  const btn = rp.pop.querySelector(`[data-d="${iso}"]`);
+  if (btn) btn.focus({ preventScroll: true });
+}
+function rpOnKey(e) {
+  const iso = e.target.dataset && e.target.dataset.d;
+  if (!iso) return;
+  const d = rpParse(iso);
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (step) d.setDate(d.getDate() + step);
+  else if (e.key === 'PageUp' || e.key === 'PageDown') {
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + (e.key === 'PageUp' ? -1 : 1));
+    d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  } else return;
+  e.preventDefault();
+  rpFocusDay(rpISO(d));
+}
+document.addEventListener('keydown', e => {
+  const f = e.target;
+  if (!f.classList || !f.classList.contains('rp-field') || f.disabled) return;
+  if (e.key !== ' ' && e.key !== 'F4' && !(e.altKey && e.key === 'ArrowDown')) return;
+  e.preventDefault();
+  f.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  if (rp) rpFocusDay(rpParse(f.value) ? f.value : getTodayStr());
+}, true);
 
 function rpPosition() {
   if (RP_TOUCH) return; // sheet is positioned by CSS
@@ -11196,13 +11361,11 @@ function fallbackCopy(text, btn, idleLabel = 'Copy to Clipboard') {
   ta.style.left = '-9999px';
   document.body.appendChild(ta);
   ta.select();
-  try {
-    document.execCommand('copy');
-    btn.textContent = 'Copied!';
-  } catch (e) {
-    btn.textContent = 'Select All + Ctrl-C';
-  }
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch (e) {}
   document.body.removeChild(ta);
+  if (copied) btn.textContent = 'Copied!';
+  else showToast('Could not copy. Select the text and copy it yourself.');
   setTimeout(() => btn.textContent = idleLabel, 1500);
 }
 function closeReport() { document.getElementById('reportModal').classList.remove('active'); }
@@ -12504,15 +12667,7 @@ function closeAdmin() {
 }
 
 // ─── Event Listeners ───
-document.getElementById('addModal').addEventListener('click', function(e) { if (e.target === this) closeAddModal(); });
-document.getElementById('importModal').addEventListener('click', function(e) { if (e.target === this) closeImportModal(); });
-document.getElementById('quickAddModal').addEventListener('click', function(e) { if (e.target === this) closeQuickAdd(); });
-document.getElementById('rotationModal').addEventListener('click', function(e) { if (e.target === this) closeRotationModal(); });
-document.getElementById('tdyLeaveModal').addEventListener('click', function(e) { if (e.target === this) closeTdyLeaveModal(); });
-document.getElementById('reportModal').addEventListener('click', function(e) { if (e.target === this) closeReport(); });
 document.getElementById('addFirst').addEventListener('keydown', function(e) { if (e.key === 'Enter') savePerson(); });
-document.getElementById('listEditModal').addEventListener('click', function(e) { if (e.target === this) closeListEdit(); });
-document.getElementById('confirmModal').addEventListener('click', function(e) { if (e.target === this) dismissConfirm(); });
 
 // ─── Modals: one Escape, focus in and back ───
 // Every modal opens and closes by toggling .active, each from its own code, so
@@ -12533,6 +12688,7 @@ const MODAL_CLOSERS = {
   sessionWarnModal: () => extendSession(), reportModal: () => closeReport(),
 };
 const MODAL_SELECTOR = '.modal-overlay, .report-overlay';
+const DIALOG_BOX = '[role="dialog"], [role="alertdialog"]';
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function topModal() {
@@ -12556,10 +12712,47 @@ function closeTopModal() {
   if (!m) return false;
   if (m.id === 'moreSheet') { closeMoreSheet(); return true; }
   if (m.id === 'formationOverlay') { exitFormation(); return true; }
-  const close = MODAL_CLOSERS[m.id];
-  if (close) close(); else m.classList.remove('active');
+  dismissModal(m);
   return true;
 }
+
+// Escape or a tap outside, neither of which is a decision to throw work away:
+// a modal with something typed in it asks first. Its own Cancel does not.
+const modalTouched = new WeakSet();
+['input', 'change'].forEach(type => document.addEventListener(type, e => {
+  const m = e.target.closest && e.target.closest(MODAL_SELECTOR);
+  if (m) modalTouched.add(m);
+}));
+async function dismissModal(m) {
+  const typed = [...m.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), textarea')]
+    .some(f => f.getClientRects().length && !f.readOnly && f.value.trim());
+  if (m.id !== 'confirmModal' && modalTouched.has(m) && typed
+      && !await confirmDialog('Discard what you entered?', 'It has not been saved.', 'Discard', { cancelLabel: 'Keep editing' })) return;
+  if (!m.classList.contains('active')) return;
+  const close = MODAL_CLOSERS[m.id];
+  if (close) close(); else m.classList.remove('active');
+}
+
+// A tap on the backdrop. Only one that also began there: selecting text in a
+// field and letting go outside the box is not a tap outside. Never the session
+// warning, which would be answered by a stray tap.
+let _pressedOn = null;
+document.addEventListener('pointerdown', e => { _pressedOn = e.target; }, true);
+document.addEventListener('click', e => {
+  const m = e.target;
+  if (!m.matches || !m.matches(MODAL_SELECTOR) || !m.classList.contains('active') || m.id === 'sessionWarnModal') return;
+  if (_pressedOn && _pressedOn !== m) return;
+  dismissModal(m);
+});
+
+// How much of the page an on-screen keyboard covers, for the modal rules above.
+function syncKeyboardInset() {
+  const v = window.visualViewport;
+  const covered = v && v.scale < 1.05 ? Math.round(window.innerHeight - v.height - v.offsetTop) : 0;
+  document.documentElement.classList.toggle('kb-open', covered > 80);
+  document.documentElement.style.setProperty('--kb', `${Math.max(0, covered)}px`);
+}
+if (window.visualViewport) ['resize', 'scroll'].forEach(t => window.visualViewport.addEventListener(t, syncKeyboardInset));
 
 const _modalOpener = new Map();
 let isolatedModal = null;
@@ -12578,12 +12771,12 @@ function syncModalIsolation() {
   // Inert the siblings along the path to body, including nested page shells.
   for (let branch = modal; branch && branch !== document.body; branch = branch.parentElement) {
     for (const sibling of branch.parentElement.children) {
-      if (sibling === branch || sibling.id === 'apiToast' || (modal === sheet && sibling.id === 'moreSheetScrim') || /^(SCRIPT|STYLE)$/.test(sibling.tagName)) continue;
+      if (sibling === branch || /^toast(Polite|Urgent)$/.test(sibling.id) || (modal === sheet && sibling.id === 'moreSheetScrim') || /^(SCRIPT|STYLE)$/.test(sibling.tagName)) continue;
       modalInertChanges.set(sibling, sibling.inert);
       sibling.inert = true;
     }
   }
-  const box = modal.querySelector('[role="dialog"]') || modal;
+  const box = modal.querySelector(DIALOG_BOX) || modal;
   const heading = box.querySelector('h2, h3');
   if (heading && !box.hasAttribute('aria-label') && !box.hasAttribute('aria-labelledby')) {
     if (!heading.id) heading.id = modal.id + 'Heading';
@@ -12596,6 +12789,8 @@ function syncModalIsolation() {
 }
 
 document.addEventListener('keydown', e => {
+  // A held Enter repeats: it opened a confirm and then answered it.
+  if (e.key === 'Enter' && e.repeat && e.target.tagName === 'BUTTON') { e.preventDefault(); return; }
   if (e.key !== 'Tab') return;
   const modal = topModal();
   if (!modal) return;
@@ -12618,13 +12813,14 @@ new MutationObserver(records => {
     const was = (r.oldValue || '').split(/\s+/).includes('active');
     if (open === was) continue;
     if (open) {
+      modalTouched.delete(m);
       _modalOpener.set(m, m.contains(document.activeElement) ? _prevFocus : document.activeElement);
       // An open function that already focused a field (savePerson's name box,
       // the confirm OK button) keeps it; otherwise the dialog box itself takes
       // focus. Not its first control: in the status modal that was TDY, and a
       // focus ring on it on a phone read as "TDY is already picked".
       if (m === topModal() && !m.contains(document.activeElement)) {
-        const box = m.querySelector('[role="dialog"]') || m;
+        const box = m.querySelector(DIALOG_BOX) || m;
         if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '-1');
         box.focus({ preventScroll: true });
       }
