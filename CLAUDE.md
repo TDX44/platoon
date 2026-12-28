@@ -566,9 +566,12 @@ daily status**. Spec: `docs/superpowers/specs/2026-12-27-full-accountability-des
 `counts()` and `report_text()` — the report is built **server-side** and sent
 to both the web and iOS apps, so neither re-implements it. Routes are
 `/api/checks` (`GET ?unit=`, `POST`), `/api/checks/<id>` (`GET`, `DELETE`),
-`.../marks` and `.../close`. One open check covers any soldier (409
-`check_open` on the unit, an ancestor or a descendant; per-root advisory lock
-plus a partial unique index). A check is visible to anyone whose subtree holds
+`.../marks` and `.../close`. One open check per unit (409
+`check_open`; per-root advisory lock plus a partial unique index), but a
+platoon may run its own inside the company's: a mark on either is written to
+every open check covering that soldier, as far as
+`full_accountability.carries()` lets it, and `GET /api/checks` puts the unit's
+own check first (`scope`: `own`, `above`, `below`). A check is visible to anyone whose subtree holds
 its unit **and to anyone below it** — a squad leader works the company's check
 but gets only their own entries (`partial`), with check-wide counts, and a
 report headed as their own unit ("part of the X check"). A mark may carry

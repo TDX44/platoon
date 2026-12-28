@@ -120,6 +120,26 @@ def status_context(e):
     return ' | '.join(parts)
 
 
+def carries(before, other, result):
+    """Whether a new mark also answers for the same soldier on another open
+    check that covers them (a platoon's inside the company's).
+
+    before   the soldier's entry on the check being marked, as it was
+    other    their entry on the other check
+    result   the new mark's result
+
+    An entry still holding the same mark follows it, so an Undo or a correction
+    reaches both. Otherwise only news travels: a first answer, someone reached
+    after all, or someone who turns out to need help. A different "Needs help"
+    on the other check is never replaced, nor a different mark cleared."""
+    mark = ('result', 'method', 'note', 'marked_by', 'marked_at')
+    if all((before.get(k) or '') == (other.get(k) or '') for k in mark):
+        return True
+    return result in {'pending': ('accounted', 'help', 'unreached'),
+                      'unreached': ('accounted', 'help'),
+                      'accounted': ('help',)}.get(other['result'], ())
+
+
 def _name(e):
     first = e.get('first') or ''
     return f'{(e.get("rank") or "").ljust(5)} {e.get("last") or ""}{", " + first if first else ""}'

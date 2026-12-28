@@ -37,11 +37,19 @@ status only to show context ("Leave · to 3JAN · Dallas").
 
 ## Rules
 
-- **One open check covers any soldier.** Starting a check on unit U is a 409
-  `check_open` (with the existing check's summary) if an open check exists on
-  U, any ancestor of U, or any descendant of U. Serialised per root with
-  `pg_advisory_xact_lock(CHECK_LOCK_KEY, root_id)`, backed by a partial unique
-  index on `(unit_id) WHERE closed_at = ''`.
+- **One open check per unit** (owner ruling 2026-12-28; it used to be one per
+  soldier). Starting a second on unit U is a 409 `check_open` with the existing
+  check's summary, but a platoon may run its own inside the company's, with its
+  own count and report. It starts with everyone pending. Serialised per root
+  with `pg_advisory_xact_lock(CHECK_LOCK_KEY, root_id)`, backed by a partial
+  unique index on `(unit_id) WHERE closed_at = ''`.
+- **Marks carry between open checks that cover the same soldier**, in either
+  direction (`full_accountability.carries()`), so nobody is marked twice. A
+  mark both checks share follows any change to it, an Undo included. Otherwise
+  only news travels: a first answer, someone reached after all, someone who
+  needs help after all. A different "Needs help" is never replaced, nor a
+  different mark cleared. Marks made before a check was started are not copied
+  into it. Closing or deleting one check leaves the others as they are.
 - **Who sees a check:** anyone whose subtree contains the check's unit, *and*
   anyone below it (a squad leader works the company's check). A viewer below
   the check's unit gets only the entries inside their own subtree; the
@@ -108,7 +116,8 @@ All under `attached_required`, JSON, audited with `log_action()`.
 
 ### `GET /api/checks?unit=<id>`
 The checks relevant to the viewed unit: `open` — open checks on the unit, an
-ancestor, or a descendant; `history` — the 30 most recent closed checks on
+ancestor, or a descendant, its own first, then above (nearest first), then
+below, each with `scope`: `own`, `above` or `below`; `history` — the 30 most recent closed checks on
 the unit or a descendant (and on an ancestor, for a viewer below it).
 ```json
 {"open": [Summary], "history": [Summary]}
@@ -126,7 +135,7 @@ the unit or a descendant (and on an ancestor, for a viewer below it).
 
 ### `POST /api/checks` `{unit_id, title?}`
 Starts a check. 201 `{check: Summary}`. 409 `{error: 'check_open', check:
-Summary}` when one already covers it. `unit_id` through `_unit_gate()` (404 /
+Summary}` when this unit already has one open. `unit_id` through `_unit_gate()` (404 /
 403). Audit `CHECK_START`.
 
 ### `GET /api/checks/<id>`
@@ -134,6 +143,8 @@ Summary}` when one already covers it. `unit_id` through `_unit_gate()` (404 /
 {"check": Summary,
  "entries": [Entry],          // only those inside the caller's subtree
  "partial": false,            // true when entries are a subset of the check
+ "also_open": [{"id": 9, "unit_id": 5, "unit_name": "1st PLT", "title": ""}],
+                              // other open checks these soldiers are on, that the caller can see
  "report": "FULL ACCOUNTABILITY\n..."}
 ```
 `Entry`:
@@ -215,7 +226,10 @@ directory page pattern). Entry points: the sidebar nav, the Accountability
 "More" menu, the home status card, and a banner on the roster while an open
 check covers the viewed unit ("Full accountability in progress — 82 of 120.
 Continue"). With no open check: an explanation, a "Start full
-accountability" button (optional title) and the history list. With one open:
+accountability" button (optional title) and the history list. The page opens
+straight on the unit's own check, or the nearest one above it; one that is only
+below it is listed, with Start still offered. A check seen from a unit below it
+links to that unit's own check, or to starting it. With one open:
 progress (bar, counts), filter chips (To do = pending + not reached, Needs
 help, Accounted, All), search, rows grouped by sub-unit in tree order, rank
 sort within. Each row: rank last, first; sub-unit; the status context; a

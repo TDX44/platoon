@@ -4897,9 +4897,25 @@ def _check_row(conn, check_id, lock=''):
         'SELECT c.*, u.name AS unit_name FROM accountability_checks c '
         'JOIN units u ON u.id = c.unit_id WHERE c.id = %s' + (f' FOR {lock} OF c' if lock else ''),
         (check_id,)).fetchone()
-    if not row or not (can_access(row['unit_id']) or row['unit_id'] in _my_ancestors()):
-        return None
-    return row
+    return row if row and _sees_check(row['unit_id']) else None
+
+
+def _sees_check(unit_id):
+    return can_access(unit_id) or unit_id in _my_ancestors()
+
+
+def _open_checks_around(conn, unit_id, lock=''):
+    """[(open check, scope)] on this unit ('own'), above it ('above', nearest
+    first) and below it ('below'). A platoon may run its own check inside the
+    company's, so a unit can have several: the first is the one that is its."""
+    above = ancestor_ids(conn, unit_id)
+    rows = conn.execute(
+        'SELECT c.*, u.name AS unit_name FROM accountability_checks c JOIN units u ON u.id = c.unit_id '
+        "WHERE c.unit_id = ANY(%s) AND c.closed_at = '' ORDER BY c.id" + (f' FOR {lock} OF c' if lock else ''),
+        (list(subtree_ids(conn, unit_id)) + above,)).fetchall()
+    near = {uid: i for i, uid in enumerate([unit_id] + above)}
+    rows.sort(key=lambda r: (near.get(r['unit_id'], len(near)), r['id']))
+    return [(r, 'own' if r['unit_id'] == unit_id else 'above' if r['unit_id'] in near else 'below') for r in rows]
 
 
 def _check_counts(conn, check_ids):
@@ -4932,7 +4948,7 @@ def _summaries(conn, rows):
     return [_check_summary(r, counts[r['id']]) for r in rows]
 
 
-def _sync_check(conn, check):
+def _sync_check(conn, check, only=None):
     """Bring an open check's snapshot up to date with the roster: a pending
     entry for anyone now in the subtree who has none, a fresh rank/name/unit/
     status on everyone still in it, and unmarked entries of people who left
@@ -4942,8 +4958,12 @@ def _sync_check(conn, check):
     open, so a close cannot slip in between. Only rows that are new or have
     changed are written, in person-id order: an upsert locks every row it
     meets even when its WHERE then skips it, and taking every entry's lock on
-    every poll both serialised all readers and deadlocked against marks."""
-    _reconcile_absences(conn, app_today())
+    every poll both serialised all readers and deadlocked against marks.
+
+    only: just these people, who are about to be marked on it from another
+    check; nobody is dropped."""
+    if only is None:
+        _reconcile_absences(conn, app_today())
     ids = list(subtree_ids(conn, check['unit_id']))
     snap = ', '.join(f'{c} = EXCLUDED.{c}' for c in _ENTRY_SNAPSHOT)
     live = ("p.unit_id, COALESCE(p.rank, ''), COALESCE(p.last, ''), COALESCE(p.first, ''), "
@@ -4954,11 +4974,14 @@ def _sync_check(conn, check):
         'INSERT INTO accountability_entries '
         ' (check_id, person_id, root_id, unit_id, rank, last, first, status, from_date, to_date, detail) '
         f'SELECT %s, p.id, p.root_id, {live} FROM personnel p WHERE p.unit_id = ANY(%s) '
+        ' AND (%s::int[] IS NULL OR p.id = ANY(%s::int[])) '
         ' AND NOT EXISTS (SELECT 1 FROM accountability_entries e WHERE e.check_id = %s '
         f'  AND e.person_id = p.id AND ({stored}) IS NOT DISTINCT FROM ({live})) '
         'ORDER BY p.id '
         f'ON CONFLICT (check_id, person_id) DO UPDATE SET {snap}',
-        (check['id'], ids, check['id']))
+        (check['id'], ids, only, only, check['id']))
+    if only is not None:
+        return
     conn.execute(
         'DELETE FROM accountability_entries WHERE check_id = %s AND person_id IN ('
         " SELECT e.person_id FROM accountability_entries e WHERE e.check_id = %s AND e.result = 'pending' "
@@ -5016,8 +5039,12 @@ def _check_payload(conn, check):
     report = full_accountability.report_text(
         reported, entries, group_of, groups,
         now_label='' if not is_open else full_accountability.stamp_label(app_stamp()))
+    # The other open checks these soldiers are on too: a mark here counts there.
+    also = [c for c, _ in _open_checks_around(conn, check['unit_id'])
+            if c['id'] != check['id'] and _sees_check(c['unit_id'])] if is_open else []
     return {
         'check': _check_summary(check, full_accountability.counts(rows)),
+        'also_open': [{k: c[k] for k in ('id', 'unit_id', 'unit_name', 'title')} for c in also],
         'entries': entries,
         'partial': partial,
         'report': report,
@@ -5035,10 +5062,11 @@ def list_checks():
     relevant = list(ids | set(ancestor_ids(conn, unit_id)))
     base = ('SELECT c.*, u.name AS unit_name FROM accountability_checks c '
             'JOIN units u ON u.id = c.unit_id WHERE c.unit_id = ANY(%s) ')
-    open_rows = conn.execute(base + "AND c.closed_at = '' ORDER BY c.id", (relevant,)).fetchall()
+    around = _open_checks_around(conn, unit_id)
     closed_rows = conn.execute(base + "AND c.closed_at != '' ORDER BY c.id DESC LIMIT %s",
                                (relevant, CHECK_HISTORY_MAX)).fetchall()
-    return jsonify({'open': _summaries(conn, open_rows), 'history': _summaries(conn, closed_rows)})
+    opened = [dict(s, scope=scope) for s, (_, scope) in zip(_summaries(conn, [c for c, _ in around]), around)]
+    return jsonify({'open': opened, 'history': _summaries(conn, closed_rows)})
 
 
 @app.route('/api/checks', methods=['POST'])
@@ -5052,12 +5080,12 @@ def start_check():
     title = full_accountability.clean_title(data.get('title'))
     if title is None:
         return jsonify({'error': f'Keep the title under {full_accountability.TITLE_MAX} characters.'}), 400
-    # One open check covers any soldier: none on this unit, above it or below it.
+    # One open check per unit. A platoon may run its own inside the company's:
+    # it starts with everyone pending, and marks carry between them (mark_check).
     conn.execute('SELECT pg_advisory_xact_lock(%s, %s)', (CHECK_LOCK_KEY, _root()))
-    covering = list(subtree_ids(conn, unit_id) | set(ancestor_ids(conn, unit_id)))
     clash = conn.execute(
         'SELECT c.*, u.name AS unit_name FROM accountability_checks c JOIN units u ON u.id = c.unit_id '
-        "WHERE c.unit_id = ANY(%s) AND c.closed_at = '' ORDER BY c.id LIMIT 1", (covering,)).fetchone()
+        "WHERE c.unit_id = %s AND c.closed_at = ''", (unit_id,)).fetchone()
     if clash:
         return jsonify({'error': 'check_open', 'check': _summaries(conn, [clash])[0],
                         'message': 'A full accountability check is already open for this unit.'}), 409
@@ -5102,15 +5130,31 @@ def mark_check(check_id):
         clean.append(parsed)
     conn = get_db()
     # FOR SHARE: marks wait for a close in flight, and a close waits for them.
-    check = _check_row(conn, check_id, lock='SHARE')
+    # Every open check that could cover the same soldiers is locked with it, in
+    # id order, so two leaders marking on different ones cannot cross.
+    check = _check_row(conn, check_id)
     if not check:
         return jsonify({'error': 'Not found'}), 404
-    if check['closed_at'] != '':
+    covering = {c['id']: c for c, _ in _open_checks_around(conn, check['unit_id'], lock='SHARE')}
+    if check_id not in covering:
+        if not _check_row(conn, check_id):
+            return jsonify({'error': 'Not found'}), 404   # deleted while this waited
         return jsonify({'error': 'check_closed', 'message': 'This check is closed.'}), 409
     pids = [m[0] for m in clean]
-    found = {r['person_id']: r for r in conn.execute(
-        'SELECT person_id, unit_id, rank, last, result FROM accountability_entries '
-        'WHERE check_id = %s AND person_id = ANY(%s) ORDER BY person_id FOR UPDATE', (check_id, pids))}
+    found, elsewhere = {}, []
+    for cid in sorted(covering):
+        # Someone new to the unit may not be on the other check yet: nobody has
+        # opened it since. Without them this mark would be lost to it.
+        if cid != check_id:
+            _sync_check(conn, covering[cid], only=pids)
+        on_it = {r['person_id']: r for r in conn.execute(
+            'SELECT person_id, unit_id, rank, last, result, method, note, marked_by, marked_at '
+            'FROM accountability_entries WHERE check_id = %s AND person_id = ANY(%s) '
+            'ORDER BY person_id FOR UPDATE', (cid, pids))}
+        if cid == check_id:
+            found = on_it
+        else:
+            elsewhere.append((cid, on_it))
     if any(pid not in found for pid in pids):
         return jsonify({'error': 'Someone in this batch is not on this check.'}), 400
     if any(not can_access(found[pid]['unit_id']) for pid in pids):
@@ -5130,10 +5174,13 @@ def mark_check(check_id):
     # cannot each hold a row the other wants.
     for pid, result, method, note in sorted(clean, key=lambda m: m[0]):
         cleared = result == 'pending'
+        # Reached for the platoon's check is reached for the company's.
+        on = [check_id] + [cid for cid, on_it in elsewhere if pid in on_it
+                           and full_accountability.carries(found[pid], on_it[pid], result)]
         conn.execute(
             'UPDATE accountability_entries SET result = %s, method = %s, note = %s, '
-            'marked_by = %s, marked_at = %s WHERE check_id = %s AND person_id = %s',
-            (result, method, note, '' if cleared else user, '' if cleared else stamp, check_id, pid))
+            'marked_by = %s, marked_at = %s WHERE check_id = ANY(%s) AND person_id = %s',
+            (result, method, note, '' if cleared else user, '' if cleared else stamp, on, pid))
     names = [f'{found[pid]["rank"]} {found[pid]["last"]} {result}' for pid, result, _, _ in clean[:5]]
     more = f' (+{len(clean) - 5} more)' if len(clean) > 5 else ''
     log_action('CHECK_MARK', f'{check["title"] or check["unit_name"]}: {", ".join(names)}{more}', check['unit_id'])
