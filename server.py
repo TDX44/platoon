@@ -4988,14 +4988,21 @@ def _check_payload(conn, check):
         e['present_today'] = bool(is_open and r['live_status'] == 'present' and r['present_date'] == today)
         entries.append(e)
     entries.sort(key=full_accountability.rank_key)
-    group_of, groups = _report_groups(conn, check)
+    partial = not can_access(check['unit_id'])
+    reported = check
+    if partial:
+        # Only the caller's own people are in it, so it is headed, and broken
+        # down, as their unit and not as the whole check.
+        own = conn.execute('SELECT id, name FROM units WHERE id = %s', (g.current_user['unit_id'],)).fetchone()
+        reported = dict(check, unit_id=own['id'], unit_name=own['name'], part_of=check['unit_name'])
+    group_of, groups = _report_groups(conn, reported)
     report = full_accountability.report_text(
-        check, entries, group_of, groups,
+        reported, entries, group_of, groups,
         now_label='' if not is_open else full_accountability.stamp_label(app_stamp()))
     return {
         'check': _check_summary(check, full_accountability.counts(rows)),
         'entries': entries,
-        'partial': not can_access(check['unit_id']),
+        'partial': partial,
         'report': report,
     }
 
