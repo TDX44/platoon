@@ -70,6 +70,10 @@ console.log(JSON.stringify({
   groupsQuery: ids(fullAccGroups(ENTRIES, 'all', 'waco', order)),
   groupsQueryUnit: ids(fullAccGroups(ENTRIES, 'all', '1st sqd', order)),
   rowsOpen: fullAccRowsHtml(ENTRIES, 'all', '', { order, open: true, sending: new Set([10]) }),
+  rowsTodo: fullAccRowsHtml(ENTRIES, 'todo', '', { order, open: true }),
+  rowsQueryElsewhere: fullAccRowsHtml(ENTRIES, 'todo', 'yan', { order, open: true }),
+  countOf: fullAccCountOf(ENTRIES),
+  progressOwn: fullAccProgressHtml(SUMMARY, fullAccCountOf(ENTRIES)),
   rowsClosed: fullAccRowsHtml(ENTRIES, 'all', '', { order, open: false }),
   rowsEmptyTodo: fullAccRowsHtml(ENTRIES.filter(e => e.result === 'accounted'), 'todo', '', { order, open: true }),
   rowsEmptyQuery: fullAccRowsHtml(ENTRIES, 'all', 'nobody-by-this-name', { order, open: true }),
@@ -120,7 +124,7 @@ def render(src, node):
     ]
     for name in ('escapeHtml', 'rankSort', 'formatDateShort', 'isKnownStatus', 'statusLabel',
                  'statusClass', 'dashPill', 'lastFirst', 'fullAccStamp', 'fullAccTally',
-                 'fullAccMatches', 'fullAccFilterCounts', 'fullAccGroups', 'fullAccStatusHtml',
+                 'fullAccCountOf', 'fullAccMatches', 'fullAccFilterCounts', 'fullAccGroups', 'fullAccStatusHtml',
                  'fullAccResultHtml', 'fullAccRowHtml', 'fullAccRowsHtml', 'fullAccProgressHtml',
                  'fullAccCheckName', 'fullAccSummaryHtml', 'fullAccBannerHtml', 'homeStatusHtml'):
         parts.append(fn(src, name))
@@ -178,18 +182,30 @@ def test_rows_open(out):
     assert 'fa-b-accounted">Accounted</span><span class="fa-how">Phone &middot; jsmith 1405</span>' in html, html
     assert 'fa-b-help">Needs help' in html and 'flat tire in Waco' in html
     assert 'fa-b-unreached">Not reached' in html
-    assert 'at formation today' in html
+    # "Present" is a claim that somebody saw them today: only Tan was marked.
+    assert html.count('p-present') == 1 and 'marked today' in html, html
+    assert html.count('Unaccounted on today&rsquo;s roster') == 5, html
+    # The button says what it does, not what the soldier already is.
+    assert html.count('>Mark accounted</button>') == 4 and 'Saving&hellip;</button>' in html, html
+    # On the To do list "Pending" on every row is noise; "Not reached" is not.
+    todo = out['rowsTodo']
+    assert 'fa-b-pending' not in todo and 'fa-b-unreached' in todo, todo
 
 
 def test_rows_closed_take_no_marks(out):
     html = out['rowsClosed']
     assert 'onclick' not in html and '<button' not in html, html
     assert 'Wolf, A' in html
+    # A closed check cannot know who was marked that day, so it claims nothing.
+    assert 'p-present' not in html and 'today' not in html and 'p-leave' in html, html
 
 
 def test_empty_states(out):
     assert 'Everyone on your list is accounted for.' in out['rowsEmptyTodo'], out['rowsEmptyTodo']
     assert 'No one matches that search.' in out['rowsEmptyQuery']
+    # Looking for someone already marked, on the To do list: they are found.
+    q = out['rowsQueryElsewhere']
+    assert 'No one in To do matches. 1 match in All.' in q and "fullAccSetFilter('all')" in q, q
 
 
 def test_server_strings_are_never_code(out):
@@ -202,6 +218,8 @@ def test_server_strings_are_never_code(out):
                 'bannerHostile', 'homeLive'):
         for call in re.findall(r'onclick="([^"]*)"', out[key]):
             assert re.fullmatch(r"[A-Za-z]+\((true, )?(\d+|NaN)?(,'\w+')?\)", call), f'{key}: {call}'
+        for k in re.findall(r'data-k="([^"]*)"', out[key]):
+            assert re.fullmatch(r'[a-z]+-(\d+|NaN)', k), f'{key}: {k}'
 
 
 def test_progress_summary_banner(out):
@@ -212,6 +230,10 @@ def test_progress_summary_banner(out):
     assert 'home-bar-done' not in p
     d = out['progressDone']
     assert 'Everyone accounted for' in d and 'home-bar-done' in d, d
+    # A leader who sees part of a check gets their own people's count first.
+    assert out['countOf'] == {'total': 7, 'accounted': 1, 'help': 1, 'unreached': 1, 'pending': 4}, out['countOf']
+    o = out['progressOwn']
+    assert '<strong>2</strong> of 7 accounted for' in o and 'Whole check (B Co): 82 of 120 accounted for.' in o, o
     s = out['summary']
     assert 'Holiday block leave' in s and 'B Co' in s and 'Started 27 Dec 1400 by jsmith' in s, s
     assert 'fullAccOpenCheck(7)' in s and '38 not accounted for' in s, s

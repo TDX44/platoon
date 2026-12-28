@@ -2117,6 +2117,11 @@
   body.fullacc-active .dash-main { grid-column: 2 / 4; max-width: none; }
   body.fullacc-active .fullacc-view { display: block; }
   body.soldier-active .fullacc-view { display: none; }
+  /* The header's Report, Formation Mode and "As of" are the daily roster's;
+     beside this page's own report and counts they read as the check's. */
+  body.fullacc-active:not(.soldier-active) .dash-header-actions,
+  body.fullacc-active:not(.soldier-active) .dash-asof,
+  body.fullacc-active:not(.soldier-active) .roster-sync-state { display: none; }
   .fullacc-view { max-width: 960px; }
   .fullacc-view .soldier-back { min-height: 44px; margin-bottom: 4px; }
   .fa-card {
@@ -2130,6 +2135,7 @@
   .fa-lead { margin: 0 0 8px; color: var(--cp-text); font-size: 0.92em; line-height: 1.5; }
   .fa-lead-quiet { color: var(--cp-muted); }
   .fa-label { display: block; margin: 12px 0 4px; font-size: 0.82em; font-weight: 600; color: var(--cp-text); }
+  .fa-hint { margin: 0 0 6px; color: var(--cp-muted); font-size: 0.82em; }
   .fa-start-row { display: flex; gap: 8px; flex-wrap: wrap; }
   .fa-start-row .search-input { flex: 1 1 220px; min-width: 0; min-height: 44px; font-size: 0.92em; }
   .fa-start-row .dash-btn { min-height: 44px; }
@@ -2156,15 +2162,22 @@
     background: var(--cp-hover); color: var(--cp-muted);
   }
   .fa-state-open { background: var(--cp-accent-soft); color: var(--cp-accent); }
-  .fa-meta { margin: 0 0 12px; color: var(--cp-muted); font-size: 0.82em; }
+  .fa-meta-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .fa-meta { margin: 0; color: var(--cp-muted); font-size: 0.82em; }
   .fa-count { margin: 0; font-size: 1.05em; color: var(--cp-text); font-variant-numeric: tabular-nums; }
   .fa-count strong { font-size: 2em; font-weight: 700; color: var(--cp-text-strong); margin-right: 2px; }
   .fa-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
   .fa-partial { margin: 10px 0 0; font-size: 0.84em; color: var(--cp-text-weak); }
+  .fa-scope { margin: 0 0 0 -8px; padding: 0 8px; min-height: 44px; border: none; background: none;
+    color: var(--cp-accent); font: inherit; font-size: 0.84em; font-weight: 600; text-align: left; cursor: pointer; }
+  .fa-scope + .fa-actions { margin-top: 4px; }
+  .fa-scope:hover { text-decoration: underline; }
+  .fa-lost { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--cp-warn-border); border-radius: var(--cp-radius);
+    background: var(--cp-warn-bg); color: var(--cp-warn); font-size: 0.84em; }
   .fa-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .fa-actions .dash-btn { min-height: 44px; }
-  .fa-delete { margin-left: auto; color: var(--cp-st-ftr-bg); }
-  body.dark-mode .fa-delete { color: var(--cp-red); }
+  .fullacc-view .fa-delete { margin-left: auto; min-height: 44px; border-color: transparent; color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fullacc-view .fa-delete { color: var(--cp-red); }
   .fa-badge {
     display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
     font-size: 0.76em; font-weight: 700; white-space: nowrap;
@@ -2188,6 +2201,7 @@
     background: var(--cp-hover); color: var(--cp-text); font-variant-numeric: tabular-nums; font-size: 0.9em;
   }
   .fa-chip.active .fa-chip-n { background: rgba(255,255,255,0.2); color: inherit; }
+  .fullacc-view input.search-input { min-height: 44px; }
   .fa-search { flex: 1 1 200px; min-width: 0; min-height: 44px; font-size: 0.9em; }
   .fa-group { margin-bottom: 16px; }
   .fa-group-head {
@@ -2217,7 +2231,7 @@
   .fa-note { flex-basis: 100%; color: var(--cp-text-weak); font-size: 0.84em; overflow-wrap: anywhere; }
   .fa-row .fa-ok {
     flex: none; min-height: 44px; min-width: 6.5em; background: var(--cp-surface);
-    color: var(--cp-green); border-color: var(--cp-green);
+    color: var(--cp-st-present); border-color: var(--cp-green);
   }
   .fa-row .fa-ok:hover { background: var(--cp-green-bg); }
   .fa-ok:disabled { opacity: 0.55; cursor: not-allowed; }
@@ -2241,10 +2255,11 @@
   .fa-mark-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
   .fa-mark .fa-mark-grid .dash-btn { min-height: 48px; width: 100%; }
   .fa-mark-grid .dash-btn[aria-pressed="true"] { border-color: var(--cp-accent); background: var(--cp-accent-soft); color: var(--cp-accent); }
-  .fa-mark-help { color: var(--cp-st-leave); }
-  .fa-mark-unreached { color: var(--cp-st-ftr-bg); }
-  body.dark-mode .fa-mark-unreached { color: var(--cp-red); }
-  .fa-mark .modal-buttons { justify-content: space-between; }
+  .fa-mark .fa-mark-grid .fa-mark-help { color: var(--cp-st-leave); }
+  .fa-mark .fa-mark-grid .fa-mark-unreached { color: var(--cp-st-ftr-bg); }
+  body.dark-mode .fa-mark .fa-mark-grid .fa-mark-unreached { color: var(--cp-red); }
+  .fa-mark button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .fa-mark .modal-buttons { display: flex; flex-wrap: wrap; justify-content: space-between; }
   .fa-mark .modal-buttons .btn-small { min-height: 44px; }
   .home-fullacc {
     display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap;
@@ -2263,7 +2278,17 @@
     .fa-row-main { padding: 6px 10px; }
     .fa-sum { grid-template-columns: 1fr; }
     .fa-sum-n { grid-column: 1; grid-row: auto; justify-content: flex-start; }
-    .fa-delete { margin-left: 0; }
+    /* The list is the work: everything above it is kept to what fits over it. */
+    .fa-progress { padding: 12px 14px; }
+    .fa-count strong { font-size: 1.6em; }
+    .fa-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; }
+    .fa-actions .fa-bulk { grid-column: 1 / -1; }
+    .fa-chips { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+    .fa-chip { flex-direction: column; justify-content: center; gap: 0; padding: 4px 2px; font-size: 0.76em; line-height: 1.2; }
+    .fa-row .fa-ok { padding: 9px 10px; }
+    .fa-banner { flex-wrap: nowrap; }
+    .fa-mark .modal-buttons button { flex: 1; }
+    .fa-mark .modal-buttons #faMarkSaveNote { flex-basis: 100%; order: -1; }
   }
 
   /* ── TDY Lists page (same full-width treatment as the directory) ── */
@@ -4806,6 +4831,9 @@
   <div class="modal fa-mark" role="dialog" aria-modal="true" aria-labelledby="faMarkTitle">
     <h2 id="faMarkTitle">Mark</h2>
     <div class="fa-mark-ctx" id="faMarkCtx"></div>
+    <!-- Above the buttons: each of them saves, so a note has to come first. -->
+    <label for="faMarkNote">Note (optional, saved with your answer)</label>
+    <textarea id="faMarkNote" rows="2" maxlength="200" placeholder="Where they are, what they need, when you tried"></textarea>
     <p class="fa-mark-label">Accounted for &mdash; how?</p>
     <div class="fa-mark-grid">
       <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="in_person" onclick="fullAccMarkFrom(this)">In person</button>
@@ -4814,14 +4842,13 @@
       <button type="button" class="dash-btn dash-btn-secondary" data-result="accounted" data-method="other" onclick="fullAccMarkFrom(this)">Other</button>
     </div>
     <div class="fa-mark-grid">
-      <button type="button" class="dash-btn dash-btn-secondary fa-mark-help" data-result="help" onclick="fullAccMarkFrom(this)">Needs assistance</button>
+      <button type="button" class="dash-btn dash-btn-secondary fa-mark-help" data-result="help" onclick="fullAccMarkFrom(this)">Needs help</button>
       <button type="button" class="dash-btn dash-btn-secondary fa-mark-unreached" data-result="unreached" onclick="fullAccMarkFrom(this)">Couldn&rsquo;t reach</button>
     </div>
-    <label for="faMarkNote">Note (optional)</label>
-    <textarea id="faMarkNote" rows="2" maxlength="200" placeholder="Where they are, what they need, when you tried"></textarea>
     <div class="modal-buttons">
       <button type="button" class="btn-small btn-danger fa-mark-clear" id="faMarkClear" data-result="pending" onclick="fullAccMarkFrom(this)">Clear mark</button>
       <button type="button" class="btn-small btn-cancel" onclick="closeFullAccMark()">Cancel</button>
+      <button type="button" class="btn-small btn-add" id="faMarkSaveNote" onclick="fullAccSaveNote(this)">Save note</button>
     </div>
   </div>
 </div>
@@ -7337,6 +7364,10 @@ let fullAcc = {
   checkId: null,     // the check on screen; null = the list
   error: '', filter: 'todo', query: '', req: 0,
   markPid: null,     // person_id whose mark sheet is open
+  markNote: '', markSeen: '',   // that soldier's mark as the sheet last showed it
+  wide: false,       // true = the whole check, not only the viewed unit's people
+  lost: '',          // the clock time of the last good read, while reads are failing
+  loadedAt: '',
   sending: new Set(),
   refreshTimer: null,
 };
@@ -7358,6 +7389,13 @@ function fullAccTally(counts) {
   const total = n('total'), help = n('help'), unreached = n('unreached'), pending = n('pending');
   const done = Math.min(total, n('accounted') + help);
   return { total, done, help, unreached, pending, pct: total ? Math.round(done * 100 / total) : 0 };
+}
+
+// The same shape as the server's counts, for the entries given.
+function fullAccCountOf(entries) {
+  const c = { total: 0, accounted: 0, help: 0, unreached: 0, pending: 0 };
+  (entries || []).forEach(e => { c.total++; c[Object.prototype.hasOwnProperty.call(FULLACC_RESULTS, e.result) ? e.result : 'pending']++; });
+  return c;
 }
 
 // Filters partition the list: To do + Needs help + Accounted = All.
@@ -7400,8 +7438,14 @@ function fullAccGroups(entries, filter, query, order) {
     .map(g => { g.entries.sort(rankSort); return g; });
 }
 
-// Their roster status, for context only: "Leave 20DEC–3JAN · Dallas".
-function fullAccStatusHtml(e) {
+// Their roster status, for context only: "Leave 20DEC–3JAN · Dallas". 'present'
+// on the roster only means "not on an absence", so the Present pill is for
+// someone actually marked today; anyone else is what the daily roster calls
+// them. A closed check does not know who was marked that day and says nothing.
+function fullAccStatusHtml(e, open = true) {
+  if (e.status === 'present' && !(open && e.present_today)) {
+    return open ? '<span class="fa-ctx-meta">Unaccounted on today&rsquo;s roster</span>' : '';
+  }
   let dates = '';
   if (e.status !== 'present' && e.status !== 'late' && e.status !== 'excused') {
     const from = e.from_date ? formatDateShort(e.from_date) : '';
@@ -7411,7 +7455,7 @@ function fullAccStatusHtml(e) {
   const bits = [];
   if (dates) bits.push(dates);
   if (e.detail) bits.push(escapeHtml(e.detail));
-  if (e.present_today && e.status === 'present') bits.push('at formation today');
+  if (e.present_today && e.status === 'present') bits.push('marked today');
   return `${dashPill(e.status)}${bits.length ? `<span class="fa-ctx-meta">${bits.join(' &middot; ')}</span>` : ''}`;
 }
 
@@ -7429,27 +7473,29 @@ function fullAccResultHtml(e) {
 // One soldier. open: the check takes marks. The row's main part opens the mark
 // sheet; Accounted is a separate button so one tap never opens and marks at once.
 // Only numbers reach the onclicks.
-function fullAccRowHtml(e, open, sending) {
+// quietPending: the To do list, where "Pending" on every row says nothing.
+function fullAccRowHtml(e, open, sending, quietPending = false) {
   const pid = Number(e.person_id);
   const name = `${escapeHtml(e.rank)} ${escapeHtml(lastFirst(e))}`;
-  const inner = `<span class="fa-name">${name}</span>`
-    + `<span class="fa-ctx">${fullAccStatusHtml(e)}</span>`
-    + `<span class="fa-res">${fullAccResultHtml(e)}</span>`
-    + (e.note ? `<span class="fa-note">${escapeHtml(e.note)}</span>` : '');
   const r = Object.prototype.hasOwnProperty.call(FULLACC_RESULTS, e.result) ? e.result : 'pending';
+  const ctx = fullAccStatusHtml(e, open);
+  const inner = `<span class="fa-name">${name}</span>`
+    + (ctx ? `<span class="fa-ctx">${ctx}</span>` : '')
+    + (quietPending && r === 'pending' ? '' : `<span class="fa-res">${fullAccResultHtml(e)}</span>`)
+    + (e.note ? `<span class="fa-note">${escapeHtml(e.note)}</span>` : '');
   if (!open) return `<div class="fa-row fa-r-${r}"><div class="fa-row-main">${inner}</div></div>`;
   const quick = (r === 'pending' || r === 'unreached')
-    ? `<button type="button" class="dash-btn fa-ok" onclick="fullAccQuick(${pid})"${sending ? ' disabled' : ''}`
-      + ` aria-label="Accounted: ${name}">Accounted</button>`
+    ? `<button type="button" class="dash-btn fa-ok" data-k="ok-${pid}" onclick="fullAccQuick(${pid})"${sending ? ' disabled' : ''}`
+      + ` aria-label="Mark accounted: ${name}">${sending ? 'Saving&hellip;' : 'Mark accounted'}</button>`
     : '';
   return `<div class="fa-row fa-r-${r}">`
-    + `<button type="button" class="fa-row-main" onclick="fullAccOpenMark(${pid})" aria-haspopup="dialog">${inner}</button>`
+    + `<button type="button" class="fa-row-main" data-k="row-${pid}" onclick="fullAccOpenMark(${pid})" aria-haspopup="dialog">${inner}</button>`
     + quick + `</div>`;
 }
 
 const FULLACC_EMPTY = {
   todo: 'Everyone on your list is accounted for.',
-  help: 'Nobody needs assistance.',
+  help: 'Nobody needs help.',
   accounted: 'Nobody marked accounted yet.',
   all: 'Nobody on this check.',
 };
@@ -7458,8 +7504,13 @@ const FULLACC_EMPTY = {
 function fullAccRowsHtml(entries, filter, query, ctx = {}) {
   const groups = fullAccGroups(entries, filter, query, ctx.order);
   if (!groups.length) {
-    const msg = String(query || '').trim() ? 'No one matches that search.' : (FULLACC_EMPTY[filter] || FULLACC_EMPTY.all);
-    return `<div class="dash-section-empty">${msg}</div>`;
+    if (!String(query || '').trim()) return `<div class="dash-section-empty">${FULLACC_EMPTY[filter] || FULLACC_EMPTY.all}</div>`;
+    // Someone already marked is not on the To do list: say so, not "no match".
+    const elsewhere = (entries || []).filter(e => fullAccMatches(e, 'all', query)).length;
+    if (!elsewhere) return '<div class="dash-section-empty">No one matches that search.</div>';
+    const label = (FULLACC_FILTERS.find(([k]) => k === filter) || ['', 'this list'])[1];
+    return `<div class="dash-section-empty">No one in ${label} matches. ${elsewhere} ${elsewhere === 1 ? 'match' : 'matches'} in All. `
+      + `<button type="button" class="fa-scope" onclick="fullAccSetFilter('all')">Show ${elsewhere === 1 ? 'them' : 'all ' + elsewhere}</button></div>`;
   }
   const sending = ctx.sending || new Set();
   return groups.map(g => {
@@ -7468,13 +7519,17 @@ function fullAccRowsHtml(entries, filter, query, ctx = {}) {
     return `<section class="fa-group">`
       + `<h3 class="fa-group-head"><span>${escapeHtml(g.unit_name || 'Unit')}</span>`
       + `<span class="fa-group-n">${done}/${all.length}</span></h3>`
-      + g.entries.map(e => fullAccRowHtml(e, !!ctx.open, sending.has(Number(e.person_id)))).join('')
+      + g.entries.map(e => fullAccRowHtml(e, !!ctx.open, sending.has(Number(e.person_id)), filter === 'todo')).join('')
       + `</section>`;
   }).join('');
 }
 
-function fullAccProgressHtml(check) {
-  const t = fullAccTally(check && check.counts);
+// own: the counts of just the people listed, when that is not the whole check
+// (a squad leader on the company's check, or the check seen from one platoon).
+// They lead, and the whole check is a line under them: "0 of 60" over a list
+// of three said nothing about the leader's own three.
+function fullAccProgressHtml(check, own = null) {
+  const t = fullAccTally(own || (check && check.counts));
   const flags = [];
   if (t.help) flags.push(`<span class="fa-badge fa-b-help">${t.help} need${t.help === 1 ? 's' : ''} help</span>`);
   if (t.unreached) flags.push(`<span class="fa-badge fa-b-unreached">${t.unreached} not reached</span>`);
@@ -7483,7 +7538,8 @@ function fullAccProgressHtml(check) {
   return `<p class="fa-count"><strong>${t.done}</strong> of ${t.total} accounted for</p>`
     + `<div class="home-bar${t.pending || t.unreached ? '' : ' home-bar-done'}" role="progressbar" aria-label="Accounted for" `
     + `aria-valuemin="0" aria-valuemax="${t.total}" aria-valuenow="${t.done}"><div style="width:${t.pct}%"></div></div>`
-    + (flags.length ? `<div class="fa-flags">${flags.join('')}</div>` : '');
+    + (flags.length ? `<div class="fa-flags">${flags.join('')}</div>` : '')
+    + (own ? (w => `<p class="fa-partial">Whole check${check.unit_name ? ` (${escapeHtml(check.unit_name)})` : ''}: ${w.done} of ${w.total} accounted for.</p>`)(fullAccTally(check.counts)) : '');
 }
 
 function fullAccCheckName(s) {
@@ -7535,6 +7591,8 @@ async function openFullAcc(push = true, checkId = null) {
   fullAcc.error = '';
   fullAcc.query = '';
   fullAcc.filter = 'todo';
+  fullAcc.wide = false;
+  fullAcc.lost = '';
   fullAcc.checkId = checkId != null && Number.isFinite(Number(checkId)) ? Number(checkId) : null;
   if (push) pushAppRoute(currentUnit, fullAcc.checkId != null ? `full-accountability/${fullAcc.checkId}` : 'full-accountability');
   syncNavActive();
@@ -7550,6 +7608,7 @@ function closeFullAccPage(push = true) {
   if (!document.body.classList.contains('fullacc-active')) return;
   document.body.classList.remove('fullacc-active');
   closeFullAccMark();
+  hideToastAction();
   clearTimeout(fullAcc.refreshTimer);
   fullAcc.req++;   // anything in flight lands nowhere
   if (push) pushAppRoute(currentUnit, 'accountability');
@@ -7561,15 +7620,94 @@ function fullAccActive() {
   return document.body.classList.contains('fullacc-active') && !!currentUnit;
 }
 
+// "1405", the duty day's clock.
+function fullAccClock() {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: APP_TZ, hour: '2-digit', minute: '2-digit', hour12: false })
+    .format(new Date()).replace(':', '');
+}
+
+// A background read that failed: keep what is on screen, and say how old it is.
+function fullAccReadFailed() {
+  fullAcc.lost = fullAcc.loadedAt || '';
+  renderFullAccLost();
+}
+function fullAccReadOk() {
+  fullAcc.loadedAt = fullAccClock();
+  fullAcc.lost = '';
+  renderFullAccLost();
+}
+function renderFullAccLost() {
+  const el = document.getElementById('faLost');
+  if (!el) return;
+  el.hidden = !fullAcc.lost;
+  el.textContent = fullAcc.lost
+    ? `No connection. This is the list as of ${fullAcc.lost}. Marks cannot be saved until it is back.` : '';
+}
+
+// Redraw a live part of the page. Untouched markup is left alone, and keyboard
+// focus stays where it was, or moves to the same control on the next row when
+// its own row has just left the list.
+function fullAccPut(el, html) {
+  if (!el || el._faHtml === html) return;
+  const a = document.activeElement;
+  const keyed = () => [...el.querySelectorAll('[data-k]')];
+  const at = a && el.contains(a) ? keyed().indexOf(a) : -1;
+  const key = at >= 0 ? a.dataset.k : '';
+  el.innerHTML = html;
+  el._faHtml = html;
+  if (at < 0) return;
+  const now = keyed().filter(b => !b.disabled);
+  const kind = key.split('-')[0];
+  const from = keyed().slice(at).filter(b => !b.disabled);
+  const next = now.find(b => b.dataset.k === key) || from.find(b => b.dataset.k.startsWith(kind + '-'))
+    || from[0] || now[now.length - 1];
+  if (next) next.focus({ preventScroll: true });
+}
+
+// The people to list. Seen from a unit below the check's own, that unit's
+// people: under a header that reads "3rd Platoon" the whole company's list is
+// somebody else's work. null = no narrowing applies.
+function fullAccScope() {
+  const d = fullAcc.check;
+  if (!d || !currentUnit) return null;
+  const ids = new Set(unitSubtree(currentUnit.id));
+  if (ids.has(Number(d.check.unit_id))) return null;
+  const list = d.entries.filter(e => ids.has(Number(e.unit_id)));
+  return list.length < d.entries.length ? list : null;
+}
+function fullAccShown() {
+  return (!fullAcc.wide && fullAccScope()) || (fullAcc.check ? fullAcc.check.entries : []);
+}
+function fullAccSetWide(on) {
+  fullAcc.wide = !!on;
+  renderFullAccLive();
+}
+
 // autoOpen: on the way in, a single open check is what the leader came for.
-async function loadFullAccList(autoOpen = false) {
+// quiet: the 20 s refresh, so a check another leader starts or closes shows up
+// on a list left open. A title being typed survives it.
+async function loadFullAccList(autoOpen = false, quiet = false) {
   const req = ++fullAcc.req;
   const unitId = currentUnit.id;
-  const data = await api('GET', `/checks?unit=${unitId}`);
-  if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId) return;
+  const data = await api('GET', `/checks?unit=${unitId}`, null, { quiet });
+  if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId || fullAcc.checkId != null) return;
+  if (quiet && (!data || !Array.isArray(data.open))) { fullAccReadFailed(); return; }
   if (!data || !Array.isArray(data.open)) { fullAcc.error = 'Could not load full accountability.'; renderFullAcc(); return; }
+  const same = quiet && JSON.stringify(data) === JSON.stringify(fullAcc.list);
+  const started = quiet && fullAcc.list && !fullAcc.list.open.length && data.open[0];
   fullAcc.list = data;
   fullAccBanner = { unitId, open: data.open };
+  if (quiet) {
+    fullAccReadOk();
+    if (same) return;
+    const box = document.getElementById('faTitle');
+    const typed = box ? box.value : '', focused = box && document.activeElement === box;
+    renderFullAcc();
+    const now = document.getElementById('faTitle');
+    if (now) { now.value = typed; if (focused) now.focus({ preventScroll: true }); }
+    if (started) showToast(`${started.started_by} started a full accountability check.`, 'info');
+    return;
+  }
   if (autoOpen && data.open.length === 1) {
     fullAcc.checkId = Number(data.open[0].id);
     pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`, null, true);
@@ -7577,6 +7715,7 @@ async function loadFullAccList(autoOpen = false) {
     return;
   }
   renderFullAcc();
+  fullAccReadOk();
 }
 
 async function loadFullAccCheck({ quiet = false } = {}) {
@@ -7584,11 +7723,12 @@ async function loadFullAccCheck({ quiet = false } = {}) {
   if (id == null) return;
   const req = ++fullAcc.req;
   const unitId = currentUnit.id;
-  const data = await api('GET', `/checks/${id}`, null, quiet ? { quiet: true } : {});
+  const data = await api('GET', `/checks/${id}`, null, { quiet, missing: true });
   if (req !== fullAcc.req || !fullAccActive() || currentUnit.id !== unitId || fullAcc.checkId !== id) return;
+  if (data && data.status === 404) { fullAccGone(); return; }
   if (!data || !data.check) {
-    if (quiet) return;   // a missed poll keeps what is on screen
-    fullAcc.error = 'Could not load this check. It may have been deleted.';
+    if (quiet) { fullAccReadFailed(); return; }   // a missed poll keeps what is on screen
+    fullAcc.error = 'Could not load this check.';
     renderFullAcc();
     return;
   }
@@ -7597,16 +7737,31 @@ async function loadFullAccCheck({ quiet = false } = {}) {
   fullAcc.check = data;
   fullAcc.check.entries = Array.isArray(data.entries) ? data.entries : [];
   if (wasNew && !data.check.open) fullAcc.filter = 'all';
+  if (wasNew && !data.check.open && fullAcc.markPid != null) closeFullAccMark();
   if (wasNew) renderFullAcc(); else renderFullAccLive();
+  fullAccReadOk();
+  fullAccSyncMark();
 }
 
-function fullAccShowList() {
+// Deleted, by this leader or another: its address leaves the history too, or
+// Back walks onto a check that no longer exists.
+function fullAccGone() {
+  fullAccShowList(true);
+  showToast('That check is no longer there. It was deleted.', 'info');
+}
+
+function fullAccRoute(section, replace = false) {
+  pushAppRoute(currentUnit, section, null, replace || appRoutePath(currentUnit, section) === window.location.pathname);
+}
+
+function fullAccShowList(replace = false) {
   closeFullAccMark();
+  hideToastAction();
   fullAcc.checkId = null;
   fullAcc.check = null;
   fullAcc.error = '';
   fullAcc.list = null;
-  pushAppRoute(currentUnit, 'full-accountability');
+  fullAccRoute('full-accountability', replace);
   renderFullAcc();
   loadFullAccList(false);
 }
@@ -7617,7 +7772,8 @@ function fullAccOpenCheck(id) {
   fullAcc.error = '';
   fullAcc.query = '';
   fullAcc.filter = 'todo';
-  pushAppRoute(currentUnit, `full-accountability/${fullAcc.checkId}`);
+  fullAcc.wide = false;
+  fullAccRoute(`full-accountability/${fullAcc.checkId}`);
   renderFullAcc();
   window.scrollTo({ top: 0 });
   loadFullAccCheck();
@@ -7639,14 +7795,16 @@ function renderFullAcc() {
   if (fullAcc.error) {
     view.innerHTML = `${back}<div class="directory-head"><h2>Full accountability</h2></div>`
       + `<div class="dash-section-empty">${escapeHtml(fullAcc.error)} `
-      + `<button type="button" class="dash-more-btn" onclick="${inCheck ? 'fullAccOpenCheck(fullAcc.checkId)' : 'fullAccShowList()'}">Try again</button></div>`;
+      + `<button type="button" class="fa-scope" onclick="${inCheck ? 'fullAccOpenCheck(fullAcc.checkId)' : 'fullAccShowList()'}">Try again</button></div>`;
     return;
   }
   if (inCheck ? !fullAcc.check : !fullAcc.list) {
     view.innerHTML = `${back}<div class="directory-head"><h2>Full accountability</h2></div><div class="dash-section-empty">Loading&hellip;</div>`;
     return;
   }
-  view.innerHTML = back + (inCheck ? fullAccCheckPageHtml() : fullAccListPageHtml());
+  view.innerHTML = back + '<p class="fa-lost" id="faLost" role="status" hidden></p>'
+    + (inCheck ? fullAccCheckPageHtml() : fullAccListPageHtml());
+  renderFullAccLost();
   if (inCheck) renderFullAccLive();
 }
 
@@ -7660,8 +7818,9 @@ function fullAccListPageHtml() {
       <p class="fa-lead">A 100% check: every soldier personally reached and confirmed, including anyone on leave, pass or TDY. Leaders across the unit mark their own people at the same time.</p>
       <p class="fa-lead fa-lead-quiet">It does not change anyone&rsquo;s status on the daily roster.</p>
       <label class="fa-label" for="faTitle">Title (optional)</label>
+      <p class="fa-hint" id="faTitleHint">What it is for, such as Holiday block leave or Ice storm.</p>
       <div class="fa-start-row">
-        <input type="text" id="faTitle" class="search-input" maxlength="80" placeholder="Holiday block leave"
+        <input type="text" id="faTitle" class="search-input" maxlength="80" aria-describedby="faTitleHint"
                onkeydown="if (event.key === 'Enter') fullAccStart()">
         <button type="button" class="dash-btn dash-btn-primary" id="faStartBtn" onclick="fullAccStart()">Start full accountability</button>
       </div>
@@ -7694,30 +7853,46 @@ function renderFullAccLive() {
   const head = document.getElementById('faHead');
   if (!head) { renderFullAcc(); return; }
   const c = fullAcc.check.check;
-  const entries = fullAcc.check.entries;
+  const entries = fullAccShown();
+  const scoped = fullAccScope();
+  const narrow = !!scoped && !fullAcc.wide;
+  const own = fullAcc.check.partial || narrow ? fullAccCountOf(entries) : null;
   const t = fullAccTally(c.counts);
   const formationN = c.open ? entries.filter(e => e.result === 'pending' && e.present_today).length : 0;
   const when = `Started ${fullAccStamp(c.started_at)} by ${escapeHtml(c.started_by)}`
     + (c.open ? '' : ` &middot; Closed ${fullAccStamp(c.closed_at)} by ${escapeHtml(c.closed_by)}`);
   const actions = [];
-  if (formationN) actions.push(`<button type="button" class="dash-btn dash-btn-secondary" onclick="fullAccBulkFormation()">Mark ${formationN} at today&rsquo;s formation</button>`);
-  if (c.open) actions.push('<button type="button" class="dash-btn dash-btn-secondary" id="faCopyOpen" onclick="fullAccCopyReport(this)">Copy report</button>');
+  if (formationN) actions.push(`<button type="button" class="dash-btn dash-btn-secondary fa-bulk" data-k="bulk" onclick="fullAccBulkFormation()">Mark accounted: ${formationN} present today</button>`);
+  if (c.open) actions.push('<button type="button" class="dash-btn dash-btn-secondary" id="faCopyOpen" data-k="copy" onclick="fullAccCopyReport(this)">Copy report</button>');
   if (c.open && c.can_close) {
     const complete = !t.pending && !t.unreached;
-    actions.push(`<button type="button" class="dash-btn ${complete ? 'dash-btn-primary' : 'dash-btn-secondary'}" onclick="fullAccClose()">Close &amp; report</button>`);
+    actions.push(`<button type="button" class="dash-btn ${complete ? 'dash-btn-primary' : 'dash-btn-secondary'}" data-k="close" onclick="fullAccClose()">Close &amp; report</button>`);
   }
-  if (c.can_delete) actions.push('<button type="button" class="dash-btn dash-btn-ghost fa-delete" onclick="fullAccDelete()">Delete</button>');
-  head.innerHTML = `<div class="fa-title-row"><h2>${fullAccCheckName(c)}</h2>`
-    + `<span class="fa-state ${c.open ? 'fa-state-open' : ''}">${c.open ? 'In progress' : 'Closed'}</span></div>`
-    + `<p class="fa-meta">${when}</p>`
-    + `<section class="fa-card fa-progress">${fullAccProgressHtml(c)}`
-    + (fullAcc.check.partial ? '<p class="fa-partial">You see only the people in your unit. The counts are for the whole check.</p>' : '')
-    + (actions.length ? `<div class="fa-actions">${actions.join('')}</div>` : '') + `</section>`;
+  // Whose people are listed, and how to see the rest. The report and Close
+  // always cover everyone the viewer may see, so a narrowed list says so.
+  const mine = currentUser && unitById(currentUser.unit_id);
+  const all = escapeHtml(fullAcc.check.partial ? unitLabel(mine) : c.unit_name) || 'the whole check';
+  let scope = '';
+  if (narrow) {
+    scope = `<p class="fa-partial">Showing ${escapeHtml(unitLabel(currentUnit))} only. The report${c.can_close ? ' and Close' : ''} cover${c.can_close ? '' : 's'} all of ${all}.</p>`
+      + `<button type="button" class="fa-scope" data-k="scope" onclick="fullAccSetWide(true)">Show all of ${all}</button>`;
+  } else if (scoped) {
+    scope = `<button type="button" class="fa-scope" data-k="scope" onclick="fullAccSetWide(false)">Show only ${escapeHtml(unitLabel(currentUnit))}</button>`;
+  } else if (fullAcc.check.partial) {
+    scope = '<p class="fa-partial">You see and report on your own unit only.</p>';
+  }
+  fullAccPut(head, `<div class="fa-title-row"><h2>${fullAccCheckName(c)}</h2>`
+    + `<span class="fa-state ${c.open ? 'fa-state-open' : ''}">${c.open ? 'In progress' : 'Closed'}</span>`
+    + `</div><div class="fa-meta-row"><p class="fa-meta">${when}</p>`
+    + (c.can_delete ? '<button type="button" class="dash-btn dash-btn-ghost dash-btn-sm fa-delete" data-k="delete" onclick="fullAccDelete()">Delete</button>' : '')
+    + '</div>'
+    + `<section class="fa-card fa-progress">${fullAccProgressHtml(c, own)}${scope}`
+    + (actions.length ? `<div class="fa-actions">${actions.join('')}</div>` : '') + `</section>`);
   const fc = fullAccFilterCounts(entries);
   const chips = document.getElementById('faChips');
-  if (chips) chips.innerHTML = FULLACC_FILTERS.map(([k, label]) =>
-    `<button type="button" class="fa-chip${fullAcc.filter === k ? ' active' : ''}" aria-pressed="${fullAcc.filter === k}"`
-    + ` onclick="fullAccSetFilter('${k}')">${label}<span class="fa-chip-n">${fc[k]}</span></button>`).join('');
+  if (chips) fullAccPut(chips, FULLACC_FILTERS.map(([k, label]) =>
+    `<button type="button" class="fa-chip${fullAcc.filter === k ? ' active' : ''}" aria-pressed="${fullAcc.filter === k}" data-k="chip-${k}"`
+    + ` onclick="fullAccSetFilter('${k}')">${k === 'todo' && !c.open ? 'Not accounted' : label}<span class="fa-chip-n">${fc[k]}</span></button>`).join(''));
   const rep = document.getElementById('faReport');
   if (rep) rep.textContent = fullAcc.check.report || '';
   renderFullAccRows();
@@ -7726,8 +7901,8 @@ function renderFullAccLive() {
 function renderFullAccRows() {
   const el = document.getElementById('faRows');
   if (!el || !fullAcc.check) return;
-  el.innerHTML = fullAccRowsHtml(fullAcc.check.entries, fullAcc.filter, fullAcc.query,
-    { order: fullAccOrder(), open: !!fullAcc.check.check.open, sending: fullAcc.sending });
+  fullAccPut(el, fullAccRowsHtml(fullAccShown(), fullAcc.filter, fullAcc.query,
+    { order: fullAccOrder(), open: !!fullAcc.check.check.open, sending: fullAcc.sending }));
 }
 
 function fullAccSetFilter(k) {
@@ -7769,10 +7944,14 @@ function fullAccEntry(pid) {
 }
 
 // Merge the server's answer (the summary and the changed entries) and redraw.
-// The report text is not in it, so a fresh read follows shortly.
-async function fullAccSendMarks(marks) {
+// The report text is not in it, so a fresh read follows shortly. done: what to
+// say once it is saved, with an Undo that puts every mark back as it was.
+async function fullAccSendMarks(marks, done = '') {
   if (!fullAcc.check || !marks.length) return false;
   const id = fullAcc.check.check.id;
+  const before = marks.map(m => fullAccEntry(m.person_id)).filter(Boolean)
+    .map(e => ({ person_id: Number(e.person_id), result: e.result, method: e.method || '', note: e.note || '' }));
+  const saved = new Map();
   fullAcc.req++;   // a read already in flight predates these marks
   const pids = marks.map(m => Number(m.person_id));
   pids.forEach(p => fullAcc.sending.add(p));
@@ -7780,16 +7959,19 @@ async function fullAccSendMarks(marks) {
   let ok = true;
   try {
     for (let i = 0; i < marks.length; i += FULLACC_MARK_BATCH) {
-      const res = await api('POST', `/checks/${id}/marks`, { marks: marks.slice(i, i + FULLACC_MARK_BATCH) }, { conflict: true });
+      const res = await api('POST', `/checks/${id}/marks`, { marks: marks.slice(i, i + FULLACC_MARK_BATCH) }, { conflict: true, missing: true });
       if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return false;
+      if (res && res.status === 404) { fullAccGone(); return false; }
       if (res && res.status === 409) {
-        showToast('This check has been closed. Nothing more can be marked on it.', 'info');
+        closeFullAccMark();
+        showToast('Not saved: this check has been closed. Nothing more can be marked on it.');
         ok = false;
         break;
       }
       if (!res || !res.check) { ok = false; break; }
       fullAcc.check.check = res.check;
       const changed = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
+      changed.forEach((e, p) => saved.set(p, e));
       fullAcc.check.entries = fullAcc.check.entries.map(e => changed.get(Number(e.person_id)) || e);
     }
   } finally {
@@ -7797,41 +7979,94 @@ async function fullAccSendMarks(marks) {
   }
   if (fullAccActive()) {
     renderFullAccLive();
+    if (ok && done) showToast(done, 'success', { label: 'Undo', run: () => fullAccUndo(id, before, saved) });
     clearTimeout(fullAcc.refreshTimer);
     fullAcc.refreshTimer = setTimeout(() => {
-      if (fullAccActive() && fullAcc.markPid == null) loadFullAccCheck({ quiet: true });
+      if (fullAccActive() && !fullAcc.sending.size) loadFullAccCheck({ quiet: true });
     }, ok ? 1500 : 0);
   }
   return ok;
 }
 
+// Only marks still as this leader left them: another leader's later one stands.
+async function fullAccUndo(id, before, saved) {
+  if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return;
+  const back = before.filter(m => {
+    const now = fullAccEntry(m.person_id), mine = saved.get(m.person_id);
+    return now && mine && now.result === mine.result && now.marked_at === mine.marked_at && now.marked_by === mine.marked_by;
+  });
+  const kept = before.length - back.length;
+  if (!back.length) { showToast('Not undone: another leader has changed it since.', 'info'); return; }
+  if (await fullAccSendMarks(back)) {
+    showToast(`Undone.${kept ? ` ${kept} changed since by another leader ${kept === 1 ? 'was' : 'were'} left alone.` : ''}`, 'info');
+  }
+}
+
+function fullAccWho(e) { return `${e.rank} ${e.last}`; }
+
 function fullAccQuick(pid) {
   const e = fullAccEntry(pid);
   if (!e || fullAcc.sending.has(Number(pid))) return;
-  fullAccSendMarks([{ person_id: Number(pid), result: 'accounted', method: '', note: e.note || '' }]);
+  fullAccSendMarks([{ person_id: Number(pid), result: 'accounted', method: '', note: e.note || '' }], `${fullAccWho(e)} accounted for.`);
 }
+
+function fullAccMarkKey(e) { return JSON.stringify([e.result, e.method, e.note, e.marked_by, e.marked_at]); }
 
 function fullAccOpenMark(pid) {
   const e = fullAccEntry(pid);
   if (!e || !fullAcc.check.check.open) return;
   fullAcc.markPid = Number(pid);
   document.getElementById('faMarkTitle').textContent = `${e.rank} ${lastFirst(e)}`;
+  document.getElementById('faMarkNote').value = e.note || '';
+  fullAccDrawMark(e);
+  fullAccMarkBusy(false);
+  document.getElementById('fullAccMarkModal').classList.add('active');
+}
+
+// The sheet's own view of the mark: redrawn if another leader changes it while
+// the sheet is open, so this one's answer is not given blind.
+function fullAccDrawMark(e) {
+  fullAcc.markSeen = fullAccMarkKey(e);
+  fullAcc.markNote = e.note || '';
   document.getElementById('faMarkCtx').innerHTML =
     `<span class="fa-ctx">${fullAccStatusHtml(e)}</span><span class="fa-res">${fullAccResultHtml(e)}</span>`;
-  document.getElementById('faMarkNote').value = e.note || '';
   document.querySelectorAll('#fullAccMarkModal [data-method]').forEach(b =>
     b.setAttribute('aria-pressed', String(e.result === 'accounted' && b.dataset.method === e.method)));
   // Help and Couldn't reach only: the method buttons carry data-result too.
   document.querySelectorAll('#fullAccMarkModal [data-result]:not([data-method]):not([data-result="pending"])').forEach(b =>
     b.setAttribute('aria-pressed', String(e.result === b.dataset.result)));
   document.getElementById('faMarkClear').hidden = e.result === 'pending' && !e.note;
-  document.getElementById('fullAccMarkModal').classList.add('active');
+  // A note goes with a mark, so there is none to save for someone still pending.
+  document.getElementById('faMarkSaveNote').hidden = e.result === 'pending';
+}
+
+function fullAccSyncMark() {
+  const e = fullAcc.markPid != null && !fullAcc.sending.size ? fullAccEntry(fullAcc.markPid) : null;
+  if (!e || fullAccMarkKey(e) === fullAcc.markSeen) return;
+  const note = document.getElementById('faMarkNote');
+  const untouched = note.value === fullAcc.markNote;
+  fullAccDrawMark(e);
+  if (untouched) note.value = e.note || '';
+  showToast(e.marked_by ? `${e.marked_by} has just marked ${fullAccWho(e)}: ${FULLACC_RESULTS[e.result] || ''}.` : `${fullAccWho(e)} was just cleared.`, 'info');
+}
+
+function fullAccMarkBusy(on) {
+  document.querySelectorAll('#fullAccMarkModal button:not(.btn-cancel)').forEach(b => { b.disabled = on; });
 }
 
 function closeFullAccMark() {
   const m = document.getElementById('fullAccMarkModal');
+  const pid = fullAcc.markPid;
+  const inside = m && m.contains(document.activeElement);
   if (m) m.classList.remove('active');
   fullAcc.markPid = null;
+  // The row behind may have been redrawn since; the shared focus return only
+  // knows the button that was there when the sheet opened.
+  if (inside && pid != null) setTimeout(() => {
+    const row = document.querySelector(`#faRows [data-k="row-${Number(pid)}"]`) || document.querySelector('#faRows [data-k]');
+    const at = document.activeElement;
+    if (row && !topModal() && (!at || at === document.body || m.contains(at))) row.focus({ preventScroll: true });
+  });
 }
 
 // From the sheet's buttons, which carry their result/method in data-*.
@@ -7843,20 +8078,38 @@ async function fullAccMarkFrom(btn) {
   const note = result === 'pending' ? '' : document.getElementById('faMarkNote').value.trim().slice(0, 200);
   let method = btn.dataset.method || '';
   if (result === 'help' && (e.result === 'accounted' || e.result === 'help')) method = e.method || '';
-  closeFullAccMark();
-  await fullAccSendMarks([{ person_id: Number(pid), result, method: result === 'pending' ? '' : method, note }]);
+  const said = { accounted: 'accounted for', help: 'needs help', unreached: 'not reached', pending: 'mark cleared' }[result];
+  await fullAccSaveMark({ person_id: Number(pid), result, method: result === 'pending' ? '' : method, note }, `${fullAccWho(e)}: ${said}.`);
+}
+
+// The mark as it stands, with the note changed.
+async function fullAccSaveNote() {
+  const e = fullAccEntry(fullAcc.markPid);
+  if (!e || e.result === 'pending') { closeFullAccMark(); return; }
+  await fullAccSaveMark({ person_id: Number(e.person_id), result: e.result, method: e.method || '',
+    note: document.getElementById('faMarkNote').value.trim().slice(0, 200) }, `Note saved for ${fullAccWho(e)}.`);
+}
+
+// The sheet closes once the mark is saved. A failed save leaves it open with
+// the note still in it: on one bar of signal that note was the thing lost.
+async function fullAccSaveMark(mark, done) {
+  fullAccMarkBusy(true);
+  const ok = await fullAccSendMarks([mark], done);
+  if (fullAcc.markPid !== mark.person_id) return;
+  fullAccMarkBusy(false);
+  if (ok) closeFullAccMark();
 }
 
 async function fullAccBulkFormation() {
   if (!fullAcc.check || !fullAcc.check.check.open) return;
-  const list = fullAcc.check.entries.filter(e => e.result === 'pending' && e.present_today);
+  const list = fullAccShown().filter(e => e.result === 'pending' && e.present_today);
   if (!list.length) return;
   const ok = await confirmDialog(`Mark ${list.length} accounted for?`,
-    `Everyone still pending who was marked present at today\u2019s formation, recorded as seen at formation. You can change any of them afterwards.`,
+    `Everyone still pending here who is marked present on today\u2019s roster. They are recorded as seen at formation. Anyone not marked today still has to be reached.`,
     `Mark ${list.length}`, { danger: false });
   if (!ok) return;
-  const done = await fullAccSendMarks(list.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '' })));
-  if (done) showToast(`${list.length} marked accounted for.`, 'success');
+  await fullAccSendMarks(list.map(e => ({ person_id: Number(e.person_id), result: 'accounted', method: 'formation', note: e.note || '' })),
+    `${list.length} marked accounted for.`);
 }
 
 function fullAccCopyReport(btn) {
@@ -7873,15 +8126,16 @@ async function fullAccClose() {
   if (left) {
     const parts = [];
     if (t.unreached) parts.push(`${t.unreached} not reached`);
-    if (t.pending) parts.push(`${t.pending} not checked`);
+    if (t.pending) parts.push(`${t.pending} still pending`);
     const ok = await confirmDialog(`Close with ${left} not accounted for?`,
       `${parts.join(' and ')}. The report lists them that way. A closed check cannot be reopened or marked.`,
       'Close & report');
     if (!ok) return;
   }
   const id = c.id;
-  const res = await api('POST', `/checks/${id}/close`, null, { conflict: true });
+  const res = await api('POST', `/checks/${id}/close`, null, { conflict: true, missing: true });
   if (!fullAccActive() || fullAcc.checkId !== Number(id)) return;
+  if (res && res.status === 404) { fullAccGone(); return; }
   if (res && res.status === 409) showToast('Someone has already closed this check.', 'info');
   else if (!res || !res.check) return;
   else showToast('Check closed. Copy the report below.', 'success');
@@ -7898,10 +8152,10 @@ async function fullAccDelete() {
     `${c.title || 'This full accountability check'} and every mark on it will be gone, with no report. This cannot be undone.`,
     'Delete');
   if (!ok) return;
-  const res = await api('DELETE', `/checks/${c.id}`);
-  if (!res || !fullAccActive()) return;
+  const res = await api('DELETE', `/checks/${c.id}`, null, { missing: true });
+  if (!res || !fullAccActive() || fullAcc.checkId !== Number(c.id)) return;
+  fullAccShowList(true);
   showToast('Check deleted.', 'success');
-  fullAccShowList();
 }
 
 // The roster banner. Quiet: a failure only means no banner.
@@ -7922,16 +8176,18 @@ function fullAccBannerFor(unitId) {
   return fullAccBanner.unitId === unitId ? fullAccBanner.open : [];
 }
 
-// Every 20 s while an open check is on screen and the tab is visible; never
-// under an open mark sheet or while a mark is on its way.
-setInterval(() => {
-  if (document.hidden || !fullAccActive() || fullAcc.markPid != null || fullAcc.sending.size) return;
-  if (fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
-}, FULLACC_POLL_MS);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && fullAccActive() && fullAcc.markPid == null && !fullAcc.sending.size
-      && fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
-});
+// Every 20 s while the page is on screen and the tab is visible, and at once on
+// coming back to it or to a signal; never while a mark is on its way.
+function pollFullAcc() {
+  if (document.hidden || !fullAccActive() || document.body.classList.contains('soldier-active')
+      || fullAcc.error || fullAcc.sending.size) return;
+  if (fullAcc.checkId == null) { if (fullAcc.list) loadFullAccList(false, true); }
+  else if (fullAcc.check && fullAcc.check.check.open) loadFullAccCheck({ quiet: true });
+}
+setInterval(pollFullAcc, FULLACC_POLL_MS);
+document.addEventListener('visibilitychange', pollFullAcc);
+window.addEventListener('online', pollFullAcc);
+window.addEventListener('offline', () => { if (fullAccActive() && (fullAcc.list || fullAcc.check)) fullAccReadFailed(); });
 
 // ─── Formation mode ────────────────────────────────────────────────────────
 // 0630, phone in one hand, platoon standing in front of you. Scrolling a list
