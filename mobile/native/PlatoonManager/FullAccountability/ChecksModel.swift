@@ -12,6 +12,8 @@ final class ChecksModel {
         /// Somebody had started one that covers this unit already; it is open now.
         case alreadyOpen(CheckSummary?)
         case failed(String)
+        /// No answer came back and the list can't be asked: nobody knows.
+        case unknown(String)
         case sessionEnded
     }
 
@@ -62,7 +64,7 @@ final class ChecksModel {
                         if let open = now.current { return .started(open) }
                         return .failed("The connection dropped and no check was started. Try again.")
                     }
-                    return .failed("The connection dropped before the server answered. Pull to refresh before you start it again.")
+                    return .unknown("The connection dropped before the server answered. Pull down to refresh before you start it again.")
                 }
                 guard let message = await session.absorb(error) else { return .sessionEnded }
                 return .failed(message)

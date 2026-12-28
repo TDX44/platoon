@@ -2,15 +2,19 @@ import PlatoonCore
 import SwiftUI
 
 /// Every way to mark one soldier: how they were reached, needs assistance,
-/// couldn't reach, a note, or clear. Each button saves and closes.
+/// couldn't reach, a note, or clear. Each button saves; the sheet goes once the
+/// server has it, so a failure leaves the note where it was typed.
 struct CheckMarkSheet: View {
     @Environment(\.dismiss) private var dismiss
     let entry: CheckEntry
     /// result, method, note
-    let mark: (String, String, String) -> Void
+    let mark: (String, String, String) async -> CheckModel.Outcome
     @State private var note: String
+    @State private var saving = false
+    @State private var error: String?
+    @State private var confirmsClose = false
 
-    init(entry: CheckEntry, mark: @escaping (String, String, String) -> Void) {
+    init(entry: CheckEntry, mark: @escaping (String, String, String) async -> CheckModel.Outcome) {
         self.entry = entry
         self.mark = mark
         _note = State(initialValue: entry.note)
@@ -44,25 +48,22 @@ struct CheckMarkSheet: View {
                     }
                     .accessibilityIdentifier("check-methods")
                 } header: {
-                    Text("Accounted for")
-                } footer: {
-                    Text("How they were reached.")
+                    Text("Accounted for: how?")
                 }
                 Section {
-                    Button { save("help", entry.result == "help" ? entry.method : "") } label: {
-                        Label("Needs assistance", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                    Button { save("help", entry.isDone ? entry.method : "") } label: {
+                        Label("Needs assistance", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning).tallRow()
                     }
-                    .frame(minHeight: 44)
                     .accessibilityIdentifier("check-help")
                     Button { save("unreached", "") } label: {
-                        Label("Couldn\u{2019}t reach", systemImage: "phone.down.fill").foregroundStyle(Theme.danger)
+                        Label("Couldn\u{2019}t reach", systemImage: "phone.down.fill").foregroundStyle(Theme.danger).tallRow()
                     }
-                    .frame(minHeight: 44)
                     .accessibilityIdentifier("check-unreached")
                 }
                 Section {
                     TextField("Where they are, what they need, when you tried", text: $note, axis: .vertical)
                         .lineLimit(2...5)
+                        .accessibilityLabel("Note")
                         .accessibilityIdentifier("check-note")
                         .onChange(of: note) { _, new in
                             // The server refuses more; stop at it rather than cut it off unseen.
@@ -71,7 +72,7 @@ struct CheckMarkSheet: View {
                             }
                         }
                 } header: {
-                    Text("Note")
+                    Text("Note (optional)")
                 } footer: {
                     Text("\(noteLength) of \(CHECK_NOTE_MAX_LEN). Saved with the mark you pick.")
                         .monospacedDigit()
@@ -80,27 +81,84 @@ struct CheckMarkSheet: View {
                 if entry.result != "pending" {
                     Section {
                         if noteChanged {
-                            Button("Save note") { save(entry.result, entry.method) }
-                                .frame(minHeight: 44)
+                            Button { save(entry.result, entry.method) } label: { Text("Save note").tallRow() }
                                 .accessibilityIdentifier("check-save-note")
                         }
-                        Button("Clear mark", role: .destructive) { save("pending", "") }
-                            .frame(minHeight: 44)
+                        Button(role: .destructive) { save("pending", "") } label: { Text("Clear mark").tallRow() }
                             .accessibilityIdentifier("check-clear")
                     } footer: {
                         Text("Clearing puts them back on To do and removes the note.")
                     }
                 }
             }
+            .disabled(saving)
+            // The marks are above the note: any scroll towards them clears the keyboard.
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(personLabel(entry))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if noteChanged { confirmsClose = true } else { dismiss() } }.disabled(saving)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { status }
         }
         .presentationDetents([.large])
+        .interactiveDismissDisabled(saving || noteChanged)
+        .alert("Discard your note?", isPresented: $confirmsClose) {
+            Button("Discard note", role: .destructive) { dismiss() }
+            Button("Keep editing", role: .cancel) {}
+        } message: {
+            Text("A note is saved with the mark you pick.")
+        }
+        .onChange(of: error) { _, new in
+            if let new { UIAccessibility.post(notification: .announcement, argument: new) }
+        }
+    }
+
+    /// At the bottom, where the thumb is, whatever is scrolled off.
+    @ViewBuilder
+    private var status: some View {
+        if saving || error != nil {
+            Group {
+                if saving {
+                    HStack(spacing: 8) { ProgressView(); Text("Saving…") }
+                } else if let error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("save-error")
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(.bar)
+        }
     }
 
     private func save(_ result: String, _ method: String) {
-        mark(result, method, note)
-        dismiss()
+        guard !saving else { return }
+        // Finish the typing first: a field that is disabled while it has the
+        // keyboard writes its text back in the middle of the view update.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        saving = true
+        error = nil
+        Task {
+            let outcome = await mark(result, method, note)
+            saving = false
+            switch outcome {
+            case .saved, .sessionEnded: dismiss()
+            case .failed(let message): error = "Not saved. \(message)"
+            case .unknown(let message): error = message
+            }
+        }
+    }
+}
+
+private extension View {
+    /// The whole row is the target, 44 points tall.
+    func tallRow() -> some View {
+        frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
     }
 }

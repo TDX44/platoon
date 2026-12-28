@@ -121,6 +121,7 @@ private struct NoOpenCheckView: View {
                 session.notices.confirm(check.map { "\($0.name) was already open for \($0.unitName). Here it is." }
                                         ?? "A check covering this unit was already open.")
             case .failed(let message): problem = "The check was not started. \(message)"
+            case .unknown(let message): problem = message
             }
         }
     }
@@ -166,14 +167,19 @@ struct CheckSummaryRow: View {
 struct CheckBanner: View {
     let check: CheckSummary
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "checklist")
-                    .font(.title3)
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHidden(true)
+            layout {
+                if !large {
+                    Image(systemName: "checklist")
+                        .font(.title3)
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Full accountability in progress").font(.subheadline.weight(.semibold))
                     Text("\(check.name) · \(check.counts.accountedFor) of \(check.counts.total) accounted for")

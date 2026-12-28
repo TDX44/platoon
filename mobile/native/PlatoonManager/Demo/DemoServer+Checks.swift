@@ -175,7 +175,9 @@ extension DemoServer {
             let es = c.entries.filter { $0.result == result }.jsSorted(rankSort)
             lines += ["", "\(title) \(es.count)"]
             for e in es {
-                let parts = [e.unitName, checkStatusContext(e).replacingOccurrences(of: " · ", with: " "),
+                // `status_context()` says "Present" of anybody without an absence.
+                let status = e.status == "present" ? "Present" : checkStatusContext(e).replacingOccurrences(of: " · ", with: " ")
+                let parts = [e.unitName, status,
                              e.method.isEmpty ? "" : checkMethodLabel(e.method), e.note].filter { !$0.isEmpty }
                 lines.append("\(pad(e.rank, 5)) \(lastFirst(e))  \(parts.joined(separator: " | "))")
             }

@@ -19,9 +19,9 @@ public let CHECK_MARKS_MAX = 500
 
 public func checkResultLabel(_ result: String) -> String {
     switch result {
-    case "pending": return "Not checked"
-    case "accounted": return "Accounted for"
-    case "help": return "Needs assistance"
+    case "pending": return "Pending"
+    case "accounted": return "Accounted"
+    case "help": return "Needs help"
     case "unreached": return "Not reached"
     default: return result
     }
@@ -354,9 +354,10 @@ public enum CheckFilter: String, CaseIterable, Sendable, Hashable {
     public func count(_ entries: [CheckEntry]) -> Int { entries.filter(includes).count }
 }
 
-/// Rank, last, first, sub-unit and the note: every word has to match somewhere.
+/// Rank, last, first, sub-unit, the note and the roster's detail (`fullAccMatches`):
+/// every word has to match somewhere.
 public func matchesCheckSearch(_ e: CheckEntry, _ term: String) -> Bool {
-    let fields = [e.rank, e.last, e.first, e.unitName, e.note].map { $0.lowercased() }
+    let fields = [e.rank, e.last, e.first, e.unitName, e.note, e.detail].map { $0.lowercased() }
     return term.lowercased().split(whereSeparator: \.isWhitespace)
         .allSatisfy { word in fields.contains { $0.contains(word) } }
 }
@@ -388,11 +389,12 @@ public func checkGroups(_ entries: [CheckEntry], order: [Int: Int]) -> [CheckGro
         }
 }
 
-/// "Leave · to 3JAN · Dallas": where the roster says they are.
+/// "Leave · to 3JAN · Dallas": where the roster says they are. Somebody with no
+/// absence whom nobody has marked today is not "Present": nobody has said so.
 public func checkStatusContext(_ e: CheckEntry) -> String {
     var parts: [String] = []
     if e.status == "present" || e.status.isEmpty {
-        parts.append(e.presentToday ? "Present at formation today" : "Present")
+        parts.append(e.presentToday ? "Present at formation today" : "Not marked present today")
     } else {
         parts.append(statusLabel(e.status))
         let sameDay = (e.status == "late" || e.status == "excused") && !e.fromDate.isEmpty && e.fromDate == e.toDate
@@ -417,6 +419,12 @@ public func checkMarkContext(_ e: CheckEntry) -> String {
         parts.append(time.isEmpty ? e.markedBy : "\(e.markedBy) \(time)")
     }
     return parts.joined(separator: " · ")
+}
+
+/// Whether the server's entry is what a mark asked for: the way to tell what
+/// became of one whose answer was lost.
+public func checkEntryHolds(_ e: CheckEntry, _ m: CheckMark) -> Bool {
+    e.personId == m.personId && e.result == m.result && e.method == m.method && e.note.jsTrimmed == m.note
 }
 
 /// "Mark N at today's formation": marked present today and not checked yet.

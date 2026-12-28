@@ -116,7 +116,7 @@ final class FullAccountabilityTests: XCTestCase {
 
     func testStatusContext() {
         var e = entry(1, 1, "SGT", "Doe")
-        XCTAssertEqual(checkStatusContext(e), "Present")
+        XCTAssertEqual(checkStatusContext(e), "Not marked present today", "nobody has said they are present")
         e.presentToday = true
         XCTAssertEqual(checkStatusContext(e), "Present at formation today")
         e = CheckEntry(personId: 1, unitId: 1, status: "tdy", fromDate: "2026-12-01", detail: "Airborne School")
@@ -142,5 +142,15 @@ final class FullAccountabilityTests: XCTestCase {
         let many = (0..<1201).map { CheckMark(personId: $0, result: "accounted") }
         XCTAssertEqual(checkMarkBatches(many).map(\.count), [500, 500, 201])
         XCTAssertEqual(checkMarkBatches([]).count, 0)
+    }
+
+    /// A lost answer about a note says "saved" only when the note is there.
+    func testWhetherAMarkIsThereIsMoreThanItsResult() {
+        let mark = CheckMark(personId: 7, result: "help", method: "phone", note: " Needs a ride ")
+        XCTAssertTrue(checkEntryHolds(CheckEntry(personId: 7, unitId: 1, result: "help", method: "phone", note: "Needs a ride"), mark))
+        XCTAssertFalse(checkEntryHolds(CheckEntry(personId: 7, unitId: 1, result: "help", method: "phone", note: ""), mark))
+        XCTAssertFalse(checkEntryHolds(CheckEntry(personId: 7, unitId: 1, result: "help", method: "text", note: "Needs a ride"), mark))
+        XCTAssertFalse(checkEntryHolds(CheckEntry(personId: 8, unitId: 1, result: "help", method: "phone", note: "Needs a ride"), mark))
+        XCTAssertTrue(matchesCheckSearch(CheckEntry(personId: 1, unitId: 1, last: "Doe", detail: "Dallas"), "dallas"))
     }
 }

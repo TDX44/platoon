@@ -11,6 +11,8 @@ final class CheckModel {
         case saved
         /// Certainly not saved.
         case failed(String)
+        /// No answer came back and the check can't be asked: nobody knows.
+        case unknown(String)
         case sessionEnded
     }
 
@@ -45,16 +47,35 @@ final class CheckModel {
 
     // MARK: - Marking
 
-    /// One soldier, with Undo back to what they had.
+    /// One soldier, with Undo back to what they had. The list is long and the
+    /// leader moves on, so a mark that failed is said at the bottom of whichever
+    /// screen is open and stays there; the sheet, which says it itself, is not
+    /// `telling`.
     @discardableResult
-    func mark(_ personId: Int, _ result: String, method: String = "", note: String? = nil) async -> Outcome {
+    func mark(_ personId: Int, _ result: String, method: String = "", note: String? = nil, telling: Bool = true) async -> Outcome {
         guard let before = entry(personId) else { return .failed("That soldier is no longer on this check.") }
+        let who = personLabel(before)
+        let notices = session.notices   // a sign-out meanwhile starts new ones
         let mark = CheckMark(personId: personId, result: result, method: method, note: note ?? before.note)
         let outcome = await send([mark])
         if outcome == .saved {
             let undo = CheckMark(personId: personId, result: before.result, method: before.method, note: before.note)
-            session.notices.confirm("\(personLabel(before)): \(checkResultLabel(result).lowercased()).") { [weak self] in
-                Task { await self?.send([undo]) }
+            let said = checkResultLabel(result).lowercased()
+            notices.resolve(personId)
+            notices.confirm("\(who): \(said).") { [self] in
+                Task {
+                    switch await send([undo]) {
+                    case .saved, .sessionEnded: break
+                    case .failed(let why): notices.report(personId, "\(who) is still marked \(said) on the check. \(why)")
+                    case .unknown(let why): notices.report(personId, "\(who): \(why)")
+                    }
+                }
+            }
+        } else if telling {
+            switch outcome {
+            case .saved, .sessionEnded: break
+            case .failed(let why): notices.report(personId, "\(who) was not marked on the check. \(why)")
+            case .unknown(let why): notices.report(personId, "\(who): \(why)")
             }
         }
         return outcome
@@ -92,13 +113,13 @@ final class CheckModel {
                     Haptics.failed()
                     if error is CancellationError || error as? APIError == .outcomeUnknown {
                         guard let now = try? await fetch() else {
-                            return .failed("The connection dropped before the server answered, and the check can't be loaded to see what was saved. Pull to refresh.")
+                            return .unknown("The connection dropped before the server answered, and the check can't be loaded to see what was saved. Pull down to refresh before you rely on it.")
                         }
                         detail.set(now)
-                        let missed = marks.filter { m in now.entries.first { $0.personId == m.personId }?.result != m.result }
+                        let missed = marks.filter { m in !now.entries.contains { checkEntryHolds($0, m) } }
                         if missed.isEmpty { continue }
                         return .failed(missed.count == 1 ? "The connection dropped and the mark was not saved. Try again."
-                                                         : "The connection dropped and \(missed.count) marks were not saved. Try again.")
+                                                         : "The connection dropped and \(missed.count) of \(marks.count) marks were not saved. Try again.")
                     }
                     guard let message = await session.absorb(error) else { return .sessionEnded }
                     if case .server = error as? APIError { Task { await reload() } }
@@ -143,7 +164,7 @@ final class CheckModel {
                         detail.set(now)
                         return now.check.open ? .failed("The connection dropped and the check is still open. Try again.") : .saved
                     }
-                    return .failed("The connection dropped before the server answered. Pull to refresh to see whether it was closed.")
+                    return .unknown("The connection dropped before the server answered. Pull down to refresh to see whether the check was closed.")
                 }
                 guard let message = await session.absorb(error) else { return .sessionEnded }
                 return .failed(message)
@@ -172,7 +193,7 @@ final class CheckModel {
                         session.notices.confirm("Check deleted.")
                         return .saved
                     } catch {
-                        return .failed("The connection dropped before the server answered. Look at the list again before you rely on it.")
+                        return .unknown("The connection dropped before the server answered. Look at the list again to see whether the check was deleted.")
                     }
                 }
                 guard let message = await session.absorb(error) else { return .sessionEnded }

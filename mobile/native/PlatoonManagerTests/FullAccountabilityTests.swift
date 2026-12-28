@@ -80,6 +80,39 @@ final class FullAccountabilityModelTests: DemoTestCase {
         XCTAssertTrue(model.saving.isEmpty)
     }
 
+    /// The row is wherever the list was scrolled to: the failure is said where
+    /// every other one is, and stays until the soldier is marked.
+    func testAFailedMarkStaysOnScreenUntilItIsSaved() async throws {
+        let model = try await started()
+        let yarrow = id("Yarrow")
+        server.fault = .offline
+        await model.mark(yarrow, "accounted")
+        XCTAssertNil(session.notices.toast)
+        XCTAssertEqual(session.notices.problems.map(\.personId), [yarrow])
+        XCTAssertTrue(session.notices.problems[0].text.contains("was not marked on the check"), session.notices.problems[0].text)
+        server.fault = nil
+        await model.mark(yarrow, "accounted")
+        XCTAssertTrue(session.notices.problems.isEmpty)
+        XCTAssertNotNil(session.notices.toast)
+        // The sheet is still open with the note in it, and says it there.
+        server.fault = .offline
+        let outcome = await model.mark(yarrow, "help", note: "Needs a ride", telling: false)
+        guard case .failed = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertTrue(session.notices.problems.isEmpty)
+    }
+
+    func testAnUndoThatFailsSaysSo() async throws {
+        let model = try await started()
+        let yarrow = id("Yarrow")
+        await model.mark(yarrow, "accounted")
+        let undo = try XCTUnwrap(session.notices.toast?.undo)
+        server.fault = .offline
+        undo()
+        for _ in 0..<100 where session.notices.problems.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(session.notices.problems.first?.text.contains("is still marked accounted") == true)
+        XCTAssertEqual(model.entry(yarrow)?.result, "accounted")
+    }
+
     func testMarkingAClosedCheckSaysSo() async throws {
         let model = try await started()
         let other = CheckModel(session: session, checkId: model.checkId)

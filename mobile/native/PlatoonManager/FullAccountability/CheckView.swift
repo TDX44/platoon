@@ -19,7 +19,7 @@ struct CheckView: View {
     @State private var filter: CheckFilter = .toDo
     @State private var search = ""
     @State private var marking: CheckEntry?
-    @State private var problem: String?
+    @State private var problem: Problem?
     @State private var confirmsClose = false
     @State private var confirmsDelete = false
     @State private var confirmsFormation = false
@@ -32,6 +32,13 @@ struct CheckView: View {
         self.open = open
         self.closed = closed
         self.deleted = deleted
+    }
+
+    /// Closing, deleting or the formation mark went wrong. An alert: what it is
+    /// about may be scrolled off, and it must not be missed.
+    private struct Problem {
+        let title: String
+        let message: String
     }
 
     private var term: String { search.trimmingCharacters(in: .whitespaces) }
@@ -54,28 +61,31 @@ struct CheckView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
             .sheet(item: $marking) { entry in
                 CheckMarkSheet(entry: model.entry(entry.personId) ?? entry) { result, method, note in
-                    mark(entry, result, method: method, note: note)
+                    await model.mark(entry.personId, result, method: method, note: note, telling: false)
                 }
             }
             .sheet(isPresented: $showsReport) { CheckReportSheet(check: model.check, report: model.detail.value?.report ?? "") }
-            .confirmationDialog(closeQuestion, isPresented: $confirmsClose, titleVisibility: .visible) {
-                Button("Close and report") { close() }
+            .alert(closeQuestion, isPresented: $confirmsClose) {
+                Button("Close & report") { close() }
                 Button("Keep it open", role: .cancel) {}
             } message: {
-                Text("Once closed, nobody can mark anyone on it, and the report says who was not reached.")
+                Text(closeMessage)
             }
-            .confirmationDialog("Delete this check?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+            .alert("Delete this check?", isPresented: $confirmsDelete) {
                 Button("Delete check", role: .destructive) { delete() }
                 Button("Keep", role: .cancel) {}
             } message: {
-                Text("Every mark on it goes too. Use this for a check started by mistake.")
+                Text("Every mark on it goes too, with no report. This can't be undone.")
             }
-            .confirmationDialog(formationQuestion, isPresented: $confirmsFormation, titleVisibility: .visible) {
+            .alert(formationQuestion, isPresented: $confirmsFormation) {
                 Button("Mark them accounted for") { markFormation() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Everyone marked present at today's formation who isn't checked yet, as Formation.")
+                Text("Everyone still pending who was marked present at today\u{2019}s formation. You can change any of them afterwards.")
             }
+            .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { Text($0.message) }
     }
 
     @ViewBuilder
@@ -98,6 +108,11 @@ struct CheckView: View {
             if model.isOpen {
                 Button { open(.checkHistory(unitId: unitId)) } label: { Label("Past checks", systemImage: "clock.arrow.circlepath") }
             }
+            if model.isOpen, model.check?.canClose == true {
+                Button(action: askClose) { Label("Close & report", systemImage: "checkmark.seal") }
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("check-menu-close")
+            }
             if model.check?.canDelete == true {
                 Button(role: .destructive) { confirmsDelete = true } label: { Label("Delete check", systemImage: "trash") }
             }
@@ -119,9 +134,6 @@ struct CheckView: View {
             if let error = model.detail.error {
                 StaleSection(message: error, since: model.detail.loadedAt) { await model.reload() }
             }
-            if let problem {
-                Section { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger) }
-            }
             Section {
                 CheckProgress(check: d.check, loadedAt: model.detail.loadedAt, isLoading: model.detail.isLoading)
                 if d.partial {
@@ -137,10 +149,14 @@ struct CheckView: View {
                         .accessibilityIdentifier("check-formation")
                         .padding(.vertical, 4)
                 }
+                // With somebody left it waits below them: closing can't be undone.
+                if d.check.canClose, d.check.counts.isComplete {
+                    closeButton.buttonStyle(PrimaryButtonStyle()).padding(.vertical, 4)
+                }
             }
             Section {
                 FilterChips(selection: $filter, entries: d.entries)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                     .listRowBackground(Color.clear)
             }
             if groups.isEmpty {
@@ -160,25 +176,33 @@ struct CheckView: View {
                     }
                 }
             }
-        }
-        .listStyle(.insetGrouped)
-        .animation(reduceMotion ? nil : .default, value: shown)
-        .searchable(text: $search, prompt: "Name, rank or unit")
-        .autocorrectionDisabled()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if d.check.canClose {
-                Button(model.busy ? "Working…" : "Close & report") {
-                    if d.check.counts.toDo > 0 { confirmsClose = true } else { close() }
+            if d.check.canClose, !d.check.counts.isComplete, term.isEmpty {
+                Section {
+                    closeButton.buttonStyle(SecondaryButtonStyle())
+                } footer: {
+                    Text("Ends the check for every leader and makes the report.")
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.busy)
-                .accessibilityIdentifier("check-close")
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity)
-                .background(.bar)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
             }
         }
+        .listStyle(.insetGrouped)
+        // A small phone has to show somebody to mark without scrolling.
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 8, for: .scrollContent)
+        .animation(reduceMotion ? nil : .default, value: shown)
+        .searchable(text: $search, prompt: "Name, unit or note")
+        .autocorrectionDisabled()
+    }
+
+    private var closeButton: some View {
+        Button(model.busy ? "Working…" : "Close & report", action: askClose)
+            .disabled(model.busy)
+            .accessibilityIdentifier("check-close")
+    }
+
+    private func askClose() {
+        if model.check?.counts.isComplete == true { close() } else { confirmsClose = true }
     }
 
     /// The top of the units this phone knows: the sub-units are in its tree.
@@ -193,19 +217,27 @@ struct CheckView: View {
         if !term.isEmpty { return "No one matches \u{201C}\(term)\u{201D}." }
         if d.entries.isEmpty { return "No one in your part of this check." }
         switch filter {
-        case .toDo: return "Nobody left to check."
-        case .help: return "Nobody needs assistance."
-        case .accounted: return "Nobody accounted for yet."
+        // Said of the caller's own people, whatever is left on the rest of it.
+        case .toDo: return "Everyone on your list is accounted for."
+        case .help: return "Nobody needs help."
+        case .accounted: return "Nobody marked accounted yet."
         case .all: return "No one on this check."
         }
     }
 
     private var closeQuestion: String {
-        guard let c = model.check?.counts else { return "Close this check?" }
+        guard let left = model.check?.counts.toDo, left > 0 else { return "Close this check?" }
+        return "Close with \(left) not accounted for?"
+    }
+
+    private var closeMessage: String {
         var parts: [String] = []
-        if c.pending > 0 { parts.append("\(c.pending) not checked") }
-        if c.unreached > 0 { parts.append("\(c.unreached) not reached") }
-        return parts.isEmpty ? "Close this check?" : "Close with \(parts.joined(separator: " and "))?"
+        if let c = model.check?.counts {
+            if c.unreached > 0 { parts.append("\(c.unreached) not reached") }
+            if c.pending > 0 { parts.append("\(c.pending) pending") }
+        }
+        return (parts.isEmpty ? "" : parts.joined(separator: " and ") + ". The report lists them that way. ")
+            + "A closed check can't be reopened, and nobody can mark anyone on it."
     }
 
     private var formationQuestion: String {
@@ -220,9 +252,6 @@ struct CheckView: View {
             VStack(alignment: .leading, spacing: 16) {
                 if let error = model.detail.error {
                     Label(error, systemImage: "wifi.exclamationmark").font(.subheadline).foregroundStyle(Theme.warning)
-                }
-                if let problem {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
                 }
                 CheckProgress(check: d.check, loadedAt: nil, isLoading: false)
                     .padding(16)
@@ -250,40 +279,39 @@ struct CheckView: View {
 
     // MARK: - Doing
 
-    private func mark(_ e: CheckEntry, _ result: String, method: String = "", note: String? = nil) {
-        problem = nil
+    /// The model says how it went.
+    private func mark(_ e: CheckEntry, _ result: String) {
+        Task { await model.mark(e.personId, result) }
+    }
+
+    private func markFormation() {
         Task {
-            if case .failed(let message) = await model.mark(e.personId, result, method: method, note: note) {
-                problem = "\(personLabel(e)) was not marked. \(message)"
+            switch await model.markFormation() {
+            case .saved, .sessionEnded: break
+            case .failed(let message): problem = Problem(title: "Not everyone was marked", message: message)
+            case .unknown(let message): problem = Problem(title: "Not sure who was marked", message: message)
             }
         }
     }
 
-    private func markFormation() {
-        problem = nil
-        Task {
-            if case .failed(let message) = await model.markFormation() { problem = message }
-        }
-    }
-
     private func close() {
-        problem = nil
         Task {
             switch await model.close() {
             case .saved: closed?(model.checkId)
             case .sessionEnded: break
-            case .failed(let message): problem = "The check was not closed. \(message)"
+            case .failed(let message): problem = Problem(title: "The check was not closed", message: message)
+            case .unknown(let message): problem = Problem(title: "Not sure whether the check is closed", message: message)
             }
         }
     }
 
     private func delete() {
-        problem = nil
         Task {
             switch await model.delete() {
             case .saved: if let deleted { deleted() } else { dismiss() }
             case .sessionEnded: break
-            case .failed(let message): problem = "The check was not deleted. \(message)"
+            case .failed(let message): problem = Problem(title: "The check was not deleted", message: message)
+            case .unknown(let message): problem = Problem(title: "Not sure whether the check is deleted", message: message)
             }
         }
     }
@@ -309,10 +337,10 @@ private struct CheckProgress: View {
                 if c.isComplete {
                     Badge("Everyone accounted for", style: "present")
                 } else {
-                    if c.pending > 0 { Badge("\(c.pending) not checked", style: "other") }
+                    if c.pending > 0 { Badge("\(c.pending) pending", style: "other") }
                     if c.unreached > 0 { Badge("\(c.unreached) not reached", style: "unaccounted") }
                 }
-                if c.help > 0 { Badge("\(c.help) need\(c.help == 1 ? "s" : "") assistance", style: "help") }
+                if c.help > 0 { Badge("\(c.help) need\(c.help == 1 ? "s" : "") help", style: "help") }
             }
             if let loadedAt {
                 Text(isLoading ? "Updating…" : "Updated \(loadedAt.formatted(date: .omitted, time: .shortened))")
@@ -332,37 +360,37 @@ private struct CheckProgress: View {
     }
 }
 
-/// To do, Needs help, Accounted, All, each with how many.
+/// To do, Needs help, Accounted, All, each with how many. On a second line when
+/// there is no room for one: a filter that is cut off is one nobody finds.
 private struct FilterChips: View {
     @Binding var selection: CheckFilter
     let entries: [CheckEntry]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(CheckFilter.allCases, id: \.self) { f in
-                    let on = selection == f
-                    Button { selection = f } label: {
-                        HStack(spacing: 6) {
-                            Text(f.label)
-                            Text("\(f.count(entries))").monospacedDigit().foregroundStyle(on ? Theme.onAccent : .secondary)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 36)
-                        .foregroundStyle(on ? Theme.onAccent : Color.primary)
-                        .background(on ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Capsule())
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        WrapLayout(spacing: 8, lineSpacing: typeSize.isAccessibilitySize ? 8 : 0) {
+            ForEach(CheckFilter.allCases, id: \.self) { f in
+                let on = selection == f
+                Button { selection = f } label: {
+                    HStack(spacing: 6) {
+                        Text(f.label)
+                        Text("\(f.count(entries))").monospacedDigit().foregroundStyle(on ? Theme.onAccent : .secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("check-filter-\(f.rawValue)")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 36)
+                    .foregroundStyle(on ? Theme.onAccent : Color.primary)
+                    .background(on ? Color.accentColor : Color(uiColor: .tertiarySystemFill), in: Capsule())
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("check-filter-\(f.rawValue)")
             }
         }
-        // Run to the screen's edge rather than stop short at the list's inset.
-        .scrollClipDisabled()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

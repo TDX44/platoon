@@ -13,15 +13,16 @@ final class FullAccountabilityUITests: DemoUITestCase {
         tap(app.alerts.buttons["Start"])
         expect("0 of 24 accounted for")
 
-        tap(app.buttons["check-tick-102"])      // 1SG Brandt-Example, at the top
+        tapInList(app.buttons["check-tick-102"])      // 1SG Brandt-Example, at the top
         expect("1 of 24 accounted for")
 
-        tap(app.buttons["check-formation"])
+        tapInList(app.buttons["check-formation"])
         tap(app.buttons["Mark them accounted for"])
         expect("10 of 24 accounted for")
 
-        tap(app.buttons["check-close"])
-        tap(app.buttons["Close and report"])
+        tap(app.buttons["check-menu"])
+        tap(app.buttons["check-menu-close"])
+        tap(app.alerts.buttons["Close & report"])
         XCTAssertTrue(app.textViews["report-text"].waitForExistence(timeout: 10), "the server's report")
         XCTAssertTrue(app.buttons["report-copy"].exists)
         app.navigationBars.buttons.firstMatch.tap()
@@ -34,8 +35,26 @@ final class FullAccountabilityUITests: DemoUITestCase {
         tap(app.buttons["check-banner"])
         expect("7 of 24 accounted for")
         tap(app.buttons["check-filter-help"])
-        tap(row("SPC Thornbury"))
+        tapInList(row("SPC Thornbury"))
         tap(app.buttons["Phone"])
-        expect("Nobody needs assistance.")
+        expect("Nobody needs help.")
+    }
+
+    /// A note is typed on the phone with one thumb; a dead spot must not eat it.
+    func testAFailedMarkKeepsTheNote() {
+        launch("-demo-check", "-demo-fail", "offline")
+        tap(app.buttons["check-banner"])
+        tapInList(row("1SG Brandt-Example"))
+        let note = app.descendants(matching: .any)["check-note"].firstMatch
+        tap(note)
+        note.typeText("At the airport")
+        tapInList(app.buttons["Phone"])
+        expect("Not saved.")
+        XCTAssertEqual(note.value as? String, "At the airport")
+        tap(app.buttons["Cancel"])
+        tap(app.alerts.buttons["Discard note"])
+        tapInList(app.buttons["check-tick-102"])
+        expect("1SG Brandt-Example was not marked on the check.")
+        XCTAssertTrue(app.buttons["check-tick-102"].exists, "still to do")
     }
 }
