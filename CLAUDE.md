@@ -72,6 +72,7 @@ python tests/test_notifications.py    # email alerts: prefs, the cron gate, per-
 python tests/test_native_signin.py    # the old iOS web-view app (until 2027-03-22): native-ticket, the nonce rule, scheme/UA
 python tests/test_quick_add.py        # quick add: the org gate, roster scoping, writes nothing, 429/503
 python tests/test_last_route_js.py    # a cold start at / returns to the page the user left
+python tests/test_full_accountability.py # the 100% check: snapshot, gates, marks, close, backup
 ```
 
 CI runs every `tests/test_*.py` (`for f in tests/test_*.py; do python "$f"; done`).
@@ -341,7 +342,8 @@ There is no migration framework — schema changes are made by editing the
 
 Tables: `personnel`, `personnel_profile`, `settings`, `users`, `audit_log`,
 `duty_roster`, `scheduled_events`, `invites`, `subscriptions`, `report_history`,
-`units`, `notification_prefs`, `notification_sends` (and `stripe_events` and
+`units`, `notification_prefs`, `notification_sends`, `accountability_checks`,
+`accountability_entries` (and `stripe_events` and
 `trial_ledger`, not
 tenant data). (Legacy `training_*` tables from the
 removed 350-1 tracker feature may still exist in older database files; they are
@@ -534,6 +536,29 @@ off, 3 s per-account cooldown per worker (429), 503 when Claude is
 unreachable. Tests: `tests/test_quick_add.py` and the quick-add case in
 `tests/test_profile_reliability.py`.
 
+### Full accountability
+
+The daily roster counts anyone on an absence as accounted for by the absence.
+A **full accountability check** (the 100% check: block leave check-ins, severe
+weather, an incident) puts **everyone** in a unit's subtree on one list —
+leave, pass, TDY and `no_formation` included — and leaders across the subtree
+mark each one `accounted`, `help` (reached, needs assistance), `unreached`
+or back to `pending`, with an optional method and note. It **never touches
+daily status**. Spec: `docs/superpowers/specs/2026-12-27-full-accountability-design.md`.
+**`full_accountability.py`** is the rule, pure: vocabulary, `validate_mark()`,
+`counts()` and `report_text()` — the report is built **server-side** and sent
+to both the web and iOS apps, so neither re-implements it. Routes are
+`/api/checks` (`GET ?unit=`, `POST`), `/api/checks/<id>` (`GET`, `DELETE`),
+`.../marks` and `.../close`. One open check covers any soldier (409
+`check_open` on the unit, an ancestor or a descendant; per-root advisory lock
+plus a partial unique index). A check is visible to anyone whose subtree holds
+its unit **and to anyone below it** — a squad leader works the company's check
+but gets only their own entries (`partial`), with check-wide counts. Entries
+are a snapshot (`_sync_check()`: newcomers added, unmarked leavers dropped,
+rank/name/status refreshed) on every read while open, frozen at close.
+Backed up as `accountability_checks` with nested `entries`. Web page
+`/<unit>/full-accountability`. Tests: `tests/test_full_accountability.py`.
+
 ### Duty rotation
 
 "Generate rotation…" on the duty roster. **`duty_rotation.py`** is the rule,
@@ -641,7 +666,8 @@ Organizations nest as a `units` adjacency list (`parent_id` self-reference,
 `UNIQUE(root_id, slug)`). Every tenant table — `units`, `personnel`,
 `personnel_profile`, `scheduled_events`, `duty_roster`, `report_history`,
 `audit_log`, `settings`, `users`, `invites`, `subscriptions`,
-`notification_prefs`, `notification_sends` — carries `root_id`, which is
+`notification_prefs`, `notification_sends`, `accountability_checks`,
+`accountability_entries` — carries `root_id`, which is
 "which tree" for that row; a root unit's own `root_id` equals its own `id`.
 
 **RLS is the tenant blast door**, not an optional extra. `sql/rls.sql` puts a

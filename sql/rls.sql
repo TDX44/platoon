@@ -14,7 +14,8 @@ BEGIN
   FOREACH t IN ARRAY ARRAY['units', 'personnel', 'personnel_profile', 'scheduled_events',
                            'duty_roster', 'report_history', 'audit_log', 'settings',
                            'users', 'invites', 'subscriptions',
-                           'notification_prefs', 'notification_sends']
+                           'notification_prefs', 'notification_sends',
+                           'accountability_checks', 'accountability_entries']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant ON %I', t);

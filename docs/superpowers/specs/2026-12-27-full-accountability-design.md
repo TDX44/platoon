@@ -91,10 +91,11 @@ accountability_entries
   PRIMARY KEY (check_id, person_id)
 ```
 
-Both ride along in backup v3 as optional keys `accountability_checks` /
-`accountability_entries` (units by slug, persons through the restore's
-person map; an entry whose soldier is not in the file — deleted since — is
-dropped into `skipped_rows`).
+Both ride along in backup v3 as one optional key, `accountability_checks`,
+each check (unit by slug, no id) carrying its `entries` (persons through the
+restore's person map; an entry whose soldier is not in the file — deleted
+since — is dropped into `skipped_rows`, as is one with a result or method the
+app would not write).
 
 `full_accountability.py` is the rule, pure like `duty_rotation.py`:
 `counts(entries)`, `report_text(check, entries, groups, now_label)`. The
