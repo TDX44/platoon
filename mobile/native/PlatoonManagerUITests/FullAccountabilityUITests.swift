@@ -13,11 +13,15 @@ final class FullAccountabilityUITests: DemoUITestCase {
         tap(app.alerts.buttons["Start"])
         expect("0 of 24 accounted for")
 
-        tapInList(app.buttons["check-tick-102"])      // 1SG Brandt-Example, at the top
+        // Twice, as a hurried thumb does: the next soldier has slid under it.
+        let tick = app.buttons["check-tick-102"]      // 1SG Brandt-Example, at the top
+        bring(tick)
+        tick.doubleTap()
         expect("1 of 24 accounted for")
+        expect("23 pending")
 
         tapInList(app.buttons["check-formation"])
-        tap(app.buttons["Mark them accounted for"])
+        tap(app.alerts.buttons["Mark 9"])
         expect("10 of 24 accounted for")
 
         tap(app.buttons["check-menu"])
@@ -38,6 +42,22 @@ final class FullAccountabilityUITests: DemoUITestCase {
         tapInList(row("SPC Thornbury"))
         tap(app.buttons["Phone"])
         expect("Nobody needs help.")
+    }
+
+    /// Another leader got there first: said by name, their mark on the sheet,
+    /// and what was typed still there.
+    func testAnotherLeadersMarkIsSaid() {
+        launch("-demo-check", "-demo-fail", "409")
+        tap(app.buttons["check-banner"])
+        tapInList(row("1SG Brandt-Example"))
+        let note = app.descendants(matching: .any)["check-note"].firstMatch
+        tap(note)
+        note.typeText("At the airport")
+        tapInList(app.buttons["Phone"])
+        expect("Not saved: pltldr just changed 1SG Brandt-Example to Needs help.")
+        expect("Needs a ride")
+        if !note.exists { app.swipeUp() }   // below the marks on a small phone
+        XCTAssertEqual(note.value as? String, "At the airport")
     }
 
     /// A note is typed on the phone with one thumb; a dead spot must not eat it.

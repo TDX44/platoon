@@ -11,6 +11,8 @@ final class CheckModel {
         case saved
         /// Certainly not saved.
         case failed(String)
+        /// Not saved: another leader marked them first. The list has their mark now.
+        case changed(String)
         /// No answer came back and the check can't be asked: nobody knows.
         case unknown(String)
         case sessionEnded
@@ -47,19 +49,20 @@ final class CheckModel {
 
     // MARK: - Marking
 
-    /// One soldier, with Undo back to what they had. The list is long and the
-    /// leader moves on, so a mark that failed is said at the bottom of whichever
-    /// screen is open and stays there; the sheet, which says it itself, is not
-    /// `telling`.
+    /// One soldier, with Undo back to what they had. `seen` is the entry as it
+    /// was drawn when they were tapped. The list is long and the leader moves
+    /// on, so a mark that failed is said at the bottom of whichever screen is
+    /// open and stays there; the sheet, which says it itself, is not `telling`.
     @discardableResult
-    func mark(_ personId: Int, _ result: String, method: String = "", note: String? = nil, telling: Bool = true) async -> Outcome {
-        guard let before = entry(personId) else { return .failed("That soldier is no longer on this check.") }
+    func mark(_ personId: Int, _ result: String, method: String = "", note: String? = nil, seen: CheckEntry? = nil,
+              telling: Bool = true) async -> Outcome {
+        guard let before = seen ?? entry(personId) else { return .failed("That soldier is no longer on this check.") }
         let who = personLabel(before)
         let notices = session.notices   // a sign-out meanwhile starts new ones
-        let mark = CheckMark(personId: personId, result: result, method: method, note: note ?? before.note)
+        let mark = CheckMark(personId: personId, result: result, method: method, note: note ?? before.note, seen: before.result)
         let outcome = await send([mark])
         if outcome == .saved {
-            let undo = CheckMark(personId: personId, result: before.result, method: before.method, note: before.note)
+            let undo = CheckMark(personId: personId, result: before.result, method: before.method, note: before.note, seen: result)
             let said = checkResultLabel(result).lowercased()
             notices.resolve(personId)
             notices.confirm("\(who): \(said).") { [self] in
@@ -67,6 +70,7 @@ final class CheckModel {
                     switch await send([undo]) {
                     case .saved, .sessionEnded: break
                     case .failed(let why): notices.report(personId, "\(who) is still marked \(said) on the check. \(why)")
+                    case .changed(let why): notices.report(personId, "Not undone: \(why)")
                     case .unknown(let why): notices.report(personId, "\(who): \(why)")
                     }
                 }
@@ -75,20 +79,26 @@ final class CheckModel {
             switch outcome {
             case .saved, .sessionEnded: break
             case .failed(let why): notices.report(personId, "\(who) was not marked on the check. \(why)")
+            case .changed(let why): notices.report(personId, "Not saved: \(why)")
             case .unknown(let why): notices.report(personId, "\(who): \(why)")
             }
         }
         return outcome
     }
 
-    /// Everybody marked present at today's formation who is not checked yet.
-    func markFormation() async -> Outcome {
-        let marks = checkFormationMarks(entries)
-        guard !marks.isEmpty, !busy else { return .saved }
+    /// The people marked present today whom the leader was asked about, less
+    /// those another leader has marked while the question was up.
+    func markFormation(_ asked: [Int]) async -> Outcome {
+        guard !busy else { return .failed("Still working on the last change.") }
+        let marks = checkFormationMarks(entries, asked: asked)
+        guard !marks.isEmpty else {
+            session.notices.confirm(checkFormationDone(marked: 0, asked: asked.count))
+            return .saved
+        }
         busy = true
         defer { busy = false }
         let outcome = await send(marks)
-        if outcome == .saved { session.notices.confirm("\(marks.count) accounted for at today's formation.") }
+        if outcome == .saved { session.notices.confirm(checkFormationDone(marked: marks.count, asked: asked.count)) }
         return outcome
     }
 
@@ -103,7 +113,15 @@ final class CheckModel {
             for batch in checkMarkBatches(marks) {
                 do {
                     let reply: CheckMarksReply = try await session.api.write("POST", "\(path)/marks", body: CheckMarks(marks: batch)).value
-                    apply(reply)
+                    apply(reply.entries, reply.report)
+                    detail.change { $0.check = reply.check }
+                } catch APIError.markChanged(let now) {
+                    // Whose answer is right is for the two of them: never sent again
+                    // by itself.
+                    Haptics.failed()
+                    apply(now.entries, now.report)
+                    Task { await reload() }   // the numbers, which this answer leaves out
+                    return .changed("\(checkChangedText(now.entries)). The list is up to date now; mark again if you still want to.")
                 } catch APIError.server(status: 409, _, _) {
                     // `check_closed`: somebody closed it meanwhile.
                     Haptics.failed()
@@ -131,12 +149,12 @@ final class CheckModel {
         }.value
     }
 
-    private func apply(_ reply: CheckMarksReply) {
+    private func apply(_ entries: [CheckEntry], _ report: String?) {
         detail.change { d in
-            d.check = reply.check
-            for e in reply.entries {
+            for e in entries {
                 if let i = d.entries.firstIndex(where: { $0.personId == e.personId }) { d.entries[i] = e }
             }
+            if let report { d.report = report }
         }
     }
 

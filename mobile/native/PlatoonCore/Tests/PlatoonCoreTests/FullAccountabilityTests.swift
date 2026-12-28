@@ -116,9 +116,9 @@ final class FullAccountabilityTests: XCTestCase {
 
     func testStatusContext() {
         var e = entry(1, 1, "SGT", "Doe")
-        XCTAssertEqual(checkStatusContext(e), "Not marked present today", "nobody has said they are present")
+        XCTAssertEqual(checkStatusContext(e), "Unaccounted on today\u{2019}s roster", "nobody has said they are present")
         e.presentToday = true
-        XCTAssertEqual(checkStatusContext(e), "Present at formation today")
+        XCTAssertEqual(checkStatusContext(e), "Present, marked today")
         e = CheckEntry(personId: 1, unitId: 1, status: "tdy", fromDate: "2026-12-01", detail: "Airborne School")
         XCTAssertEqual(checkStatusContext(e), "TDY · since 1DEC · Airborne School")
         e = CheckEntry(personId: 1, unitId: 1, status: "late", fromDate: "2026-12-27", toDate: "2026-12-27")
@@ -135,13 +135,43 @@ final class FullAccountabilityTests: XCTestCase {
     func testFormationMarks() {
         let entries = [entry(1, 1, "SGT", "A", presentToday: true), entry(2, 1, "SGT", "B", result: "unreached", presentToday: true),
                        entry(3, 1, "SGT", "C"), entry(4, 1, "SGT", "D", presentToday: true)]
-        let marks = checkFormationMarks(entries)
-        XCTAssertEqual(marks.map(\.personId), [1, 4], "only those not checked yet")
+        XCTAssertEqual(checkFormationPeople(entries), [1, 4], "only those not checked yet")
+        let marks = checkFormationMarks(entries, asked: [1, 4])
+        XCTAssertEqual(marks.map(\.personId), [1, 4])
+        XCTAssertEqual(Set(marks.map(\.seenResult)), ["pending"])
+        // Another leader reached 1 behind the question; 3 was never asked about.
+        var later = entries
+        later[0].result = "help"
+        later[2].presentToday = true
+        XCTAssertEqual(checkFormationMarks(later, asked: [1, 4]).map(\.personId), [4])
+        XCTAssertEqual(checkFormationDone(marked: 1, asked: 2), "1 marked accounted for. 1 changed by another leader was left alone.")
+        XCTAssertEqual(checkFormationDone(marked: 9, asked: 9), "9 marked accounted for.")
+        XCTAssertEqual(checkFormationDone(marked: 0, asked: 3), "Nobody marked. 3 changed by another leader were left alone.")
         XCTAssertEqual(Set(marks.map(\.method)), ["formation"])
         XCTAssertEqual(Set(marks.map(\.result)), ["accounted"])
         let many = (0..<1201).map { CheckMark(personId: $0, result: "accounted") }
         XCTAssertEqual(checkMarkBatches(many).map(\.count), [500, 500, 201])
         XCTAssertEqual(checkMarkBatches([]).count, 0)
+    }
+
+    func testAMarkSaysWhatItsSenderSaw() throws {
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder().encode(
+            CheckMark(personId: 7, result: "accounted", method: "phone", seen: "unreached"))) as? [String: Any]
+        XCTAssertEqual(sent?["seen_result"] as? String, "unreached")
+
+        let body = Data("""
+        {"error": "mark_changed", "message": "Another leader has changed this since.", "report": "R",
+         "entries": [{"person_id": 7, "unit_id": 1, "rank": "SFC", "last": "Adams", "result": "help", "marked_by": "pltldr"}]}
+        """.utf8)
+        let changed = try JSONDecoder().decode(CheckMarkChanged.self, from: body)
+        XCTAssertEqual(changed.report, "R")
+        XCTAssertEqual(checkChangedText(changed.entries), "pltldr just changed SFC Adams to Needs help")
+        XCTAssertEqual(checkChangedText(changed.entries + [entry(8, 1, "SGT", "B")]), "pltldr just changed SFC Adams to Needs help, and 1 more")
+        XCTAssertEqual(checkChangedText([entry(8, 1, "SGT", "B")]), "Another leader just changed SGT B to Pending", "a cleared mark has no name on it")
+        XCTAssertEqual(try JSONDecoder().decode(APIErrorBody.self, from: body).message, "Another leader has changed this since.")
+        // A server without the report in its answer.
+        let old = try JSONDecoder().decode(CheckMarksReply.self, from: Data(#"{"check": {"id": 1}, "entries": []}"#.utf8))
+        XCTAssertNil(old.report)
     }
 
     /// A lost answer about a note says "saved" only when the note is there.

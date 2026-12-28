@@ -102,7 +102,7 @@ extension DemoServer {
 
     func markCheck(_ id: Int, _ req: Request) -> Reply {
         guard let i = check(id) else { return .error(404, "Not found") }
-        guard checks[i].isOpen else { return .error(409, "check_closed") }
+        guard checks[i].isOpen else { return Reply(status: 409, json: ["error": "check_closed", "message": "This check is closed."]) }
         guard let body = req.raw.flatMap({ try? JSONDecoder().decode(CheckMarks.self, from: $0) }),
               (1...CHECK_MARKS_MAX).contains(body.marks.count) else {
             return .error(400, "Send 1 to \(CHECK_MARKS_MAX) marks.")
@@ -113,6 +113,11 @@ extension DemoServer {
             guard CHECK_RESULTS.contains(m.result) else { return .error(400, "Invalid result") }
             guard m.method.isEmpty || CHECK_METHODS.contains(m.method) else { return .error(400, "Invalid method") }
             guard m.note.unicodeScalars.count <= CHECK_NOTE_MAX_LEN else { return .error(400, "The note is longer than \(CHECK_NOTE_MAX_LEN) characters.") }
+        }
+        let moved = checks[i].entries.filter { e in body.marks.contains { $0.personId == e.personId && $0.seenResult != nil && $0.seenResult != e.result } }
+        if !moved.isEmpty {
+            return Reply(status: 409, data: (try? JSONEncoder().encode(MarkChanged(report: report(checks[i]), entries: moved))) ?? Data(),
+                         type: "application/json")
         }
         var changed: [CheckEntry] = []
         for m in body.marks {
@@ -125,12 +130,30 @@ extension DemoServer {
             checks[i].entries[j].markedAt = clear ? "" : stamp()
             changed.append(checks[i].entries[j])
         }
-        return .model(CheckMarksReply(check: summary(checks[i]), entries: changed))
+        return .model(CheckMarksReply(check: summary(checks[i]), entries: changed, report: report(checks[i])))
+    }
+
+    private struct MarkChanged: Encodable {
+        let error = "mark_changed"
+        let message = "Another leader has changed this since."
+        let report: String
+        let entries: [CheckEntry]
+    }
+
+    /// Another leader marks somebody on the open check behind the app's back.
+    func markElsewhere(_ personId: Int, _ result: String, note: String = "") {
+        guard let i = checks.firstIndex(where: \.isOpen),
+              let j = checks[i].entries.firstIndex(where: { $0.personId == personId }) else { return }
+        checks[i].entries[j].result = result
+        checks[i].entries[j].method = "phone"
+        checks[i].entries[j].note = note
+        checks[i].entries[j].markedBy = "pltldr"
+        checks[i].entries[j].markedAt = stamp()
     }
 
     func closeCheck(_ id: Int) -> Reply {
         guard let i = check(id) else { return .error(404, "Not found") }
-        guard checks[i].isOpen else { return .error(409, "check_closed") }
+        guard checks[i].isOpen else { return Reply(status: 409, json: ["error": "check_closed", "message": "This check is already closed."]) }
         sync(i)
         checks[i].closedBy = "demo"
         checks[i].closedAt = stamp()
@@ -175,8 +198,7 @@ extension DemoServer {
             let es = c.entries.filter { $0.result == result }.jsSorted(rankSort)
             lines += ["", "\(title) \(es.count)"]
             for e in es {
-                // `status_context()` says "Present" of anybody without an absence.
-                let status = e.status == "present" ? "Present" : checkStatusContext(e).replacingOccurrences(of: " · ", with: " ")
+                let status = e.status == "present" ? (e.presentToday ? "Present" : "") : checkStatusContext(e).replacingOccurrences(of: " · ", with: " ")
                 let parts = [e.unitName, status,
                              e.method.isEmpty ? "" : checkMethodLabel(e.method), e.note].filter { !$0.isEmpty }
                 lines.append("\(pad(e.rank, 5)) \(lastFirst(e))  \(parts.joined(separator: " | "))")

@@ -55,14 +55,14 @@ final class FullAccountabilityModelTests: DemoTestCase {
     func testTheFormationMarkTakesOnlyThoseAtFormationNotCheckedYet() async throws {
         let model = try await started()
         await model.mark(id("Alderwick"), "unreached")
-        let expected = checkFormationMarks(model.entries).map(\.personId)
+        let expected = checkFormationPeople(model.entries)
         XCTAssertEqual(expected.count, DemoData.marked.count - 1)
         XCTAssertFalse(expected.contains(id("Alderwick")))
-        let outcome = await model.markFormation()
+        let outcome = await model.markFormation(expected)
         XCTAssertEqual(outcome, .saved)
         XCTAssertEqual(model.entries.filter { $0.method == "formation" }.count, expected.count)
         XCTAssertEqual(model.entry(id("Alderwick"))?.result, "unreached")
-        XCTAssertTrue(checkFormationMarks(model.entries).isEmpty)
+        XCTAssertTrue(checkFormationPeople(model.entries).isEmpty)
         XCTAssertEqual(requests("POST", "marks").count, 2, "one request for the lot")
         XCTAssertEqual(server.people.first { $0.last == "Juniper" }?.status, "present", "the daily roster is never touched")
     }
@@ -111,6 +111,71 @@ final class FullAccountabilityModelTests: DemoTestCase {
         for _ in 0..<100 where session.notices.problems.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(session.notices.problems.first?.text.contains("is still marked accounted") == true)
         XCTAssertEqual(model.entry(yarrow)?.result, "accounted")
+    }
+
+    func testAnotherLeadersMarkIsNeverWrittenOver() async throws {
+        let model = try await started()
+        let juniper = id("Juniper")
+        let drawn = try XCTUnwrap(model.entry(juniper))
+        server.markElsewhere(juniper, "help", note: "Needs a ride")
+        let outcome = await model.mark(juniper, "accounted", seen: drawn)
+        guard case .changed(let why) = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertTrue(why.contains("pltldr just changed PV2 Juniper to Needs help."), why)
+        XCTAssertEqual(session.notices.problems.first?.text, "Not saved: \(why)")
+        XCTAssertNil(session.notices.toast)
+        XCTAssertEqual(requests("POST", "marks").count, 1, "never sent again by itself")
+        XCTAssertTrue(model.isOpen, "changed, not closed")
+        XCTAssertEqual(model.entry(juniper)?.result, "help", "their mark is on the list")
+        XCTAssertEqual(model.entry(juniper)?.note, "Needs a ride")
+        XCTAssertTrue(model.detail.value?.report.contains("Needs a ride") == true, "and in the report")
+        for _ in 0..<100 where model.check?.counts.help != 1 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(model.check?.counts.help, 1)
+
+        // Seen now: marking again is the leader's own decision.
+        let again = await model.mark(juniper, "accounted", note: "")
+        XCTAssertEqual(again, .saved)
+        XCTAssertTrue(session.notices.problems.isEmpty)
+
+        // An undo is a mark like any other.
+        let undo = try XCTUnwrap(session.notices.toast?.undo)
+        server.markElsewhere(juniper, "unreached")
+        undo()
+        for _ in 0..<100 where session.notices.problems.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(session.notices.problems.first?.text.hasPrefix("Not undone: pltldr") == true)
+        XCTAssertEqual(server.checks.last?.entries.first { $0.personId == juniper }?.result, "unreached")
+    }
+
+    func testTheBulkMarkLeavesWhatChangedBehindTheQuestion() async throws {
+        let model = try await started()
+        let asked = checkFormationPeople(model.entries)
+        server.markElsewhere(asked[0], "help", note: "Needs a ride")
+        await model.reload()   // the poll, behind the question
+        let outcome = await model.markFormation(asked)
+        XCTAssertEqual(outcome, .saved)
+        XCTAssertEqual(session.notices.toast?.text, "\(asked.count - 1) marked accounted for. 1 changed by another leader was left alone.")
+        XCTAssertEqual(server.checks.last?.entries.first { $0.personId == asked[0] }?.result, "help")
+        // Changed after the last look: the server refuses them all.
+        let second = try await rest(model)
+        XCTAssertEqual(model.entries.filter { $0.method == "formation" }.count, asked.count - 1 - second)
+    }
+
+    /// Two of them back to pending, one marked elsewhere unseen. How many are pending after.
+    private func rest(_ model: CheckModel) async throws -> Int {
+        let back = Array(model.entries.filter { $0.method == "formation" }.prefix(2).map(\.personId))
+        for p in back { await model.mark(p, "pending") }
+        server.markElsewhere(back[0], "unreached")
+        let outcome = await model.markFormation(back)
+        guard case .changed = outcome else { XCTFail("\(outcome)"); return 0 }
+        XCTAssertEqual(server.checks.last?.entries.first { $0.personId == back[1] }?.result, "pending", "nothing in it is written")
+        return 2
+    }
+
+    func testTheReportIsCurrentStraightAfterAMark() async throws {
+        let model = try await started()
+        let reads = requests("GET", "checks/").count
+        await model.mark(id("Juniper"), "help", note: "Flat tire in Waco")
+        XCTAssertTrue(model.detail.value?.report.contains("Flat tire in Waco") == true)
+        XCTAssertEqual(requests("GET", "checks/").count, reads, "from the answer itself")
     }
 
     func testMarkingAClosedCheckSaysSo() async throws {

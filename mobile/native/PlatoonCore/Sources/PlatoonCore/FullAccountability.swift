@@ -279,15 +279,20 @@ public struct CheckMark: Codable, Sendable, Hashable {
     public var result: String
     public var method: String
     public var note: String
+    /// The result the leader was looking at when they tapped. If another leader
+    /// has changed it since, the server refuses the whole request (`mark_changed`).
+    public var seenResult: String?
 
     enum CodingKeys: String, CodingKey {
         case result, method, note
         case personId = "person_id"
+        case seenResult = "seen_result"
     }
 
-    public init(personId: Int, result: String, method: String = "", note: String = "") {
+    public init(personId: Int, result: String, method: String = "", note: String = "", seen: String? = nil) {
         self.personId = personId
         self.result = result
+        seenResult = seen
         let clear = result == "pending"
         self.method = clear || !CHECK_METHODS.contains(method) ? "" : method
         self.note = clear ? "" : checkNoteCut(note)
@@ -299,17 +304,38 @@ public struct CheckMarks: Codable, Sendable, Hashable {
     public init(marks: [CheckMark]) { self.marks = marks }
 }
 
-/// `{check, entries}`: the summary and the entries that changed.
+/// `{check, entries, report}`: the summary, the entries that changed and the
+/// report as it stands now.
 public struct CheckMarksReply: Codable, Sendable, Hashable {
     public var check: CheckSummary
     public var entries: [CheckEntry]
+    /// Nil from a server that does not send it.
+    public var report: String?
 
-    public init(check: CheckSummary, entries: [CheckEntry]) { self.check = check; self.entries = entries }
+    public init(check: CheckSummary, entries: [CheckEntry], report: String? = nil) {
+        self.check = check; self.entries = entries; self.report = report
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         check = try c.decode(CheckSummary.self, forKey: .check)
         entries = c.lenient([CheckEntry].self, .entries) ?? []
+        report = c.lenient(String.self, .report)
+    }
+}
+
+/// The 409 `mark_changed`: another leader changed somebody first, and nothing
+/// in the request was written. `entries` are the ones that changed, as they are now.
+public struct CheckMarkChanged: Codable, Sendable, Hashable {
+    public var entries: [CheckEntry]
+    public var report: String?
+
+    public init(entries: [CheckEntry], report: String? = nil) { self.entries = entries; self.report = report }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        entries = c.lenient([CheckEntry].self, .entries) ?? []
+        report = c.lenient(String.self, .report)
     }
 }
 
@@ -394,7 +420,7 @@ public func checkGroups(_ entries: [CheckEntry], order: [Int: Int]) -> [CheckGro
 public func checkStatusContext(_ e: CheckEntry) -> String {
     var parts: [String] = []
     if e.status == "present" || e.status.isEmpty {
-        parts.append(e.presentToday ? "Present at formation today" : "Not marked present today")
+        parts.append(e.presentToday ? "Present, marked today" : "Unaccounted on today\u{2019}s roster")
     } else {
         parts.append(statusLabel(e.status))
         let sameDay = (e.status == "late" || e.status == "excused") && !e.fromDate.isEmpty && e.fromDate == e.toDate
@@ -427,10 +453,33 @@ public func checkEntryHolds(_ e: CheckEntry, _ m: CheckMark) -> Bool {
     e.personId == m.personId && e.result == m.result && e.method == m.method && e.note.jsTrimmed == m.note
 }
 
-/// "Mark N at today's formation": marked present today and not checked yet.
-public func checkFormationMarks(_ entries: [CheckEntry]) -> [CheckMark] {
-    entries.filter { $0.presentToday && $0.result == "pending" }
-        .map { CheckMark(personId: $0.personId, result: "accounted", method: "formation") }
+/// "Mark accounted: N present today": marked present today and still pending.
+public func checkFormationPeople(_ entries: [CheckEntry]) -> [Int] {
+    entries.filter { $0.presentToday && $0.result == "pending" }.map(\.personId)
+}
+
+/// What to send once the leader has said yes to `asked`. The list may have
+/// moved behind the question: another leader's answer stands, and only those
+/// still pending are marked.
+public func checkFormationMarks(_ entries: [CheckEntry], asked: [Int]) -> [CheckMark] {
+    let asked = Set(asked)
+    return entries.filter { asked.contains($0.personId) && $0.result == "pending" }
+        .map { CheckMark(personId: $0.personId, result: "accounted", method: "formation", note: $0.note, seen: "pending") }
+}
+
+/// "9 marked accounted for. 2 changed by another leader were left alone."
+public func checkFormationDone(marked: Int, asked: Int) -> String {
+    let kept = asked - marked
+    let left = kept > 0 ? " \(kept) changed by another leader \(kept == 1 ? "was" : "were") left alone." : ""
+    return (marked == 0 ? "Nobody marked." : "\(marked) marked accounted for.") + left
+}
+
+/// "pltldr just changed SFC Adams to Needs help": who got there first.
+public func checkChangedText(_ entries: [CheckEntry]) -> String {
+    guard let e = entries.first else { return "Another leader just changed this" }
+    let more = entries.count - 1
+    return "\(e.markedBy.isEmpty ? "Another leader" : e.markedBy) just changed \(personLabel(e)) to \(checkResultLabel(e.result))"
+        + (more > 0 ? ", and \(more) more" : "")
 }
 
 /// Marks in requests the server takes.

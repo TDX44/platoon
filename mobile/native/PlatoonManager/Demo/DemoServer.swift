@@ -132,6 +132,11 @@ final class DemoServer: Transport {
         let unit = req.query["unit"].flatMap(Int.init)
         let answer: Reply
         switch activeFault(req) {
+        case .conflict where req.path.hasSuffix("/marks"):
+            // What a mark collides with is another leader's.
+            let marks = req.raw.flatMap { try? JSONDecoder().decode(CheckMarks.self, from: $0) }?.marks ?? []
+            if let first = marks.first { markElsewhere(first.personId, "help", note: "Needs a ride") }
+            answer = handle(req, unit: unit)
         case nil: answer = handle(req, unit: unit)
         case .offline: throw URLError(.notConnectedToInternet)
         case .lost:

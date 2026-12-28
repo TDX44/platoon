@@ -1,20 +1,21 @@
 import PlatoonCore
 import SwiftUI
 
-/// Every way to mark one soldier: how they were reached, needs assistance,
+/// Every way to mark one soldier: how they were reached, needs help,
 /// couldn't reach, a note, or clear. Each button saves; the sheet goes once the
 /// server has it, so a failure leaves the note where it was typed.
 struct CheckMarkSheet: View {
     @Environment(\.dismiss) private var dismiss
+    /// Follows the check: another leader may mark them while this is open.
     let entry: CheckEntry
-    /// result, method, note
-    let mark: (String, String, String) async -> CheckModel.Outcome
+    /// The entry as drawn, result, method, note
+    let mark: (CheckEntry, String, String, String) async -> CheckModel.Outcome
     @State private var note: String
     @State private var saving = false
     @State private var error: String?
     @State private var confirmsClose = false
 
-    init(entry: CheckEntry, mark: @escaping (String, String, String) async -> CheckModel.Outcome) {
+    init(entry: CheckEntry, mark: @escaping (CheckEntry, String, String, String) async -> CheckModel.Outcome) {
         self.entry = entry
         self.mark = mark
         _note = State(initialValue: entry.note)
@@ -52,7 +53,7 @@ struct CheckMarkSheet: View {
                 }
                 Section {
                     Button { save("help", entry.isDone ? entry.method : "") } label: {
-                        Label("Needs assistance", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning).tallRow()
+                        Label("Needs help", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning).tallRow()
                     }
                     .accessibilityIdentifier("check-help")
                     Button { save("unreached", "") } label: {
@@ -111,6 +112,11 @@ struct CheckMarkSheet: View {
         } message: {
             Text("A note is saved with the mark you pick.")
         }
+        // A note nobody touched here follows the check, or the next mark would
+        // put the old one back over another leader's. A typed one stays.
+        .onChange(of: entry.note) { old, new in
+            if checkNoteCut(note) == old { note = new }
+        }
         .onChange(of: error) { _, new in
             if let new { UIAccessibility.post(notification: .announcement, argument: new) }
         }
@@ -145,11 +151,12 @@ struct CheckMarkSheet: View {
         saving = true
         error = nil
         Task {
-            let outcome = await mark(result, method, note)
+            let outcome = await mark(entry, result, method, note)
             saving = false
             switch outcome {
             case .saved, .sessionEnded: dismiss()
             case .failed(let message): error = "Not saved. \(message)"
+            case .changed(let message): error = "Not saved: \(message)"
             case .unknown(let message): error = message
             }
         }

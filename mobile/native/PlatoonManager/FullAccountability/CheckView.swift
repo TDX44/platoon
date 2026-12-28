@@ -22,7 +22,8 @@ struct CheckView: View {
     @State private var problem: Problem?
     @State private var confirmsClose = false
     @State private var confirmsDelete = false
-    @State private var confirmsFormation = false
+    /// Those the bulk mark is asking about.
+    @State private var askedFormation: [Int]?
     @State private var showsReport = false
 
     init(session: SessionModel, checkId: Int, unitId: Int, open: @escaping (Route) -> Void,
@@ -60,8 +61,8 @@ struct CheckView: View {
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { menu } }
             .sheet(item: $marking) { entry in
-                CheckMarkSheet(entry: model.entry(entry.personId) ?? entry) { result, method, note in
-                    await model.mark(entry.personId, result, method: method, note: note, telling: false)
+                CheckMarkSheet(entry: model.entry(entry.personId) ?? entry) { seen, result, method, note in
+                    await model.mark(entry.personId, result, method: method, note: note, seen: seen, telling: false)
                 }
             }
             .sheet(isPresented: $showsReport) { CheckReportSheet(check: model.check, report: model.detail.value?.report ?? "") }
@@ -77,11 +78,13 @@ struct CheckView: View {
             } message: {
                 Text("Every mark on it goes too, with no report. This can't be undone.")
             }
-            .alert(formationQuestion, isPresented: $confirmsFormation) {
-                Button("Mark them accounted for") { markFormation() }
+            .alert("Mark \(askedFormation?.count ?? 0) accounted for?",
+                   isPresented: Binding(get: { askedFormation != nil }, set: { if !$0 { askedFormation = nil } }),
+                   presenting: askedFormation) { asked in
+                Button("Mark \(asked.count)") { markFormation(asked) }
                 Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Everyone still pending who was marked present at today\u{2019}s formation. You can change any of them afterwards.")
+            } message: { _ in
+                Text("Everyone still pending here who is marked present on today\u{2019}s roster. They are recorded as seen at formation. Anyone not marked today still has to be reached.")
             }
             .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }), presenting: problem) { _ in
                 Button("OK", role: .cancel) {}
@@ -129,7 +132,7 @@ struct CheckView: View {
     private func openList(_ d: CheckDetail) -> some View {
         let shown = d.entries.filter { filter.includes($0) && matchesCheckSearch($0, term) }
         let groups = checkGroups(shown, order: session.unitTree.unitTreeOrder(rootOfTree))
-        let formation = checkFormationMarks(d.entries).count
+        let formation = checkFormationPeople(d.entries)
         return List {
             if let error = model.detail.error {
                 StaleSection(message: error, since: model.detail.loadedAt) { await model.reload() }
@@ -142,8 +145,8 @@ struct CheckView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                         .accessibilityIdentifier("check-partial")
                 }
-                if formation > 0 {
-                    Button("Mark \(formation) at today\u{2019}s formation") { confirmsFormation = true }
+                if !formation.isEmpty {
+                    Button("Mark accounted: \(formation.count) present today") { askedFormation = formation }
                         .buttonStyle(SecondaryButtonStyle())
                         .disabled(model.busy)
                         .accessibilityIdentifier("check-formation")
@@ -240,11 +243,6 @@ struct CheckView: View {
             + "A closed check can't be reopened, and nobody can mark anyone on it."
     }
 
-    private var formationQuestion: String {
-        let n = checkFormationMarks(model.entries).count
-        return "Mark \(n) accounted for?"
-    }
-
     // MARK: - Closed
 
     private func closedView(_ d: CheckDetail) -> some View {
@@ -281,13 +279,14 @@ struct CheckView: View {
 
     /// The model says how it went.
     private func mark(_ e: CheckEntry, _ result: String) {
-        Task { await model.mark(e.personId, result) }
+        Task { await model.mark(e.personId, result, seen: e) }
     }
 
-    private func markFormation() {
+    private func markFormation(_ asked: [Int]) {
         Task {
-            switch await model.markFormation() {
+            switch await model.markFormation(asked) {
             case .saved, .sessionEnded: break
+            case .changed(let message): problem = Problem(title: "Not everyone was marked", message: message)
             case .failed(let message): problem = Problem(title: "Not everyone was marked", message: message)
             case .unknown(let message): problem = Problem(title: "Not sure who was marked", message: message)
             }
@@ -299,7 +298,7 @@ struct CheckView: View {
             switch await model.close() {
             case .saved: closed?(model.checkId)
             case .sessionEnded: break
-            case .failed(let message): problem = Problem(title: "The check was not closed", message: message)
+            case .failed(let message), .changed(let message): problem = Problem(title: "The check was not closed", message: message)
             case .unknown(let message): problem = Problem(title: "Not sure whether the check is closed", message: message)
             }
         }
@@ -310,7 +309,7 @@ struct CheckView: View {
             switch await model.delete() {
             case .saved: if let deleted { deleted() } else { dismiss() }
             case .sessionEnded: break
-            case .failed(let message): problem = Problem(title: "The check was not deleted", message: message)
+            case .failed(let message), .changed(let message): problem = Problem(title: "The check was not deleted", message: message)
             case .unknown(let message): problem = Problem(title: "Not sure whether the check is deleted", message: message)
             }
         }
@@ -418,19 +417,9 @@ private struct CheckRow: View {
             if saving {
                 ProgressView().frame(width: 44, height: 44).accessibilityLabel("Saving")
             } else if !entry.isDone {
-                Button { mark("accounted") } label: {
-                    Image(systemName: "checkmark")
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(Color.accentColor)
-                        .padding(8)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .background(Theme.accentSoft, in: Circle())
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityLabel("Mark \(personLabel(entry)) accounted for")
-                .accessibilityRemoveTraits(.isSelected)
-                .accessibilityIdentifier("check-tick-\(entry.personId)")
+                TickButton { mark("accounted") }
+                    .accessibilityLabel("Mark \(personLabel(entry)) accounted for")
+                    .accessibilityIdentifier("check-tick-\(entry.personId)")
             }
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {

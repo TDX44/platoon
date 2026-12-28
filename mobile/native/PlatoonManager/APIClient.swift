@@ -244,10 +244,14 @@ final class APIClient {
 
     private func serverError(_ status: Int, _ data: Data, isJSON: Bool) -> APIError {
         let body = isJSON ? try? decoder.decode(APIErrorBody.self, from: data) : nil
-        // An empty `error` (PlatoonCore decodes a missing one as "") is no
-        // message at all: fall back to the generic one.
-        let message = body.map { $0.error.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .flatMap { $0.isEmpty ? nil : $0 }
+        if status == 409, body?.error == "mark_changed", let now = try? decoder.decode(CheckMarkChanged.self, from: data) {
+            return .markChanged(now)
+        }
+        // With a `message`, `error` is only a code. An empty `error`
+        // (PlatoonCore decodes a missing one as "") is no message at all: fall
+        // back to the generic one.
+        let message = [body?.message, body?.error].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
         if status == 403, body?.code == "account_inactive" {
             return .inactive(message: message
                 ?? "Your account has been deactivated. Ask an organization owner to reactivate it.")
