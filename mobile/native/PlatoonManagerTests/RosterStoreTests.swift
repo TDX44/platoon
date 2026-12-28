@@ -264,7 +264,7 @@ final class MarkPresentTests: DemoTestCase {
 
 final class EndingAnAbsenceTests: DemoTestCase {
     func testItAsksFirstAndSendsNothing() async {
-        for last in ["Dunmore", "Eastvale", "Marlowe", "Oakhurst", "Ironwood", "Vantage"] {
+        for last in ["Dunmore", "Eastvale", "Oakhurst", "Thornbury"] {
             guard case .needsConfirmation(let prompt) = store.markPresent(id(last)) else { return XCTFail(last) }
             XCTAssertEqual(prompt.person.last, last)
         }
@@ -285,10 +285,31 @@ final class EndingAnAbsenceTests: DemoTestCase {
         XCTAssertNil(session.notices.toast?.undo)
     }
 
-    func testLateNeedsNoQuestionAndOffersNoUndo() async {
-        await mark("Hollowell")
-        XCTAssertTrue(isPresentToday(shown("Hollowell"), today: store.today))
-        XCTAssertNil(session.notices.toast?.undo)
+    /// Late, excused, FTR, and a pass that is over today: nothing is left to lose.
+    func testTheseNeedNoQuestionAndOfferNoUndo() async {
+        for last in ["Hollowell", "Ironwood", "Vantage", "Marlowe"] {
+            await mark(last)
+            XCTAssertTrue(isPresentToday(shown(last), today: store.today), last)
+            XCTAssertNotNil(session.notices.toast, last)
+            XCTAssertNil(session.notices.toast?.undo, last)
+        }
+        XCTAssertTrue(session.notices.problems.isEmpty)
+    }
+
+    /// The row goes as it is ticked and the next slides under the finger.
+    func testTheSecondHalfOfADoubleTapIsNotAMark() {
+        var now: TimeInterval = 100
+        let taps = DoubleTapGuard { now }
+        let spot = CGPoint(x: 340, y: 400)
+        XCTAssertTrue(taps.accepts(at: spot))
+        now += 0.15
+        XCTAssertFalse(taps.accepts(at: CGPoint(x: 340, y: 396)), "the next soldier, in the same place")
+        now += 0.15
+        XCTAssertFalse(taps.accepts(at: spot), "nor the third tap")
+        now += 0.1
+        XCTAssertTrue(taps.accepts(at: CGPoint(x: 340, y: 470)), "another row, on purpose")
+        now += 0.4
+        XCTAssertTrue(taps.accepts(at: CGPoint(x: 340, y: 470)), "time enough to have read the name")
     }
 
     func testATickOnAStaleLateRowDoesNotEndTheLeaveBookedSince() async {

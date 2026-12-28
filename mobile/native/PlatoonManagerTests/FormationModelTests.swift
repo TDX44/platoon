@@ -278,15 +278,10 @@ final class FormationFailureTests: FormationTestCase {
         XCTAssertEqual(now, "Now: Leave, \(formatDateShort(store.today)) – \(formatDateShort(server.day(14)))")
         XCTAssertEqual(server.event(leave.id)?.state, "active")
 
-        // Present asks now, and says which absence it means.
+        // The card says so now, and Present names the absence it ends.
         await answered()
-        let count = requests("PUT").count
         tap(model.present)
-        guard case .end(let prompt)? = model.question else { return XCTFail("no question") }
-        XCTAssertEqual(card, "Fairmount")
-        XCTAssertEqual(requests("PUT").count, count, "nothing is sent before the answer")
-        model.question = nil
-        tap { model.endAndMark(prompt) }
+        XCTAssertNil(model.question)
         XCTAssertEqual(model.phase, .finished)
         await answered()
         let body = requests("PUT").last?.body
@@ -501,21 +496,21 @@ final class FormationFailureTests: FormationTestCase {
         XCTAssertLessThanOrEqual(requests("PUT").count, FormationModel.requestsAtOnce, "yesterday's yes marks nobody today")
     }
 
-    func testActuallyHereAsksFirst() async throws {
+    func testActuallyHereEndsTheAbsenceItNames() async throws {
         await model.everyonePresent(try XCTUnwrap(everyoneIds()))?.value
         await answered()
         tap {}
         let before = model.tally
         for last in ["Dunmore", "Hollowell"] {   // leave, and merely late
-            let sent = requests("PUT").count
-            tap { model.actuallyHere(shown(last)) }
-            guard case .end(let prompt)? = model.question else { return XCTFail("no question for \(last)") }
-            XCTAssertEqual(requests("PUT").count, sent)
-            model.question = nil
-            model.endAndMark(prompt)
+            let row = shown(last)
+            var under = row   // and then the next row, slid under the finger
+            doubleTap { model.actuallyHere(under); under = shown("Eastvale") }
+            XCTAssertNil(model.question)
             XCTAssertFalse(model.isComplete)
             await answered()
+            XCTAssertEqual(requests("PUT").last?.body["seen_status"], row.status)
             XCTAssertFalse(model.known.contains { $0.last == last })
+            XCTAssertEqual(shown("Eastvale").status, "tdy")
         }
         XCTAssertEqual(model.tally.present, before.present + 2)
         XCTAssertTrue(model.isComplete)
@@ -523,9 +518,6 @@ final class FormationFailureTests: FormationTestCase {
         // And one that fails is not passed over.
         server.fault = .error500
         tap { model.actuallyHere(shown("Eastvale")) }
-        guard case .end(let prompt)? = model.question else { return XCTFail("no question") }
-        model.question = nil
-        model.endAndMark(prompt)
         await answered()
         XCTAssertFalse(model.isComplete)
         XCTAssertEqual(model.unanswered.map(\.last), ["Eastvale"])

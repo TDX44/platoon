@@ -67,6 +67,8 @@ struct ProfileEditView: View {
             case .notSaved(let field):
                 guard let field else { return }
                 withAnimation(nil) { proxy.scrollTo(field, anchor: .center) }
+                // iOS 17 drops the focus of a form that is still disabled.
+                try? await Task.sleep(for: .milliseconds(100))
                 focus = field
             }
         }

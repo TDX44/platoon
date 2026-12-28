@@ -97,15 +97,18 @@ public enum MarkPresentPlan: Sendable, Hashable {
     /// Unaccounted: send it with `only_if_unaccounted`, so a stale roster
     /// cannot end an absence somebody has just booked. Can be undone.
     case guarded
-    /// Late, and now here. No question asked, but it ends the late entry on the
-    /// server (it stays as history), so it cannot be undone.
+    /// Late, excused, FTR or on an absence that is over today, and now here. No
+    /// question asked, but it ends the entry on the server (it stays as
+    /// history), so it cannot be undone.
     case arrived
-    /// Ends a running absence for good: ask first, naming it.
+    /// Leave, pass, TDY or another absence with days left, which this ends for
+    /// good: ask first, naming it.
     case endsAbsence
 }
 
 public func markPresentPlan(_ p: Person, today: String) -> MarkPresentPlan {
     if isPresentToday(p, today: today) { return .alreadyPresent }
     if isUnaccounted(p, today: today) { return .guarded }
-    return p.status == "late" ? .arrived : .endsAbsence
+    let hasDaysLeft = p.toDate.isEmpty || p.toDate > today
+    return ["leave", "pass", "tdy", "other"].contains(p.status) && hasDaysLeft ? .endsAbsence : .arrived
 }

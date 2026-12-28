@@ -19,9 +19,7 @@ struct PersonRow: View {
     /// The tick is for soldiers who may simply have walked up: not here yet, or
     /// late. Anybody else is on an absence, and ending that is in the menu.
     private var showsTick: Bool {
-        guard kind != .scheduled else { return false }
-        let plan = markPresentPlan(person, today: store.today)
-        return plan == .guarded || plan == .arrived
+        kind != .scheduled && (person.status == "late" || markPresentPlan(person, today: store.today) == .guarded)
     }
 
     var body: some View {
@@ -67,20 +65,9 @@ struct PersonRow: View {
     }
 
     private var tick: some View {
-        Button { actions.markPresent(person.id, in: store) } label: {
-            Image(systemName: "checkmark")
-                .font(.body.weight(.bold))
-                .foregroundStyle(Color.accentColor)
-                .padding(8)
-                .frame(minWidth: 44, minHeight: 44)
-                .background(Theme.accentSoft, in: Circle())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel("Mark \(personLabel(person)) present")
-        // The symbol alone makes VoiceOver say "selected", as if it were done.
-        .accessibilityRemoveTraits(.isSelected)
-        .accessibilityIdentifier("tick-\(person.id)")
+        TickButton { actions.markPresent(person.id, in: store) }
+            .accessibilityLabel("Mark \(personLabel(person)) present")
+            .accessibilityIdentifier("tick-\(person.id)")
     }
 
     private var menu: some View {
@@ -143,6 +130,52 @@ struct PersonRow: View {
     }
 
     private func detail(_ parts: [String?]) -> some View { DetailText(parts) }
+}
+
+/// The one-tap mark at the end of a row.
+struct TickButton: View {
+    let action: () -> Void
+    /// Where it is on the screen. A box, so that scrolling redraws nothing.
+    private final class Spot { var center = CGPoint.zero }
+    @State private var spot = Spot()
+
+    var body: some View {
+        Button { if DoubleTapGuard.shared.accepts(at: spot.center) { action() } } label: {
+            Image(systemName: "checkmark")
+                .font(.body.weight(.bold))
+                .foregroundStyle(Color.accentColor)
+                .padding(8)
+                .frame(minWidth: 44, minHeight: 44)
+                .background(Theme.accentSoft, in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        // The symbol alone makes VoiceOver say "selected", as if it were done.
+        .accessibilityRemoveTraits(.isSelected)
+        .onGeometryChange(for: CGPoint.self) { proxy in
+            let frame = proxy.frame(in: .global)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        } action: { [spot] in spot.center = $0 }
+    }
+}
+
+/// A row leaves the list as it is ticked and the next one slides under the
+/// finger: the second half of a double tap would mark a soldier nobody looked
+/// at. The website's rule (`isDoubleTick`): the same spot, within 0.4 s.
+@MainActor
+final class DoubleTapGuard {
+    static let shared = DoubleTapGuard()
+    private let uptime: () -> TimeInterval
+    private var last: (at: TimeInterval, spot: CGPoint)?
+
+    init(uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) { self.uptime = uptime }
+
+    func accepts(at spot: CGPoint) -> Bool {
+        let now = uptime()
+        defer { last = (now, spot) }
+        guard let last else { return true }
+        return now - last.at >= FormationModel.doubleTap || hypot(spot.x - last.spot.x, spot.y - last.spot.y) >= 40
+    }
 }
 
 /// Side by side when they fit, stacked when they don't.

@@ -82,7 +82,7 @@ struct QuickAddView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                SaveBar(title: model.wait > 0 ? "Try again in \(model.wait) s" : "Read it", saving: model.isReading, error: model.message,
+                SaveBar(title: model.wait > 0 ? "Try again in \(model.wait) s" : "Fill in the form", saving: model.isReading, error: model.message,
                         identifier: "read-it", savingTitle: "Reading…", disabled: !model.canRead) {
                     typing = false
                     model.read()
