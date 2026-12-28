@@ -102,9 +102,13 @@ public struct CheckSummary: Codable, Sendable, Hashable, Identifiable {
     public var counts: CheckCounts
     public var canClose: Bool
     public var canDelete: Bool
+    /// Where it stands to the unit that was asked about: "own", "above" or
+    /// "below". Only on a list, and only from a server that sends it; read it
+    /// through `CheckList.scope`.
+    public var scope: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, open, counts
+        case id, title, open, counts, scope
         case unitId = "unit_id"
         case unitName = "unit_name"
         case startedBy = "started_by"
@@ -117,10 +121,10 @@ public struct CheckSummary: Codable, Sendable, Hashable, Identifiable {
 
     public init(id: Int, unitId: Int, unitName: String = "", title: String = "", startedBy: String = "",
                 startedAt: String = "", closedBy: String = "", closedAt: String = "", open: Bool = true,
-                counts: CheckCounts = CheckCounts(), canClose: Bool = true, canDelete: Bool = true) {
+                counts: CheckCounts = CheckCounts(), canClose: Bool = true, canDelete: Bool = true, scope: String? = nil) {
         self.id = id; self.unitId = unitId; self.unitName = unitName; self.title = title
         self.startedBy = startedBy; self.startedAt = startedAt; self.closedBy = closedBy; self.closedAt = closedAt
-        self.open = open; self.counts = counts; self.canClose = canClose; self.canDelete = canDelete
+        self.open = open; self.counts = counts; self.canClose = canClose; self.canDelete = canDelete; self.scope = scope
     }
 
     public init(from decoder: Decoder) throws {
@@ -138,6 +142,7 @@ public struct CheckSummary: Codable, Sendable, Hashable, Identifiable {
         counts = c.lenient(CheckCounts.self, .counts) ?? CheckCounts()
         canClose = c.lenient(Bool.self, .canClose) ?? false
         canDelete = c.lenient(Bool.self, .canDelete) ?? false
+        scope = c.lenient(String.self, .scope)
     }
 
     /// "Holiday block leave", or the unit's name for a check without a title.
@@ -227,9 +232,58 @@ public struct CheckList: Codable, Sendable, Hashable {
         history = c.lenient([CheckSummary].self, .history) ?? []
     }
 
-    /// The open check that covers a unit: on it, or the nearest one above or
-    /// below. The server lists only those, so the first will do.
-    public var current: CheckSummary? { open.first }
+    /// Where an open check stands to the unit this list was asked for. A server
+    /// that does not say lists only checks on the unit, above it or below it,
+    /// so whatever is not in the unit's own subtree is above.
+    public func scope(_ check: CheckSummary, of unitId: Int, in tree: UnitTree) -> CheckScope {
+        if let said = check.scope.flatMap(CheckScope.init) { return said }
+        if check.unitId == unitId { return .own }
+        return tree.unitSubtree(unitId).contains(check.unitId) ? .below : .above
+    }
+
+    /// `fullAccMine()`: the open check a unit works on: its own, else the nearest above, which is
+    /// the first the server lists. Never one below: that covers only a part.
+    public func current(for unitId: Int, in tree: UnitTree) -> CheckSummary? {
+        open.first { scope($0, of: unitId, in: tree) == .own } ?? open.first { scope($0, of: unitId, in: tree) == .above }
+    }
+}
+
+public enum CheckScope: String, Sendable, Hashable { case own, above, below }
+
+/// Another open check with some of the same soldiers (`also_open`).
+public struct CheckLink: Codable, Sendable, Hashable, Identifiable {
+    public var id: Int
+    public var unitId: Int
+    public var unitName: String
+    public var title: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title
+        case unitId = "unit_id"
+        case unitName = "unit_name"
+    }
+
+    public init(id: Int, unitId: Int, unitName: String = "", title: String = "") {
+        self.id = id; self.unitId = unitId; self.unitName = unitName; self.title = title
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        unitId = c.lenient(Int.self, .unitId) ?? 0
+        unitName = c.lenient(String.self, .unitName) ?? ""
+        title = c.lenient(String.self, .title) ?? ""
+    }
+}
+
+/// `fullAccAlsoHtml()`: the one line about `also_open`, or nil without any.
+public func checkAlsoOpenText(_ links: [CheckLink]) -> String? {
+    guard !links.isEmpty else { return nil }
+    let names = links.map { c in
+        let unit = c.unitName.isEmpty ? "another unit" : c.unitName
+        return c.title.isEmpty ? unit : "\(unit) (\(c.title))"
+    }
+    return "Also open: \(names.joined(separator: ", ")). New marks count on \(links.count > 1 ? "all of them" : "both")."
 }
 
 /// `GET /api/checks/<id>`.
@@ -239,9 +293,17 @@ public struct CheckDetail: Codable, Sendable, Hashable {
     /// The entries are only the caller's part of the check; the counts are all of it.
     public var partial: Bool
     public var report: String
+    /// The other open checks that share its soldiers. The server puts a new mark
+    /// on those too. Empty when there are none, or the server does not say.
+    public var alsoOpen: [CheckLink]
 
-    public init(check: CheckSummary, entries: [CheckEntry], partial: Bool = false, report: String = "") {
-        self.check = check; self.entries = entries; self.partial = partial; self.report = report
+    enum CodingKeys: String, CodingKey {
+        case check, entries, partial, report
+        case alsoOpen = "also_open"
+    }
+
+    public init(check: CheckSummary, entries: [CheckEntry], partial: Bool = false, report: String = "", alsoOpen: [CheckLink] = []) {
+        self.check = check; self.entries = entries; self.partial = partial; self.report = report; self.alsoOpen = alsoOpen
     }
 
     public init(from decoder: Decoder) throws {
@@ -250,6 +312,7 @@ public struct CheckDetail: Codable, Sendable, Hashable {
         entries = c.lenient([CheckEntry].self, .entries) ?? []
         partial = c.lenient(Bool.self, .partial) ?? false
         report = c.lenient(String.self, .report) ?? ""
+        alsoOpen = c.lenient([CheckLink].self, .alsoOpen) ?? []
     }
 }
 

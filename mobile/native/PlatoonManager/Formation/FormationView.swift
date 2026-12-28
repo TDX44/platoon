@@ -56,7 +56,7 @@ struct FormationView: View {
 }
 
 /// Everything formation asks before it sends: booking over an absence that is
-/// running, and everyone else at once.
+/// running, everyone else at once, and ending an absence with days left.
 private struct FormationQuestions: ViewModifier {
     @Bindable var model: FormationModel
 
@@ -68,6 +68,8 @@ private struct FormationQuestions: ViewModifier {
                 Button("End \(absenceNoun(running.status)) and save", role: .destructive) { model.endAndBook(running, draft, person) }
             case .everyone(let ids):
                 Button("Mark present") { model.everyonePresent(ids) }
+            case .end(let prompt):
+                Button("End \(absenceNoun(prompt.person.status)) and mark present", role: .destructive) { model.endAndMark(prompt) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { question in
@@ -76,6 +78,7 @@ private struct FormationQuestions: ViewModifier {
                 Text("\([absenceTitle(running), running.notes].filter { !$0.isEmpty }.joined(separator: ", ")).\n\nOnly one absence can be current. Saving \(statusLabel(draft.status)) ends that one now, and it can't be undone.")
             case .everyone(let ids):
                 Text("Everyone still to be asked (\(ids.count)) is marked present for today. Anyone already away stays away.")
+            case .end(let prompt): Text(endAbsenceQuestion(prompt.person))
             }
         }
     }
@@ -84,6 +87,7 @@ private struct FormationQuestions: ViewModifier {
         switch model.question {
         case .replace(_, _, let person): return "End \(personLabel(person))'s current absence?"
         case .everyone(let ids): return "Mark \(ids.count) present?"
+        case .end(let prompt): return "Mark \(personLabel(prompt.person)) present?"
         case nil: return ""
         }
     }

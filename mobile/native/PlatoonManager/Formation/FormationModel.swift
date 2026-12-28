@@ -37,6 +37,8 @@ final class FormationModel: Identifiable {
     enum Question {
         case replace(Absence, AbsenceDraft, Person)
         case everyone([Int])
+        /// "Actually here", with days left on what they are away on.
+        case end(RosterStore.EndAbsencePrompt)
     }
 
     let store: RosterStore
@@ -425,8 +427,26 @@ final class FormationModel: Identifiable {
         showCard()
     }
 
+    /// One tap in a list of names, not a card about one soldier: with days left
+    /// it ends their leave for good, so it asks first, as the roster does.
     func actuallyHere(_ p: Person) {
-        guard phase == .finished, acceptsTap(), onToday(), !isSaving(p.id), let task = markHere(p) else { return }
+        guard phase == .finished, acceptsTap(), onToday(), !isSaving(p.id) else { return }
+        if markPresentPlan(p, today: day) == .endsAbsence {
+            question = .end(RosterStore.EndAbsencePrompt(person: p))
+        } else {
+            bringBack(p)
+        }
+    }
+
+    /// Yes to the question. It names the absence that was asked about: with
+    /// another one booked meanwhile, the server refuses.
+    func endAndMark(_ prompt: RosterStore.EndAbsencePrompt) {
+        guard phase == .finished, onToday(), !isSaving(prompt.person.id) else { return }
+        bringBack(prompt.person)
+    }
+
+    private func bringBack(_ p: Person) {
+        guard let task = markHere(p) else { return }
         shownAt = uptime()   // the next row slides under the finger
         track(p.id, task)
     }

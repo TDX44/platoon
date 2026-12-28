@@ -2,14 +2,14 @@ import Foundation
 import Observation
 import PlatoonCore
 
-/// `GET /api/checks?unit=`: the open check that covers a unit, if any, and the
-/// ones closed before. Also where a check is started.
+/// `GET /api/checks?unit=`: the open checks on a unit, above it and below it, and
+/// the ones closed before. Also where a check is started.
 @Observable
 @MainActor
 final class ChecksModel {
     enum StartOutcome: Equatable {
         case started(CheckSummary)
-        /// Somebody had started one that covers this unit already; it is open now.
+        /// This unit has one open already.
         case alreadyOpen(CheckSummary?)
         case failed(String)
         /// No answer came back and the list can't be asked: nobody knows.
@@ -27,7 +27,14 @@ final class ChecksModel {
         self.unitId = unitId
     }
 
-    var current: CheckSummary? { list.value?.current }
+    /// The one this unit works on: its own, else the nearest above.
+    var current: CheckSummary? { list.value?.current(for: unitId, in: session.unitTree) }
+    /// The unit's own. What decides whether another can be started.
+    var own: CheckSummary? { list.value?.open.first { $0.unitId == unitId } }
+    /// Those that cover only a part of the unit.
+    var below: [CheckSummary] {
+        list.value.map { list in list.open.filter { list.scope($0, of: unitId, in: session.unitTree) == .below } } ?? []
+    }
 
     @discardableResult
     func reload() async -> Bool {
@@ -49,19 +56,27 @@ final class ChecksModel {
             do {
                 let reply: CheckReply = try await session.api.write("POST", "/api/checks",
                                                                      body: CheckStart(unitId: unitId, title: title)).value
-                await reload()
+                if !(await reload()) {
+                    // It is open, whether or not the list can be had.
+                    list.change { l in if !l.open.contains(where: { $0.id == reply.check.id }) { l.open.insert(reply.check, at: 0) } }
+                }
                 Haptics.marked()
                 return .started(reply.check)
             } catch APIError.server(status: 409, _, _) {
-                // `check_open`: one covers this unit already. The list has it.
+                // `check_open`: this unit has one already, and the list has it.
                 await reload()
-                return .alreadyOpen(current)
+                if let own { return .alreadyOpen(own) }
+                // A server from before units could each have their own refuses
+                // for one above or below, too.
+                guard let other = current ?? below.first else { return .alreadyOpen(nil) }
+                return .failed("\(other.name) is already open for \(other.unitName) and covers the same soldiers.")
             } catch {
                 if error is CancellationError || error as? APIError == .outcomeUnknown {
                     // Started or not, the list says.
                     if let now = try? await fetch() {
                         list.set(now)
-                        if let open = now.current { return .started(open) }
+                        // One above or below was not started by this.
+                        if let own { return .started(own) }
                         return .failed("The connection dropped and no check was started. Try again.")
                     }
                     return .unknown("The connection dropped before the server answered. Pull down to refresh before you start it again.")

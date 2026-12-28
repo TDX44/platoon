@@ -44,9 +44,24 @@ final class CheckModel {
         await detail.load(session) { [session, path] in try await session.api.get(path) }
     }
 
+    /// Whether the server still has it. Nil when it can't be asked.
+    func isThere() async -> Bool? {
+        do {
+            _ = try await detail.ask(fetch)
+            return true
+        } catch APIError.server(status: 404, _, _) {
+            return false
+        } catch {
+            return nil
+        }
+    }
+
     private func fetch() async throws -> CheckDetail {
         try await session.api.get(path, retrying: false)
     }
+
+    /// The other open checks its soldiers are on. The server puts new marks there too.
+    var alsoOpen: [CheckLink] { detail.value?.alsoOpen ?? [] }
 
     func entry(_ personId: Int) -> CheckEntry? { entries.first { $0.personId == personId } }
 
@@ -105,9 +120,37 @@ final class CheckModel {
         return outcome
     }
 
+    /// Several at once, from a list. `saved` is them as these marks left them, by
+    /// what the server answered; with a later batch refused it is not everybody.
+    func markAll(_ marks: [CheckMark]) async -> (outcome: Outcome, saved: [CheckEntry]) {
+        var saved: [CheckEntry] = []
+        let outcome = await send(marks) { saved += $0 }
+        return (outcome, saved)
+    }
+
+    enum UndoOutcome: Equatable {
+        /// Put back, except those another leader has changed since.
+        case undone(kept: Int)
+        case notUndone(String)
+        case sessionEnded
+    }
+
+    /// Puts back what `before` says, for those still exactly as `saved` has them:
+    /// another leader's later mark stands.
+    func putBack(_ before: [CheckMark], saved: [CheckEntry]) async -> UndoOutcome {
+        let mine = checkStillMine(saved, entries)
+        let back = before.filter { mine.contains($0.personId) }
+        guard !back.isEmpty else { return .notUndone("another leader has changed it since.") }
+        switch await send(back) {
+        case .saved: return .undone(kept: before.count - back.count)
+        case .failed(let why), .changed(let why), .unknown(let why): return .notUndone(why)
+        case .sessionEnded: return .sessionEnded
+        }
+    }
+
     /// Each batch is sent once. Without an answer the check itself says what
-    /// was saved.
-    private func send(_ marks: [CheckMark]) async -> Outcome {
+    /// was saved. `saved` hears of each batch that was, whatever becomes of the rest.
+    private func send(_ marks: [CheckMark], saved: @escaping @MainActor ([CheckEntry]) -> Void = { _ in }) async -> Outcome {
         let ids = Set(marks.map(\.personId))
         guard saving.isDisjoint(with: ids) else { return .failed("Still saving the last mark.") }
         saving.formUnion(ids)
@@ -120,6 +163,7 @@ final class CheckModel {
                     let reply: CheckMarksReply = try await session.api.write("POST", "\(path)/marks", body: CheckMarks(marks: batch)).value
                     apply(reply.entries, reply.report)
                     detail.change { $0.check = reply.check }
+                    saved(reply.entries)
                 } catch APIError.markChanged(let now) {
                     // Whose answer is right is for the two of them: never sent again
                     // by itself.
@@ -138,7 +182,9 @@ final class CheckModel {
                         guard let now = try? await detail.ask(fetch) else {
                             return .unknown("The connection dropped before the server answered, and the check can't be loaded to see what was saved. Pull down to refresh before you rely on it.")
                         }
-                        let held = batch.filter { m in now.entries.contains { checkEntryHolds($0, m) } }.count
+                        let there = now.entries.filter { e in batch.contains { checkEntryHolds(e, $0) } }
+                        saved(there)
+                        let held = there.count
                         if held == batch.count { continue }
                         // The batches after this one were never sent.
                         let left = marks.count - settled - held

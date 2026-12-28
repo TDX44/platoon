@@ -26,13 +26,103 @@ final class FullAccountabilityModelTests: DemoTestCase {
         let model = try await started()
         XCTAssertEqual(model.check?.counts.total, 24, "everyone, the away and no-formation included")
         XCTAssertEqual(model.check?.title, "Holiday block leave")
-        // A squad below it is covered by the company's check.
-        let squad = ChecksModel(session: session, unitId: 3)
-        await squad.reload()
-        XCTAssertEqual(squad.current?.id, model.checkId, "the banner on a sub-unit's roster")
-        guard case .alreadyOpen(let open) = await squad.start(title: "") else { return XCTFail("started a second") }
+        let again = ChecksModel(session: session, unitId: 1)
+        guard case .alreadyOpen(let open) = await again.start(title: "") else { return XCTFail("started a second") }
         XCTAssertEqual(open?.id, model.checkId)
         XCTAssertEqual(server.checks.filter(\.isOpen).count, 1)
+    }
+
+    // MARK: - A unit's own check beside one above or below it
+
+    func testASquadStartsItsOwnUnderTheCompanys() async throws {
+        let company = try await started()
+        await company.mark(id("Juniper"), "accounted")
+        let squad = ChecksModel(session: session, unitId: 3)
+        await squad.reload()
+        XCTAssertEqual(squad.current?.id, company.checkId, "the banner on a sub-unit's roster")
+        XCTAssertNil(squad.own)
+        guard case .started(let own) = await squad.start(title: "Barracks") else { return XCTFail("not started") }
+        XCTAssertEqual(own.unitId, 3)
+        XCTAssertEqual(own.counts.pending, own.counts.total, "everybody pending, whatever the company has")
+        XCTAssertEqual(squad.current?.id, own.id, "its own from now on")
+        XCTAssertEqual(squad.list.value?.open.map(\.scope), ["own", "above"])
+
+        // The company's page stays on the company's, whatever is open below.
+        let top = ChecksModel(session: session, unitId: 1)
+        await top.reload()
+        XCTAssertEqual(top.current?.id, company.checkId)
+        XCTAssertEqual(top.below.map(\.id), [own.id])
+
+        // Each says the other shares its soldiers, and a mark counts on both.
+        let model = CheckModel(session: session, checkId: own.id)
+        await model.reload()
+        XCTAssertEqual(model.alsoOpen.map(\.unitId), [1])
+        await company.reload()
+        XCTAssertEqual(company.alsoOpen, [CheckLink(id: own.id, unitId: 3, unitName: "1st Squad", title: "Barracks")])
+        await model.mark(id("Greystone"), "accounted", method: "phone")
+        await company.reload()
+        XCTAssertEqual(company.entry(id("Greystone"))?.method, "phone")
+        _ = await model.close()
+        await company.reload()
+        XCTAssertEqual(company.alsoOpen, [])
+    }
+
+    func testACheckBelowIsNeverTheUnitsOwn() async throws {
+        let squad = try await started(3)
+        let company = ChecksModel(session: session, unitId: 1)
+        await company.reload()
+        XCTAssertNil(company.current, "it covers only a part")
+        XCTAssertEqual(company.below.map(\.id), [squad.checkId])
+        // Beside it, not under it.
+        let other = ChecksModel(session: session, unitId: 5)
+        await other.reload()
+        XCTAssertNil(other.current)
+        XCTAssertTrue(other.below.isEmpty)
+        guard case .started = await company.start(title: "") else { return XCTFail("not started") }
+        XCTAssertEqual(company.current?.unitId, 1)
+    }
+
+    /// Only a check on this very unit was started by a Start whose answer was lost.
+    func testALostStartNeverTakesOneAboveOrBelowForItsOwn() async throws {
+        let company = try await started()
+        _ = try await started(3)
+        let platoon = ChecksModel(session: session, unitId: 2)
+        server.fault = .badGateway   // no answer, and nothing started
+        guard case .failed(let why) = await platoon.start(title: "") else { return XCTFail("another unit's check") }
+        XCTAssertTrue(why.contains("no check was started"), why)
+        XCTAssertEqual(platoon.current?.id, company.checkId)
+        server.fault = .lost
+        guard case .started(let own) = await platoon.start(title: "") else { return XCTFail("the server started it") }
+        XCTAssertEqual(own.unitId, 2)
+        XCTAssertEqual(requests("POST", "checks").count, 4, "one each")
+    }
+
+    func testAStartWhoseListCantBeLoadedIsStillOpen() async throws {
+        let squad = ChecksModel(session: session, unitId: 3)
+        await squad.reload()
+        server.beforeReply = { [server] in if $0.method == "POST" { server.fault = .error500; server.faultOn = .reads } }
+        guard case .started(let own) = await squad.start(title: "") else { return XCTFail("not started") }
+        XCTAssertEqual(squad.current?.id, own.id)
+    }
+
+    /// The server as it is before units can each have their own.
+    func testTheOldServerStillWorks() async throws {
+        server.checksPerUnit = false
+        let company = try await started()
+        XCTAssertEqual(company.alsoOpen, [])
+        let squad = ChecksModel(session: session, unitId: 3)
+        await squad.reload()
+        XCTAssertNil(squad.list.value?.open.first?.scope)
+        XCTAssertEqual(squad.current?.id, company.checkId)
+        XCTAssertNil(squad.own)
+        guard case .failed(let why) = await squad.start(title: "") else { return XCTFail("the server refuses it") }
+        XCTAssertEqual(why, "Holiday block leave is already open for Demo Company and covers the same soldiers.")
+        _ = await company.close()
+        let own = try await started(3)
+        let top = ChecksModel(session: session, unitId: 1)
+        await top.reload()
+        XCTAssertNil(top.current)
+        XCTAssertEqual(top.below.map(\.id), [own.checkId])
     }
 
     func testMarkingAndUndo() async throws {

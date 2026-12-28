@@ -26,9 +26,9 @@ final class DemoServer: Transport {
         case inactive
     }
 
-    /// `patchy`: every third write. `reports`, `quick`: only saving a report,
-    /// only quick add.
-    enum FaultScope: String, CaseIterable { case writes, reads, all, patchy, reports, quick }
+    /// `patchy`: every third write. `reports`: only saving a report. `quick`: only
+    /// what is read by an AI (quick add, quick mark). `marks`: only marks on a check.
+    enum FaultScope: String, CaseIterable { case writes, reads, all, patchy, reports, quick, marks }
 
     struct Request: Equatable {
         let method: String
@@ -51,6 +51,8 @@ final class DemoServer: Transport {
     /// test holds one here to choose who wins a race.
     @ObservationIgnored var onArrival: ((Request) async -> Void)?
     @ObservationIgnored var beforeReply: ((Request) async -> Void)?
+    /// An answer of the test's own, in place of the route's.
+    @ObservationIgnored var scripted: ((Request) -> Reply?)?
 
     @ObservationIgnored var people: [Person]
     @ObservationIgnored var events: [Absence] = []
@@ -67,6 +69,8 @@ final class DemoServer: Transport {
                                                               email: "demo.leader@demo.invalid")
     /// `accountability_checks` and their entries: DemoServer+Checks.
     @ObservationIgnored var checks: [DemoCheck] = []
+    /// False: the server from before each unit could have its own check open.
+    @ObservationIgnored var checksPerUnit = true
     /// `QUICK_ADD_ROOTS`: DemoServer+QuickAdd.
     @ObservationIgnored var offersQuickAdd = true
     @ObservationIgnored var quickCooldown = 3.0
@@ -132,6 +136,7 @@ final class DemoServer: Transport {
         let unit = req.query["unit"].flatMap(Int.init)
         let answer: Reply
         switch activeFault(req) {
+        case nil where scripted?(req) != nil: answer = scripted!(req)!
         case .conflict where req.path.hasSuffix("/marks"):
             // What a mark collides with is another leader's.
             let marks = req.raw.flatMap { try? JSONDecoder().decode(CheckMarks.self, from: $0) }?.marks ?? []
@@ -177,7 +182,8 @@ final class DemoServer: Transport {
             if req.isWrite { writes += 1 }
             return req.isWrite && writes % 3 == 0 ? fault : nil
         case .reports: return req.isWrite && req.path == "/api/reports" ? fault : nil
-        case .quick: return req.path == "/api/absences/quick" ? fault : nil
+        case .quick: return req.path == "/api/absences/quick" || req.path.hasSuffix("/read-list") ? fault : nil
+        case .marks: return req.path.hasSuffix("/marks") ? fault : nil
         }
     }
 
@@ -222,6 +228,7 @@ final class DemoServer: Transport {
         case ("POST", "checks", nil, _): return startCheck(req)
         case ("GET", "checks", let id?, nil): return getCheck(id)
         case ("POST", "checks", let id?, "marks"): return markCheck(id, req)
+        case ("POST", "checks", let id?, "read-list"): return readList(id, req)
         case ("POST", "checks", let id?, "close"): return closeCheck(id)
         case ("DELETE", "checks", let id?, nil): return deleteCheck(id)
         case ("POST", "auth", _, _), ("GET", "me", _, _):

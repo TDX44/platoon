@@ -11,11 +11,13 @@ import SwiftUI
 ///   -demo-fail <fault>        offline | 500 | 502 | lost | 409 | 402 | 429 | 503 | inactive
 ///   -demo-fail-on <what>      writes (default) | reads | all | patchy (every third
 ///                             write) | reports (only saving a report) | quick (only
-///                             quick add)
-///   -demo-no-quick            an account without quick add
+///                             quick add and quick mark) | marks (only marks on a
+///                             full accountability check)
+///   -demo-no-quick            an account without quick add and quick mark
 ///   -demo-no-email            an account without an email address
 ///   -demo-slow                every answer takes a second and a half
 ///   -demo-check               a full accountability check under way
+///   -demo-squad-check         one under way on 1st Squad only
 ///
 /// The same faults can be switched while it runs, from the account menu.
 @MainActor
@@ -57,6 +59,7 @@ final class Demo {
         demo.server.offersQuickAdd = !info.arguments.contains("-demo-no-quick")
         if info.arguments.contains("-demo-no-email") { demo.server.notifications.email = "" }
         if info.arguments.contains("-demo-check") { demo.server.seedOpenCheck() }
+        if info.arguments.contains("-demo-squad-check") { demo.server.seedSquadCheck() }
         demo.server.delay = info.arguments.contains("-demo-slow") ? 1.5 : 0.15
         running = demo
         return demo

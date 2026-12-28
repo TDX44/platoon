@@ -26,6 +26,8 @@ final class APIClient {
     /// The longest Retry-After the client waits out by itself before giving
     /// the 429 to the caller.
     private static let maxAutoRetryAfter: Double = 10
+    /// How long the server may be silent, unless a request says otherwise.
+    nonisolated static let timeout: TimeInterval = 30
 
     init(baseURL: URL = AppConfig.apiBaseURL,
          transport: any Transport = URLSession.inMemory,
@@ -76,11 +78,12 @@ final class APIClient {
     /// A POST that costs money each time it is answered: one request, whatever
     /// happens to it. It starts with a fresh token, so that not even a stale one
     /// makes a second. It writes nothing, so a lost answer needs no looking up.
-    func once<T: Decodable, Body: Encodable>(_ path: String, body: Body, as type: T.Type = T.self) async throws -> T {
+    func once<T: Decodable, Body: Encodable>(_ path: String, body: Body, timeout: TimeInterval = APIClient.timeout,
+                                             as type: T.Type = T.self) async throws -> T {
         let payload = try encoder.encode(body)
         let grace = BackgroundGrace()
         defer { grace.end() }
-        let (data, _) = try await send(method: "POST", path: path, query: [], body: payload, policy: .once)
+        let (data, _) = try await send(method: "POST", path: path, query: [], body: payload, policy: .once, timeout: timeout)
         return try decode(type, from: data)
     }
 
@@ -112,7 +115,8 @@ final class APIClient {
         }
     }
 
-    private func makeRequest(method: String, path: String, query: [URLQueryItem], body: Data?, token: String) throws -> URLRequest {
+    private func makeRequest(method: String, path: String, query: [URLQueryItem], body: Data?, token: String,
+                             timeout: TimeInterval) throws -> URLRequest {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw APIError.unavailable
         }
@@ -122,7 +126,7 @@ final class APIClient {
 
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 30
+        request.timeoutInterval = timeout
         // A roster out of a cache is a roster that lies.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -135,7 +139,7 @@ final class APIClient {
     }
 
     private func send(method: String, path: String, query: [URLQueryItem], body: Data?,
-                      policy: Policy) async throws -> (Data, Int) {
+                      policy: Policy, timeout: TimeInterval = APIClient.timeout) async throws -> (Data, Int) {
         var refreshedToken = policy == .once
         var unavailableRetries = 0
         var waitedOutRateLimit = false
@@ -165,7 +169,7 @@ final class APIClient {
             }
             guard let token, !token.isEmpty else { throw APIError.noSession }
 
-            let request = try makeRequest(method: method, path: path, query: query, body: body, token: token)
+            let request = try makeRequest(method: method, path: path, query: query, body: body, token: token, timeout: timeout)
             let data: Data
             let http: HTTPURLResponse
             do {

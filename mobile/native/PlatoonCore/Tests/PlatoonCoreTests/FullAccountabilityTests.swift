@@ -65,8 +65,43 @@ final class FullAccountabilityTests: XCTestCase {
         XCTAssertEqual(e.unitId, 0)
         XCTAssertFalse(e.presentToday)
         let list = try decode(CheckList.self, #"{"open": []}"#)
-        XCTAssertNil(list.current)
+        XCTAssertNil(list.current(for: 1, in: UnitTree([])))
         XCTAssertEqual(list.history, [])
+    }
+
+    // Company 1, platoon 2, squads 3 and 4. This phone may know only its own part.
+    private func unit(_ id: Int, _ parent: Int?) -> OrgUnit { OrgUnit(id: id, parentId: parent, name: "U\(id)", slug: "u\(id)") }
+
+    func testTheCurrentCheckIsTheOwnOneElseTheNearestAboveNeverOneBelow() throws {
+        func list(_ checks: [(Int, Int, String?)]) -> CheckList {
+            CheckList(open: checks.map { CheckSummary(id: $0.0, unitId: $0.1, scope: $0.2) })
+        }
+        let tree = UnitTree([unit(1, nil), unit(2, 1), unit(3, 2), unit(4, 2)])
+        XCTAssertEqual(list([(11, 2, "own"), (12, 1, "above"), (13, 3, "below")]).current(for: 2, in: tree)?.id, 11)
+        XCTAssertEqual(list([(12, 2, "above"), (14, 1, "above")]).current(for: 3, in: tree)?.id, 12, "the nearest is listed first")
+        XCTAssertEqual(list([(13, 3, "below"), (12, 1, "above")]).current(for: 2, in: tree)?.id, 12, "whatever the order")
+        XCTAssertNil(list([(13, 3, "below"), (15, 4, "below")]).current(for: 2, in: tree))
+
+        // The server as it was, without `scope`.
+        XCTAssertEqual(list([(11, 2, nil)]).current(for: 2, in: tree)?.id, 11)
+        XCTAssertNil(list([(13, 3, nil)]).current(for: 2, in: tree), "below")
+        XCTAssertEqual(list([(12, 1, nil)]).current(for: 2, in: tree)?.id, 12)
+        // A squad leader's phone does not know the company at all.
+        XCTAssertEqual(list([(12, 1, nil)]).current(for: 3, in: UnitTree([unit(3, 2)]))?.id, 12)
+        XCTAssertEqual(list([(12, 1, "sideways")]).current(for: 3, in: UnitTree([unit(3, 2)]))?.id, 12, "an unknown word is no word")
+    }
+
+    func testAlsoOpenIsOptional() throws {
+        let old = try decode(CheckDetail.self, #"{"check": \#(summaryJSON), "entries": []}"#)
+        XCTAssertEqual(old.alsoOpen, [])
+        XCTAssertNil(old.check.scope)
+        XCTAssertNil(checkAlsoOpenText(old.alsoOpen))
+        let new = try decode(CheckDetail.self, #"{"check": \#(summaryJSON), "entries": [], "also_open": [{"id": 9, "unit_id": 1, "unit_name": "A Co", "title": ""}]}"#)
+        XCTAssertEqual(new.alsoOpen, [CheckLink(id: 9, unitId: 1, unitName: "A Co")])
+        XCTAssertEqual(checkAlsoOpenText(new.alsoOpen), "Also open: A Co. New marks count on both.")
+        let two = new.alsoOpen + [CheckLink(id: 10, unitId: 4, unitName: "2nd Squad", title: "Fire alarm")]
+        XCTAssertEqual(checkAlsoOpenText(two), "Also open: A Co, 2nd Squad (Fire alarm). New marks count on all of them.")
+        XCTAssertEqual(checkAlsoOpenText([CheckLink(id: 1, unitId: 0)]), "Also open: another unit. New marks count on both.")
     }
 
     func testAMarkIsWhatTheServerTakes() throws {
