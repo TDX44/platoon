@@ -78,17 +78,19 @@ final class CheckModel {
         let who = personLabel(before)
         let notices = session.notices   // a sign-out meanwhile starts new ones
         let mark = CheckMark(personId: personId, result: result, method: method, note: note ?? before.note, seen: before.result)
-        let outcome = await send([mark])
+        let sent = await send([mark])
+        let outcome = sent.outcome
         if outcome == .saved {
-            let undo = CheckMark(personId: personId, result: before.result, method: before.method, note: before.note, seen: result)
+            let undo = sent.saved.map { CheckMark(undoing: $0, to: before) }
             let said = checkResultLabel(result).lowercased()
             notices.resolve(personId)
             notices.confirm("\(who): \(said).") { [self] in
                 Task {
-                    switch await send([undo]) {
-                    case .saved, .sessionEnded: break
+                    switch await putBack(undo, saved: sent.saved) {
+                    case .undone, .sessionEnded: break
+                    case .unfinished: notices.report(personId, "\(who) is still marked \(said) on the check.")
                     case .failed(let why): notices.report(personId, "\(who) is still marked \(said) on the check. \(why)")
-                    case .changed(let why): notices.report(personId, "Not undone: \(why)")
+                    case .changed(let why): notices.report(personId, "\(who) was not undone: \(why)")
                     case .unknown(let why): notices.report(personId, "\(who): \(why)")
                     }
                 }
@@ -115,47 +117,85 @@ final class CheckModel {
         }
         busy = true
         defer { busy = false }
-        let outcome = await send(marks)
+        let outcome = await send(marks).outcome
         if outcome == .saved { session.notices.confirm(checkFormationDone(marked: marks.count, asked: asked.count)) }
         return outcome
     }
 
-    /// Several at once, from a list. `saved` is them as these marks left them, by
-    /// what the server answered; with a later batch refused it is not everybody.
-    func markAll(_ marks: [CheckMark]) async -> (outcome: Outcome, saved: [CheckEntry]) {
+    /// What became of some marks.
+    struct Sent {
+        var outcome: Outcome
+        /// The soldiers as these marks left them, by what the server answered. With
+        /// a later batch refused it is not everybody.
         var saved: [CheckEntry] = []
-        let outcome = await send(marks) { saved += $0 }
-        return (outcome, saved)
+        /// The batch nobody knows about. Those after it were never sent and are not in it.
+        var unsure: [CheckMark] = []
     }
+
+    /// Several at once, from a list.
+    func markAll(_ marks: [CheckMark]) async -> Sent { await send(marks) }
 
     enum UndoOutcome: Equatable {
         /// Put back, except those another leader has changed since.
         case undone(kept: Int)
-        case notUndone(String)
+        /// Refused without a reason the entries show: sending it again would go on for ever.
+        case unfinished
+        case failed(String)
+        case changed(String)
+        case unknown(String)
         case sessionEnded
     }
 
-    /// Puts back what `before` says, for those still exactly as `saved` has them:
-    /// another leader's later mark stands.
-    func putBack(_ before: [CheckMark], saved: [CheckEntry]) async -> UndoOutcome {
-        let mine = checkStillMine(saved, entries)
-        let back = before.filter { mine.contains($0.personId) }
-        guard !back.isEmpty else { return .notUndone("another leader has changed it since.") }
-        switch await send(back) {
-        case .saved: return .undone(kept: before.count - back.count)
-        case .failed(let why), .changed(let why), .unknown(let why): return .notUndone(why)
-        case .sessionEnded: return .sessionEnded
+    /// Puts back what `undo` says (`CheckMark(undoing:to:)`), for those still exactly
+    /// as `saved` has them: another leader's later mark stands. The list here may be
+    /// 20 seconds old, so the server compares too. It refuses a whole request over one
+    /// of them, and then the rest go again, for as long as every try leaves fewer.
+    func putBack(_ undo: [CheckMark], saved: [CheckEntry]) async -> UndoOutcome {
+        var done: Set<Int> = []
+        var last = Int.max
+        var refused = false
+        while true {
+            let mine = checkStillMine(saved, entries)
+            let back = undo.filter { mine.contains($0.personId) && !done.contains($0.personId) }
+            if back.isEmpty { break }
+            guard back.count < last else {
+                Haptics.failed()
+                Task { await reload() }
+                return .unfinished
+            }
+            last = back.count
+            let sent = await send(back, undoing: true)
+            done.formUnion(sent.saved.map(\.personId))
+            switch sent.outcome {
+            case .saved: refused = false
+            case .changed: refused = true
+            case .failed(let why): return .failed(why)
+            case .unknown(let why): return .unknown(why)
+            case .sessionEnded: return .sessionEnded
+            }
         }
+        // Left alone: marked by somebody else since. Not who an earlier request, or an
+        // earlier tap, has put back.
+        let kept = undo.filter { m in
+            guard !done.contains(m.personId), let e = entry(m.personId) else { return false }
+            return !checkEntryHolds(e, m)
+        }.count
+        if refused { Task { await reload() } }   // the numbers, which a refusal leaves out
+        if kept < undo.count { return .undone(kept: kept) }
+        Haptics.failed()
+        return .changed("another leader has changed it since.")
     }
 
     /// Each batch is sent once. Without an answer the check itself says what
-    /// was saved. `saved` hears of each batch that was, whatever becomes of the rest.
-    private func send(_ marks: [CheckMark], saved: @escaping @MainActor ([CheckEntry]) -> Void = { _ in }) async -> Outcome {
+    /// was saved. An undo that is refused is not over yet: `putBack` goes on.
+    private func send(_ marks: [CheckMark], undoing: Bool = false) async -> Sent {
         let ids = Set(marks.map(\.personId))
-        guard saving.isDisjoint(with: ids) else { return .failed("Still saving the last mark.") }
+        guard saving.isDisjoint(with: ids) else { return Sent(outcome: .failed("Still saving the last mark.")) }
         saving.formUnion(ids)
         return await Task { [self] in
             defer { saving.subtract(ids) }
+            var saved: [CheckEntry] = []
+            func ended(_ outcome: Outcome) -> Sent { Sent(outcome: outcome, saved: saved) }
             var settled = 0   // in the batches before this one, all saved
             for batch in checkMarkBatches(marks, size: batchSize) {
                 defer { settled += batch.count }
@@ -163,41 +203,44 @@ final class CheckModel {
                     let reply: CheckMarksReply = try await session.api.write("POST", "\(path)/marks", body: CheckMarks(marks: batch)).value
                     apply(reply.entries, reply.report)
                     detail.change { $0.check = reply.check }
-                    saved(reply.entries)
+                    saved += reply.entries
                 } catch APIError.markChanged(let now) {
                     // Whose answer is right is for the two of them: never sent again
                     // by itself.
-                    Haptics.failed()
                     apply(now.entries, now.report)
-                    Task { await reload() }   // the numbers, which this answer leaves out
-                    return .changed("\(checkChangedText(now.entries)). The list is up to date now; mark again if you still want to.")
+                    if !undoing {
+                        Haptics.failed()
+                        Task { await reload() }   // the numbers, which this answer leaves out
+                    }
+                    return ended(.changed("\(checkChangedText(now.entries)). The list is up to date now; \(undoing ? "undo" : "mark") again if you still want to."))
                 } catch APIError.server(status: 409, _, _) {
                     // `check_closed`: somebody closed it meanwhile.
                     Haptics.failed()
                     await reload()
-                    return .failed("This check has been closed. Nothing more can be marked on it.")
+                    return ended(.failed("This check has been closed. Nothing more can be marked on it."))
                 } catch {
                     Haptics.failed()
                     if error is CancellationError || error as? APIError == .outcomeUnknown {
                         guard let now = try? await detail.ask(fetch) else {
-                            return .unknown("The connection dropped before the server answered, and the check can't be loaded to see what was saved. Pull down to refresh before you rely on it.")
+                            return Sent(outcome: .unknown("The connection dropped before the server answered, and the check can't be loaded to see what was saved. Pull down to refresh before you rely on it."),
+                                        saved: saved, unsure: batch)
                         }
                         let there = now.entries.filter { e in batch.contains { checkEntryHolds(e, $0) } }
-                        saved(there)
+                        saved += there
                         let held = there.count
                         if held == batch.count { continue }
                         // The batches after this one were never sent.
                         let left = marks.count - settled - held
-                        return .failed(marks.count == 1 ? "The connection dropped and the mark was not saved. Try again."
-                                                        : "The connection dropped and \(left) of \(marks.count) marks \(left == 1 ? "was" : "were") not saved. Try again.")
+                        return ended(.failed(marks.count == 1 ? "The connection dropped and the mark was not saved. Try again."
+                                                              : "The connection dropped and \(left) of \(marks.count) marks \(left == 1 ? "was" : "were") not saved. Try again."))
                     }
-                    guard let message = await session.absorb(error) else { return .sessionEnded }
+                    guard let message = await session.absorb(error) else { return ended(.sessionEnded) }
                     if case .server = error as? APIError { Task { await reload() } }
-                    return .failed(message)
+                    return ended(.failed(message))
                 }
             }
             Haptics.answered()
-            return .saved
+            return ended(.saved)
         }.value
     }
 

@@ -209,6 +209,39 @@ final class FullAccountabilityTests: XCTestCase {
         XCTAssertNil(old.report)
     }
 
+    /// An undo names the very mark it takes back; an ordinary mark says nothing of it.
+    func testAnUndoSaysWhoseMarkItTakesBack() throws {
+        func sent(_ m: CheckMark) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(m)) as? [String: Any])
+        }
+        let ordinary = try sent(CheckMark(personId: 7, result: "accounted", seen: "pending"))
+        XCTAssertNil(ordinary["seen_marked_by"])
+        XCTAssertNil(ordinary["seen_marked_at"])
+
+        let before = CheckEntry(personId: 7, unitId: 1, result: "unreached", method: "phone", note: "Called twice", markedBy: "pltldr", markedAt: "2026-12-31 08:00:00")
+        let saved = CheckEntry(personId: 7, unitId: 1, result: "accounted", markedBy: "me", markedAt: "2026-12-31 08:10:00")
+        let undo = CheckMark(undoing: saved, to: before)
+        let body = try sent(undo)
+        XCTAssertEqual(body["result"] as? String, "unreached")
+        XCTAssertEqual(body["method"] as? String, "phone")
+        XCTAssertEqual(body["note"] as? String, "Called twice")
+        XCTAssertEqual(body["seen_result"] as? String, "accounted")
+        XCTAssertEqual(body["seen_marked_by"] as? String, "me")
+        XCTAssertEqual(body["seen_marked_at"] as? String, "2026-12-31 08:10:00")
+
+        XCTAssertFalse(undo.isBehind(saved))
+        var now = saved
+        now.markedAt = "2026-12-31 08:11:00"
+        XCTAssertTrue(undo.isBehind(now), "marked again, the same result")
+        now = saved
+        now.markedBy = "pltldr"
+        XCTAssertTrue(undo.isBehind(now))
+        XCTAssertFalse(CheckMark(personId: 7, result: "help", seen: "accounted").isBehind(now), "an ordinary mark compares the result only")
+        // A cleared mark has nobody on it, and that is compared too.
+        let cleared = CheckEntry(personId: 7, unitId: 1)
+        XCTAssertEqual(try sent(CheckMark(undoing: cleared, to: before))["seen_marked_by"] as? String, "")
+    }
+
     /// A lost answer about a note says "saved" only when the note is there.
     func testWhetherAMarkIsThereIsMoreThanItsResult() {
         let mark = CheckMark(personId: 7, result: "help", method: "phone", note: " Needs a ride ")

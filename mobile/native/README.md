@@ -99,7 +99,11 @@ spot within 0.4 s) and formation through `FormationModel.acceptsTap()`.
 another leader has changed that soldier since, the server writes nothing (409
 `mark_changed`): the list takes over their mark, the leader is told who changed what,
 and nothing is sent again by itself. The other 409, `check_closed`, loads the check
-again. An open check is loaded every 20 seconds. The report is always the server's text.
+again. An undo also says whose mark it takes back and from when (`seen_marked_by`,
+`seen_marked_at`), because another leader's note or method leaves the result the same;
+refused, it leaves those people alone and goes again for the rest, as long as each try
+leaves fewer.
+An open check is loaded every 20 seconds. The report is always the server's text.
 
 **Several checks** can cover one soldier, but a unit has one open at a time. The banner,
 the card on Home and the way straight in use the unit's own, else the nearest one above;
@@ -109,7 +113,8 @@ of this very unit counts as started.
 
 **Mark from a photo or list** follows `quick_mark.py` and the website's `runQuickMark`.
 Reading writes nothing; the marks then go out together through the check's ordinary
-marks, with `seen_result`. Nobody on "Needs help" is changed. A failure keeps the text
+marks, with `seen_result`. When an answer is lost, only the request that was sent is
+in doubt; people in a later one stay unmarked until the leader tries again. Nobody on "Needs help" is changed. A failure keeps the text
 and the photo. The photo is scaled down and encoded again, which leaves its location and
 other metadata behind, and only the one on screen is sent. It is never written to disk.
 The picker needs no permission; the camera asks the first time.

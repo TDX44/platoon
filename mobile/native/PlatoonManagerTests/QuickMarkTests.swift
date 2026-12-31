@@ -107,6 +107,124 @@ final class QuickMarkModelTests: DemoTestCase {
         XCTAssertEqual(stored("Yarrow")?.result, "help")
     }
 
+    /// Same result, another note, and this phone has not loaded it yet.
+    func testUndoLeavesAnotherLeadersNoteAndPutsTheRestBack() async throws {
+        await read("Juniper\nVantage\nYarrow")
+        server.markElsewhere(id("Yarrow"), "accounted", method: "", note: "Landed in Dallas")
+        await model.undo()
+        XCTAssertEqual(marks.count, 3, "the marks, an undo that was refused, and the rest of it")
+        XCTAssertEqual(model.result?.undone, true)
+        XCTAssertEqual(model.result?.undoNote, "1 changed since by another leader was left alone.")
+        XCTAssertEqual(["Juniper", "Vantage"].map { stored($0)?.result }, ["pending", "pending"])
+        XCTAssertEqual(stored("Yarrow")?.result, "accounted")
+        XCTAssertEqual(stored("Yarrow")?.note, "Landed in Dallas")
+        XCTAssertEqual(stored("Yarrow")?.markedBy, "pltldr")
+    }
+
+    func testUndoWithNobodyLeftToPutBackSaysSo() async {
+        await read("Juniper\nYarrow")
+        server.markElsewhere(id("Juniper"), "accounted", method: "text")
+        server.markElsewhere(id("Yarrow"), "accounted", method: "", note: "Landed in Dallas")
+        await model.undo()
+        XCTAssertEqual(marks.count, 2)
+        XCTAssertEqual(model.result?.undone, false)
+        XCTAssertEqual(model.result?.undoNote, "Not undone: another leader has changed it since.")
+        XCTAssertEqual(stored("Juniper")?.method, "text")
+        XCTAssertEqual(stored("Yarrow")?.note, "Landed in Dallas")
+    }
+
+    /// Somebody is quicker every time: it goes on as long as there are fewer each time.
+    func testUndoGoesOnWhileEveryRefusalLeavesFewer() async {
+        await read("Juniper\nVantage\nYarrow\nHollowell\nLarkspur")
+        XCTAssertEqual(model.result?.saved.count, 5)
+        var quicker = ["Juniper", "Vantage", "Yarrow", "Hollowell"]
+        server.onArrival = { [self] in
+            guard $0.path.hasSuffix("/marks"), !quicker.isEmpty else { return }
+            server.markElsewhere(id(quicker.removeFirst()), "accounted", method: "text")
+        }
+        await model.undo()
+        XCTAssertEqual(marks.count, 6, "the marks, four refusals and the last one")
+        XCTAssertEqual(model.result?.undone, true)
+        XCTAssertEqual(model.result?.undoNote, "4 changed since by another leader were left alone.")
+        XCTAssertEqual(stored("Larkspur")?.result, "pending")
+        XCTAssertEqual(stored("Hollowell")?.method, "text")
+    }
+
+    /// A refusal that shows nobody changed would be the same again.
+    func testUndoStopsWhenARefusalRemovesNobody() async throws {
+        await read("Juniper\nYarrow")
+        let unchanged = try JSONSerialization.jsonObject(with: JSONEncoder().encode(XCTUnwrap(stored("Juniper"))))
+        server.scripted = {
+            $0.path.hasSuffix("/marks") ? DemoServer.Reply(status: 409, json: ["error": "mark_changed", "entries": [unchanged]]) : nil
+        }
+        await model.undo()
+        XCTAssertEqual(marks.count, 2, "not sent again")
+        XCTAssertEqual(model.result?.undone, false)
+        XCTAssertEqual(model.result?.undoNote, "Not everything was undone. Try again.")
+        server.scripted = nil
+        await model.undo()
+        XCTAssertEqual(model.result?.undone, true)
+        XCTAssertNil(model.result?.undoNote)
+        XCTAssertEqual(stored("Juniper")?.result, "pending")
+    }
+
+    /// Five requests, with somebody changed in each of them.
+    func testUndoGetsThroughAConflictInEveryRequest() async {
+        let everybody = found(15)
+        let small = CheckModel(session: session, checkId: check.checkId, batchSize: 3)
+        await small.reload()
+        model = QuickMarkModel(check: small)
+        await read("a long list")
+        server.scripted = nil
+        XCTAssertEqual(marks.count, 5)
+        XCTAssertEqual(model.result?.saved.count, 15)
+        let theirs = Set(stride(from: 1, to: 15, by: 3).map { everybody[$0] })
+        for p in theirs { server.markElsewhere(p, "accounted", method: "", note: "Landed in Dallas") }
+        await model.undo()
+        XCTAssertEqual(model.result?.undone, true)
+        XCTAssertEqual(model.result?.undoNote, "5 changed since by another leader were left alone.")
+        let now = (server.checks.last?.entries ?? []).filter { $0.personId >= 9000 }
+        XCTAssertEqual(Set(now.filter { $0.markedBy == "pltldr" && $0.note == "Landed in Dallas" }.map(\.personId)), theirs)
+        XCTAssertEqual(now.filter { $0.result == "pending" }.count, 10, "everybody else, whichever request they were in")
+    }
+
+    /// More people on the check, all of them found on the next list.
+    private func found(_ count: Int) -> [Int] {
+        let everybody = (0..<count).map { 9000 + $0 }
+        for p in everybody { server.people.append(Person(id: p, rank: "PVT", last: "Extra\(p)", first: "A", unitId: 1)) }
+        server.scripted = {
+            $0.path.hasSuffix("read-list") ? .model(QuickMarkReply(matched: everybody.map { QuickMarkMatch(personId: $0, written: "x") })) : nil
+        }
+        return everybody
+    }
+
+    /// A first request that was put back is not "changed by another leader".
+    func testUndoInTwoRequestsCountsOnlyWhatOthersChanged() async {
+        let small = CheckModel(session: session, checkId: check.checkId, batchSize: 2)
+        await small.reload()
+        model = QuickMarkModel(check: small)
+        await read("Juniper\nVantage\nYarrow\nHollowell")
+        server.markElsewhere(id("Hollowell"), "accounted", note: "At the gate")
+        await model.undo()
+        XCTAssertEqual(model.result?.undoNote, "1 changed since by another leader was left alone.")
+        XCTAssertEqual(["Juniper", "Vantage", "Yarrow"].map { stored($0)?.result }, ["pending", "pending", "pending"])
+        XCTAssertEqual(stored("Hollowell")?.note, "At the gate")
+    }
+
+    func testAnUndoWhoseAnswerWasLostIsNotCalledSomebodyElses() async {
+        await read("Juniper\nYarrow")
+        server.faultOn = .marks
+        server.fault = .lost
+        server.onArrival = { [server] in if $0.method == "GET" { server.fault = .offline; server.faultOn = .all } }
+        await model.undo()
+        XCTAssertEqual(model.result?.undone, false)
+        server.onArrival = nil
+        server.fault = nil
+        await model.undo()
+        XCTAssertEqual(model.result?.undone, true)
+        XCTAssertNil(model.result?.undoNote, "it had been put back all along")
+    }
+
     func testAnUndoThatFailsCanBeTriedAgain() async {
         await read("Juniper")
         server.fault = .offline
@@ -332,6 +450,62 @@ final class QuickMarkModelTests: DemoTestCase {
         XCTAssertEqual(stored("Juniper")?.result, "accounted")
         await model.undo()
         XCTAssertEqual(stored("Juniper")?.result, "pending")
+    }
+
+    /// More than one request takes. The first one's answer is lost and the check can't
+    /// be asked, so the second is never sent. What another leader marks meanwhile is theirs.
+    private func loseTheFirstOfTwoRequests() async -> (sent: Set<Int>, unsent: [Int]) {
+        let everybody = found(510)
+        await check.reload()
+        server.faultOn = .marks
+        server.fault = .lost
+        server.onArrival = { [server] in if $0.method == "GET" { server.fault = .offline; server.faultOn = .all } }
+        await read("a long list")
+        server.scripted = nil
+        server.onArrival = nil
+        server.fault = nil
+        XCTAssertEqual(marks.count, 1)
+        return (Set(everybody.prefix(CHECK_MARKS_MAX)), Array(everybody.dropFirst(CHECK_MARKS_MAX)))
+    }
+
+    func testOnlyTheRequestThatWasSentIsUnsure() async throws {
+        let (sent, unsent) = await loseTheFirstOfTwoRequests()
+        XCTAssertEqual(Set(model.result?.unsure.map(\.personId) ?? []), sent)
+        let theirs = unsent[0]
+        server.markElsewhere(theirs, "accounted", method: "")   // just what this list would have sent
+        await check.reload()
+        model.settle()
+        XCTAssertEqual(model.result?.savedIds, sent)
+        XCTAssertEqual(model.result?.already, [theirs], "another leader's, and shown as that")
+        XCTAssertEqual(model.left.map(\.personId), Array(unsent.dropFirst()))
+        XCTAssertNotNil(model.result?.problem, "the rest can still be sent")
+
+        await model.save()
+        XCTAssertNil(model.result?.problem)
+        XCTAssertEqual(marks.count, 2)
+        let second = try JSONDecoder().decode(CheckMarks.self, from: XCTUnwrap(marks.last?.raw)).marks
+        XCTAssertEqual(second.map(\.personId), Array(unsent.dropFirst()))
+        XCTAssertEqual(model.result?.saved.count, 509)
+
+        await model.undo()
+        XCTAssertEqual(model.result?.undone, true)
+        XCTAssertNil(model.result?.undoNote)
+        let now = try XCTUnwrap(server.checks.last?.entries)
+        XCTAssertEqual(now.first { $0.personId == theirs }?.markedBy, "pltldr", "their mark stands")
+        XCTAssertEqual(now.first { $0.personId == theirs }?.result, "accounted")
+        XCTAssertEqual(now.filter { $0.personId >= 9000 && $0.result == "pending" }.count, 509)
+    }
+
+    /// The same without the 20-second load in between: the retry looks first.
+    func testARetrySendsWhatWasNeverSent() async {
+        let (_, unsent) = await loseTheFirstOfTwoRequests()
+        server.markElsewhere(unsent[0], "accounted", method: "")
+        await model.save()
+        XCTAssertEqual(marks.count, 2)
+        XCTAssertNil(model.result?.problem)
+        XCTAssertEqual(model.result?.saved.count, 509)
+        XCTAssertEqual(model.result?.savedIds.contains(unsent[0]), false)
+        XCTAssertEqual(model.result?.already, [unsent[0]])
     }
 
     /// The check is loaded every 20 seconds; that settles it too.

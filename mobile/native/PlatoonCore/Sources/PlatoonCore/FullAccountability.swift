@@ -345,11 +345,17 @@ public struct CheckMark: Codable, Sendable, Hashable {
     /// The result the leader was looking at when they tapped. If another leader
     /// has changed it since, the server refuses the whole request (`mark_changed`).
     public var seenResult: String?
+    /// Only on an undo: whose mark it takes back, and from when. The result alone
+    /// does not tell this leader's mark from another's that says the same.
+    public var seenMarkedBy: String?
+    public var seenMarkedAt: String?
 
     enum CodingKeys: String, CodingKey {
         case result, method, note
         case personId = "person_id"
         case seenResult = "seen_result"
+        case seenMarkedBy = "seen_marked_by"
+        case seenMarkedAt = "seen_marked_at"
     }
 
     public init(personId: Int, result: String, method: String = "", note: String = "", seen: String? = nil) {
@@ -359,6 +365,20 @@ public struct CheckMark: Codable, Sendable, Hashable {
         let clear = result == "pending"
         self.method = clear || !CHECK_METHODS.contains(method) ? "" : method
         self.note = clear ? "" : checkNoteCut(note)
+    }
+
+    /// Back to `before`, if the server still has the very mark in `saved`.
+    public init(undoing saved: CheckEntry, to before: CheckEntry) {
+        self.init(personId: before.personId, result: before.result, method: before.method, note: before.note, seen: saved.result)
+        seenMarkedBy = saved.markedBy
+        seenMarkedAt = saved.markedAt
+    }
+
+    /// Whether `e` is no longer what the sender was looking at (`mark_changed`).
+    public func isBehind(_ e: CheckEntry) -> Bool {
+        (seenResult.map { $0 != e.result } ?? false)
+            || (seenMarkedBy.map { $0 != e.markedBy } ?? false)
+            || (seenMarkedAt.map { $0 != e.markedAt } ?? false)
     }
 }
 

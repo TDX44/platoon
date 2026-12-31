@@ -135,7 +135,7 @@ extension DemoServer {
             guard m.method.isEmpty || CHECK_METHODS.contains(m.method) else { return .error(400, "Invalid method") }
             guard m.note.unicodeScalars.count <= CHECK_NOTE_MAX_LEN else { return .error(400, "The note is longer than \(CHECK_NOTE_MAX_LEN) characters.") }
         }
-        let moved = checks[i].entries.filter { e in body.marks.contains { $0.personId == e.personId && $0.seenResult != nil && $0.seenResult != e.result } }
+        let moved = checks[i].entries.filter { e in body.marks.contains { $0.personId == e.personId && $0.isBehind(e) } }
         if !moved.isEmpty {
             return Reply(status: 409, data: (try? JSONEncoder().encode(MarkChanged(report: report(checks[i]), entries: moved))) ?? Data(),
                          type: "application/json")
@@ -178,11 +178,11 @@ extension DemoServer {
     }
 
     /// Another leader marks somebody on an open check behind the app's back.
-    func markElsewhere(_ personId: Int, _ result: String, note: String = "", on id: Int? = nil) {
+    func markElsewhere(_ personId: Int, _ result: String, method: String = "phone", note: String = "", on id: Int? = nil) {
         guard let i = checks.firstIndex(where: { $0.isOpen && (id == nil || $0.id == id) }),
               let j = checks[i].entries.firstIndex(where: { $0.personId == personId }) else { return }
         checks[i].entries[j].result = result
-        checks[i].entries[j].method = "phone"
+        checks[i].entries[j].method = method
         checks[i].entries[j].note = note
         checks[i].entries[j].markedBy = "pltldr"
         checks[i].entries[j].markedAt = stamp()

@@ -15,9 +15,10 @@ final class QuickMarkModel: Identifiable {
         /// As they were when their mark was sent, and as it left them.
         var before: [Int: CheckEntry] = [:]
         var saved: [CheckEntry] = []
-        /// Accounted for before the first save.
+        /// Accounted for, and not by this list.
         var already: [Int]?
-        /// Sent, and nobody knows whether they were saved.
+        /// Sent, and nobody knows whether they were saved. Never one that was not sent:
+        /// a mark like it on the check would be another leader's.
         var unsure: [CheckMark] = []
         /// Why somebody found on the list is not marked.
         var problem: String?
@@ -28,9 +29,7 @@ final class QuickMarkModel: Identifiable {
         var savedIds: Set<Int> { Set(saved.map(\.personId)) }
         /// What puts them back.
         var undo: [CheckMark] {
-            saved.compactMap { now in
-                before[now.personId].map { CheckMark(personId: $0.personId, result: $0.result, method: $0.method, note: $0.note, seen: now.result) }
-            }
+            saved.compactMap { now in before[now.personId].map { CheckMark(undoing: now, to: $0) } }
         }
     }
 
@@ -198,9 +197,17 @@ final class QuickMarkModel: Identifiable {
     // MARK: - Marking
 
     /// Found on the list and not marked yet, as the check stands now.
-    var left: [CheckEntry] {
-        guard let r = result else { return [] }
-        return QuickMarkSort(r.matched.filter { !r.savedIds.contains($0) }, check.entries).mark
+    var left: [CheckEntry] { rest?.mark ?? [] }
+
+    /// Whoever was found and this list has not marked, as the check stands now.
+    private var rest: QuickMarkSort? {
+        result.map { r in QuickMarkSort(r.matched.filter { !r.savedIds.contains($0) }, check.entries) }
+    }
+
+    /// Another leader may have got to some of them between two tries.
+    private func noteAlready(_ rest: QuickMarkSort) {
+        let known = result?.already ?? []
+        result?.already = known + rest.already.map(\.personId).filter { !known.contains($0) }
     }
 
     /// Marks whoever was found and still needs it. Again after a failure; a
@@ -218,22 +225,19 @@ final class QuickMarkModel: Identifiable {
             settle()
             result?.unsure = []
         }
-        guard let r = result else { return }
-        let sort = QuickMarkSort(r.matched.filter { !r.savedIds.contains($0) }, check.entries)
-        if r.already == nil { result?.already = sort.already.map(\.personId) }
+        guard let sort = rest else { return }
+        noteAlready(sort)
         guard !sort.mark.isEmpty else { result?.problem = nil; return }
         let sent = sort.marks
         for e in sort.mark { result?.before[e.personId] = e }
-        let (outcome, saved) = await check.markAll(sent)
-        keep(saved)
-        result?.unsure = []
-        switch outcome {
+        let did = await check.markAll(sent)
+        keep(did.saved)
+        result?.unsure = did.unsure
+        switch did.outcome {
         case .saved, .sessionEnded: result?.problem = nil
         case .failed(let why): result?.problem = why
-        case .changed(let why): result?.problem = "\(saved.isEmpty ? "Nobody" : "Not everyone") was marked: \(why)"
+        case .changed(let why): result?.problem = "\(did.saved.isEmpty ? "Nobody" : "Not everyone") was marked: \(why)"
         case .unknown:
-            let known = Set(saved.map(\.personId))
-            result?.unsure = sent.filter { !known.contains($0.personId) }
             result?.problem = "The connection dropped before the server answered. Try again: it looks at what was saved first."
         }
         if isClosed { tell() }
@@ -252,7 +256,9 @@ final class QuickMarkModel: Identifiable {
         keep(there)
         let ids = Set(there.map(\.personId))
         result?.unsure.removeAll { ids.contains($0.personId) }
-        if result?.unsure.isEmpty == true { result?.problem = nil }
+        guard result?.unsure.isEmpty == true, let rest else { return }
+        noteAlready(rest)
+        result?.problem = rest.mark.isEmpty ? nil : "The connection dropped before the rest were sent. Try again."
     }
 
     /// Somebody the list left open, picked by the leader.
@@ -270,10 +276,13 @@ final class QuickMarkModel: Identifiable {
         case .undone(let kept):
             result?.undone = true
             if kept > 0 { result?.undoNote = Self.keptText(kept) }
-        case .notUndone(let why): result?.undoNote = "Not undone: \(why)"
+        case .unfinished: result?.undoNote = Self.unfinishedText
+        case .failed(let why), .changed(let why), .unknown(let why): result?.undoNote = "Not undone: \(why)"
         case .sessionEnded: break
         }
     }
+
+    private static let unfinishedText = "Not everything was undone. Try again."
 
     private static func keptText(_ kept: Int) -> String {
         "\(kept) changed since by another leader \(kept == 1 ? "was" : "were") left alone."
@@ -311,7 +320,8 @@ final class QuickMarkModel: Identifiable {
             Task {
                 switch await check.putBack(r.undo, saved: r.saved) {
                 case .undone(let kept): notices.confirm("Undone." + (kept > 0 ? " " + Self.keptText(kept) : ""))
-                case .notUndone(let why): notices.report(r.saved[0].personId, "Not undone: \(why)")
+                case .unfinished: notices.report(r.saved[0].personId, Self.unfinishedText)
+                case .failed(let why), .changed(let why), .unknown(let why): notices.report(r.saved[0].personId, "Not undone: \(why)")
                 case .sessionEnded: break
                 }
             }

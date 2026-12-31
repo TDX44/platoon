@@ -231,8 +231,33 @@ final class FullAccountabilityModelTests: DemoTestCase {
         server.markElsewhere(juniper, "unreached")
         undo()
         for _ in 0..<100 where session.notices.problems.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(session.notices.problems.first?.text.hasPrefix("Not undone: pltldr") == true)
+        XCTAssertTrue(session.notices.problems.first?.text.hasSuffix("was not undone: another leader has changed it since.") == true)
         XCTAssertEqual(server.checks.last?.entries.first { $0.personId == juniper }?.result, "unreached")
+    }
+
+    /// The result is the same and this phone has not loaded it yet: only the server
+    /// can tell that the mark is not this leader's any more.
+    func testAnUndoLeavesAnotherLeadersNoteOrMethod() async throws {
+        let model = try await started()
+        for (last, method, note) in [("Juniper", "phone", "Landed in Dallas"), ("Yarrow", "text", "")] {
+            await model.mark(id(last), "accounted", method: "phone")
+            let undo = try XCTUnwrap(session.notices.toast?.undo)
+            server.markElsewhere(id(last), "accounted", method: method, note: note)
+            undo()
+            for _ in 0..<100 where session.notices.problems.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertTrue(session.notices.problems.first?.text.hasSuffix("was not undone: another leader has changed it since.") == true)
+            let now = server.checks.last?.entries.first { $0.personId == id(last) }
+            XCTAssertEqual(now?.result, "accounted")
+            XCTAssertEqual(now?.method, method)
+            XCTAssertEqual(now?.note, note)
+            XCTAssertEqual(now?.markedBy, "pltldr")
+            XCTAssertEqual(model.entry(id(last))?.markedBy, "pltldr", "and it is on the list")
+            session.notices.resolve(id(last))
+        }
+        XCTAssertEqual(requests("POST", "marks").count, 4, "refused once each, and not sent again")
+        let sent = try requests("POST", "marks").map { try JSONDecoder().decode(CheckMarks.self, from: XCTUnwrap($0.raw)).marks[0] }
+        XCTAssertEqual(sent.map(\.seenMarkedBy), [nil, "demo", nil, "demo"], "only an undo says whose mark it was")
+        XCTAssertEqual(sent.map { $0.seenMarkedAt == nil }, [true, false, true, false])
     }
 
     func testTheBulkMarkLeavesWhatChangedBehindTheQuestion() async throws {
