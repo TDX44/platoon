@@ -58,7 +58,6 @@ final class FullAccountabilityUITests: DemoUITestCase {
         let box = nameBox
         bring(box)
         box.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { box.tap() }
         box.typeText(names)
     }
 
@@ -89,8 +88,14 @@ final class FullAccountabilityUITests: DemoUITestCase {
         tap(app.buttons["quick-mark-library"])
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 20), "the simulator's own photos")
-        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.images["quick-mark-photo"].waitForExistence(timeout: 20))
+        // The picker is another process: a tap while it slides in is lost.
+        let chosen = app.images["quick-mark-photo"]
+        for _ in 0..<3 where !chosen.exists {
+            Thread.sleep(forTimeInterval: 2)
+            if photo.exists { photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            _ = chosen.waitForExistence(timeout: 10)
+        }
+        XCTAssertTrue(chosen.exists)
         tap(app.buttons["quick-mark-read"])
         expect("3 marked accounted for")
         tap(app.buttons["quick-mark-done"])

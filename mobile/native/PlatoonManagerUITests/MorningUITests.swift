@@ -58,6 +58,25 @@ final class MorningUITests: DemoUITestCase {
         XCTAssertFalse(app.buttons["Unmark present"].exists)
     }
 
+    /// Somebody on the books turns up at formation. With days left it asks first,
+    /// because saying yes ends their leave for good.
+    func testActuallyHereAsksBeforeEndingLeave() {
+        launch()
+        tap(app.buttons["home-formation"])
+        tap(app.buttons["formation-everyone"])
+        tap(app.alerts.buttons["Mark present"])
+        expect("Accountability complete")
+        let here = app.buttons["SFC Dunmore is actually here"]
+        tapInList(here)
+        let alert = app.alerts["Mark SFC Dunmore present?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(here.waitForExistence(timeout: 5), "still on leave")
+        tapInList(here)
+        tap(alert.buttons["End leave and mark present"])
+        XCTAssertTrue(here.waitForNonExistence(timeout: 10), "here now")
+    }
+
     /// A refused save says so in the form and keeps what was typed. (The field
     /// losing focus during the save used to wipe the message.)
     func testFailedSaveStaysInTheForm() {

@@ -43,6 +43,34 @@ struct QuickMarkView: View {
     // MARK: - What to read
 
     private var compose: some View {
+        ScrollViewReader { proxy in
+            form
+                // On a small phone the keyboard leaves room for a line or two: the
+                // one being written must be among them.
+                .onChange(of: typing) { _, on in
+                    guard on else { return }
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(400))   // the keyboard is up by then
+                        withAnimation { proxy.scrollTo(Self.names, anchor: .bottom) }
+                    }
+                }
+                .onChange(of: model.text.split(separator: "\n", omittingEmptySubsequences: false).count) {
+                    if typing { proxy.scrollTo(Self.names, anchor: .bottom) }
+                }
+        }
+        .navigationTitle("Mark from a photo or list")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bar }
+    }
+
+    private static let names = "names"
+
+    private var form: some View {
         Form {
             // First, because below the box it would be under the keyboard.
             Section {
@@ -53,14 +81,17 @@ struct QuickMarkView: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             Section { photo }
                 .disabled(model.isReading)
+                .opacity(model.isReading ? 0.5 : 1)
             Section {
                 TextField("SGT Smith\nSPC Lee\nJohnson, Amy", text: $model.text, axis: .vertical)
                     .lineLimit(4...10)
                     .focused($typing)
+                    .tapsAnywhere { typing = true }
                     .autocorrectionDisabled()
                     .disabled(model.isReading)
                     .accessibilityLabel("Names")
                     .accessibilityIdentifier("quick-mark-text")
+                    .id(Self.names)
             } header: {
                 Text("Or paste the names")
             } footer: {
@@ -74,14 +105,6 @@ struct QuickMarkView: View {
         .contentMargins(.top, 12, for: .scrollContent)
         .listSectionSpacing(12)
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Mark from a photo or list")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bar }
     }
 
     @ViewBuilder
@@ -151,6 +174,8 @@ struct QuickMarkView: View {
                 }
             }
         }
+        // Any larger and the bar covers the form on a small phone.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
 

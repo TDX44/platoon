@@ -404,7 +404,7 @@ final class QuickMarkModelTests: DemoTestCase {
         let one = photo()
         await model.pick { one }?.value
         let cases: [(DemoServer.Fault, String?)] = [
-            (.busy, "Sign-in is unavailable right now. Try again in a moment."), (.offline, nil), (.lost, nil), (.badGateway, nil),
+            (.busy, "Could not reach Claude. Try again, or mark them by hand."), (.offline, nil), (.lost, nil), (.badGateway, nil),
             (.error500, "Something went wrong on the server."),
         ]
         for (n, (fault, says)) in cases.enumerated() {

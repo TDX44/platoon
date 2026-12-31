@@ -62,6 +62,7 @@ struct QuickAddView: View {
                               text: $model.text, axis: .vertical)
                         .lineLimit(3...10)
                         .focused($typing)
+                        .tapsAnywhere { typing = true }
                         .disabled(model.isReading)
                         .accessibilityLabel("What's happening?")
                         .accessibilityIdentifier("quick-text")

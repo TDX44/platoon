@@ -152,6 +152,8 @@ final class DemoServer: Transport {
         case .conflict: answer = .error(409, "That absence is already booked.")
         case .locked: answer = Reply(status: 402, json: ["error": "subscription_required", "billing": ["state": "LOCKED"]])
         case .rateLimited: answer = Reply(status: 429, json: ["error": "Slow down."], headers: ["Retry-After": "30"])
+        case .busy where req.path.hasSuffix("/read-list"):
+            answer = .error(503, "Could not reach Claude. Try again, or mark them by hand.")
         case .busy: answer = .error(503, "Sign-in is unavailable right now. Try again in a moment.")
         case .inactive:
             answer = Reply(status: 403, json: ["error": "Your account has been deactivated. Ask an organization owner to reactivate it.",
