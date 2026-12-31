@@ -214,6 +214,28 @@ def check_flow():
         {'person_id': plt_leave, 'result': 'help', 'seen_result': 'nope'}]}).status_code == 400
     assert c.post(f'/api/checks/{cid}/marks', json={'marks': [
         {'person_id': plt_leave, 'result': 'help', 'note': 'flat tire', 'seen_result': 'help'}]}).status_code == 200
+    # An Undo names the exact mark it takes back. Another leader's newer mark
+    # with the same result (a better note) is not that mark, so it stays.
+    mine = {e['person_id']: e for e in c.get(f'/api/checks/{cid}').get_json()['entries']}
+    undo = [{'person_id': p, 'result': 'pending', 'seen_result': mine[p]['result'],
+             'seen_marked_by': mine[p]['marked_by'], 'seen_marked_at': mine[p]['marked_at']}
+            for p in (plt_leave, sq_noform)]
+    assert client_as(OWNER).post(f'/api/checks/{cid}/marks', json={'marks': [
+        {'person_id': plt_leave, 'result': 'help', 'note': 'tow truck coming'}]}).status_code == 200
+    r = c.post(f'/api/checks/{cid}/marks', json={'marks': undo})
+    got = r.get_json()
+    assert r.status_code == 409 and got['error'] == 'mark_changed', got
+    assert [(e['person_id'], e['note']) for e in got['entries']] == [(plt_leave, 'tow truck coming')], got
+    body = {e['person_id']: e for e in c.get(f'/api/checks/{cid}').get_json()['entries']}
+    assert body[plt_leave]['note'] == 'tow truck coming' and body[sq_noform]['result'] == 'unreached'
+    # The same marker a second later is a newer mark too; the exact one goes back.
+    now = body[plt_leave]
+    exact = {'person_id': plt_leave, 'result': 'help', 'note': 'flat tire', 'seen_result': 'help',
+             'seen_marked_by': now['marked_by'], 'seen_marked_at': now['marked_at']}
+    assert c.post(f'/api/checks/{cid}/marks', json={'marks': [
+        dict(exact, seen_marked_at='2026-01-01 00:00:00')]}).status_code == 409
+    assert c.post(f'/api/checks/{cid}/marks', json={'marks': [dict(exact, seen_marked_at=5)]}).status_code == 400
+    assert c.post(f'/api/checks/{cid}/marks', json={'marks': [exact]}).status_code == 200
     # Clearing takes the method, note and marker away.
     r = c.post(f'/api/checks/{cid}/marks', json={'marks': [{'person_id': sq_noform, 'result': 'pending', 'note': 'x'}]})
     e = r.get_json()['entries'][0]

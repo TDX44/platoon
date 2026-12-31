@@ -8304,8 +8304,9 @@ function fullAccEntry(pid) {
 // Merge the server's answer (the summary and the changed entries) and redraw.
 // The report comes with it, so Copy report never hands over the text from before
 // this mark. done: what to say once it is saved, with an Undo that puts every
-// mark back as it was.
-async function fullAccSendMarks(marks, done = '') {
+// mark back as it was. onChanged: a caller that settles a 409 mark_changed itself
+// (the list is up to date by then); nobody is told anything.
+async function fullAccSendMarks(marks, done = '', onChanged = null) {
   if (!fullAcc.check || !marks.length) return false;
   const id = fullAcc.check.check.id;
   // What this leader was looking at, so a tap on a list a few seconds old
@@ -8330,12 +8331,13 @@ async function fullAccSendMarks(marks, done = '') {
         const now = new Map((res.entries || []).map(e => [Number(e.person_id), e]));
         fullAcc.check.entries = fullAcc.check.entries.map(e => now.get(Number(e.person_id)) || e);
         fullAcc.check.report = res.report;
+        ok = false;
+        if (onChanged) { onChanged(); break; }
         const [e] = now.values();
         const open = fullAcc.markPid != null && now.get(fullAcc.markPid);
         if (open) fullAccDrawMark(open);
         showToast(e ? `Not saved: ${e.marked_by || 'another leader'} just changed ${fullAccWho(e)} to ${FULLACC_RESULTS[e.result] || ''}${now.size > 1 ? `, and ${now.size - 1} more` : ''}. The list is up to date now; mark again if you still want to.`
           : 'Not saved: another leader just changed this. Try again.');
-        ok = false;
         break;
       }
       if (res && res.status === 409) {
@@ -8367,16 +8369,30 @@ async function fullAccSendMarks(marks, done = '') {
 }
 
 // Only marks still as this leader left them: another leader's later one stands.
-// True when something was put back.
+// This list may be seconds old, so the server is told whose mark each one takes
+// back (seen_marked_by / seen_marked_at) and refuses if it is no longer that
+// one; the rest are then sent again. True when something was put back.
 async function fullAccUndo(id, before, saved) {
   if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return false;
-  const back = before.filter(m => {
-    const now = fullAccEntry(m.person_id), mine = saved.get(m.person_id);
-    return now && mine && now.result === mine.result && now.marked_at === mine.marked_at && now.marked_by === mine.marked_by;
-  });
-  const kept = before.length - back.length;
-  if (!back.length) { showToast('Not undone: another leader has changed it since.', 'info'); return false; }
-  if (!await fullAccSendMarks(back)) return false;
+  const undone = new Set();
+  for (let tries = 0; tries < 3; tries++) {
+    const back = before.filter(m => {
+      const now = fullAccEntry(m.person_id), mine = saved.get(m.person_id);
+      return !undone.has(m.person_id) && now && mine && now.result === mine.result && now.marked_at === mine.marked_at && now.marked_by === mine.marked_by;
+    }).map(m => ({ ...m, seen_marked_by: saved.get(m.person_id).marked_by, seen_marked_at: saved.get(m.person_id).marked_at }));
+    if (!back.length) break;
+    let changed = false;
+    const ok = await fullAccSendMarks(back, '', () => { changed = true; });
+    if (!ok && !changed) return false;   // it has said why
+    // Of a refused send, an earlier batch may have gone back already.
+    back.forEach(m => {
+      const now = fullAccEntry(m.person_id);
+      if (ok || (now && now.result === m.result && (now.method || '') === m.method && (now.note || '') === m.note)) undone.add(m.person_id);
+    });
+    if (ok) break;
+  }
+  const kept = before.length - undone.size;
+  if (!undone.size) { showToast('Not undone: another leader has changed it since.', 'info'); return false; }
   showToast(`Undone.${kept ? ` ${kept} changed since by another leader ${kept === 1 ? 'was' : 'were'} left alone.` : ''}`, 'info');
   return true;
 }

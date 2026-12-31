@@ -5143,6 +5143,8 @@ def mark_check(check_id):
             return jsonify({'error': err}), 400
         if m.get('seen_result') is not None and m['seen_result'] not in full_accountability.RESULTS:
             return jsonify({'error': 'Unknown seen_result.'}), 400
+        if any(not isinstance(m.get(k) or '', str) for k in ('seen_marked_by', 'seen_marked_at')):
+            return jsonify({'error': 'seen_marked_by and seen_marked_at must be text.'}), 400
         clean.append(parsed)
     conn = get_db()
     # FOR SHARE: marks wait for a close in flight, and a close waits for them.
@@ -5175,9 +5177,11 @@ def mark_check(check_id):
         return jsonify({'error': 'Forbidden'}), 403
     # A sender says which result it was looking at (the way a present mark
     # carries seen_status): a tap on a list seconds old must not replace
-    # another leader's "needs help" unseen. Optional; nothing is written.
-    changed = {m['person_id'] for m in marks
-               if m.get('seen_result') is not None and m['seen_result'] != found[m['person_id']]['result']}
+    # another leader's "needs help" unseen. An Undo also says whose mark it
+    # takes back, and when it was made: the same result with a newer note is
+    # another leader's mark. All optional; nothing is written.
+    changed = {m['person_id'] for m in marks for k in ('result', 'marked_by', 'marked_at')
+               if m.get('seen_' + k) is not None and m['seen_' + k] != found[m['person_id']][k]}
     if changed:
         payload = _check_payload(conn, check)
         return jsonify({'error': 'mark_changed', 'message': 'Another leader has changed this since.',
