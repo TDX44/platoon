@@ -3,6 +3,8 @@
 Phases 1 to 3 of [`../NATIVE_PLAN.md`](../NATIVE_PLAN.md), all built, and full
 accountability. On TestFlight, Phase 2 is build 10 and Phase 3 build 11 (both
 2026-12-22). Build 12 is full accountability and a usability pass over every screen.
+Build 13 adds marking a check from a photo or a list, and a check for one unit inside
+a wider one.
 
 - **Home**: today's count for the top unit and the unit tree under it. A leader
   of a single unit starts on the roster instead.
@@ -19,9 +21,13 @@ accountability. On TestFlight, Phase 2 is build 10 and Phase 3 build 11 (both
 - **Full accountability**: the 100% check. Everybody in the unit, the away included,
   is personally reached and marked: accounted for (and how), needs help or not
   reached, with a note. Leaders work the same check at once; closing it makes the
-  report. It never changes the daily roster. From Home, the unit menu, and a banner
+  report. It never changes the daily roster. A platoon or squad can run its own inside
+  the company's, and new marks count on both. From Home, the unit menu, and a banner
   on the roster while one is open. Spec:
   [`2026-12-27-full-accountability-design.md`](../../docs/superpowers/specs/2026-12-27-full-accountability-design.md).
+- **Mark from a photo or list**: on an open check. A pasted list, a photo taken or
+  one from the library; whoever it clearly names is marked accounted for, with Undo,
+  and the rest is settled one by one. Only for accounts the server offers it to.
 
 Phase 3. The first four are in the unit menu (the circled dots, on Home and on the
 roster), beside the report history:
@@ -55,7 +61,7 @@ for installed copies of that is in [`../README.md`](../README.md).
 | `PlatoonManager/` | The app's Swift sources and its `Assets.xcassets` (app icon from `scripts/make-icons.py`, brand blue as `AccentColor`) |
 | `PlatoonManager/Formation/` | Formation mode: the queue and its saves (`FormationModel`), the card, the finish screen |
 | `PlatoonManager/Reports/` | Making a report, saving it once, the history |
-| `PlatoonManager/FullAccountability/` | The list of checks (`ChecksModel`), one check (`CheckModel`), the mark sheet |
+| `PlatoonManager/FullAccountability/` | The list of checks (`ChecksModel`), one check (`CheckModel`), the mark sheet, marking from a photo or list (`QuickMark*`) |
 | `PlatoonManager/Unit/` | The unit menu, directory, availability, duty roster |
 | `PlatoonManager/Profile/` | The profile on the soldier's page and its form |
 | `PlatoonManager/QuickAdd/` | Quick add: the text, then one absence after another in `StatusSheet` |
@@ -80,7 +86,8 @@ connection drops after it left, the app does not know whether it was saved: it
 loads the roster again and says what the server has, and never sends it again by
 itself (`APIError.outcomeUnknown`). Marking someone present on the roster asks first
 when it would end leave, a pass, TDY or another absence with days left; late,
-excused, FTR and formation mode don't ask, as on the website. Booking another absence
+excused, FTR and formation mode's card don't ask, as on the website. "Actually here"
+on formation's finish screen follows the roster's rule and asks. Booking another absence
 over a running one always asks. Whatever ends an absence names the one the leader was
 shown, and the server refuses if it is another by then.
 
@@ -92,7 +99,25 @@ spot within 0.4 s) and formation through `FormationModel.acceptsTap()`.
 another leader has changed that soldier since, the server writes nothing (409
 `mark_changed`): the list takes over their mark, the leader is told who changed what,
 and nothing is sent again by itself. The other 409, `check_closed`, loads the check
-again. An open check is loaded every 20 seconds. The report is always the server's text.
+again. An undo also says whose mark it takes back and from when (`seen_marked_by`,
+`seen_marked_at`), because another leader's note or method leaves the result the same;
+refused, it leaves those people alone and goes again for the rest, as long as each try
+leaves fewer.
+An open check is loaded every 20 seconds. The report is always the server's text.
+
+**Several checks** can cover one soldier, but a unit has one open at a time. The banner,
+the card on Home and the way straight in use the unit's own, else the nearest one above;
+one below is only listed, beside Start. The server copies a mark to the other checks,
+and the app sends nothing extra. After an answer to Start that never came, only a check
+of this very unit counts as started.
+
+**Mark from a photo or list** follows `quick_mark.py` and the website's `runQuickMark`.
+Reading writes nothing; the marks then go out together through the check's ordinary
+marks, with `seen_result`. When an answer is lost, only the request that was sent is
+in doubt; people in a later one stay unmarked until the leader tries again. Nobody on "Needs help" is changed. A failure keeps the text
+and the photo. The photo is scaled down and encoded again, which leaves its location and
+other metadata behind, and only the one on screen is sent. It is never written to disk.
+The picker needs no permission; the camera asks the first time.
 
 **Formation** starts only from a roster it has just loaded, and answers go through
 the same store. An answer that fails, is refused or has an unknown outcome puts its
@@ -118,8 +143,9 @@ address or weapons text from before those fields had parts is shown and kept unt
 it is discarded (or, for weapons, replaced). Rank and name go to another route, first;
 if the profile then fails, the form says which half was saved.
 
-**Quick add** costs the operator money per request, so `APIClient.once` sends one
-request per tap and never repeats it, not even for a stale token.
+**Quick add** and reading a photo or list cost the operator money per request, so
+`APIClient.once` sends one request per tap and never repeats it, not even for a stale
+token.
 
 **Personal data** (phones, addresses, dates of birth, DOD IDs, notes, quick-add text)
 is held in memory only. The app's `URLSession` has no cache on disk, because the
@@ -192,16 +218,18 @@ xcrun simctl launch booted com.platoonmanager.app -demo
 | `-demo` | A company with platoons and squads |
 | `-demo-roster company\|single\|empty` | Or one squad, or a unit with nobody in it |
 | `-demo-fail offline\|500\|502\|lost\|409\|402\|429\|503\|inactive` | Make requests fail. `lost`: saved, but the answer never arrives. `409` on a full accountability mark: another leader marked them first |
-| `-demo-fail-on writes\|reads\|all\|patchy\|reports\|quick` | Which requests fail (default `writes`). `patchy`: every third write. `reports`: only saving a report. `quick`: only quick add |
-| `-demo-no-quick` | An account that is not offered quick add |
+| `-demo-fail-on writes\|reads\|all\|patchy\|reports\|quick\|marks` | Which requests fail (default `writes`). `patchy`: every third write. `reports`: only saving a report. `quick`: only quick add and reading a photo or list. `marks`: only a check's marks |
+| `-demo-no-quick` | An account that is not offered quick add or marking from a photo or list |
 | `-demo-no-email` | An account without an email address |
 | `-demo-slow` | Every answer takes a second and a half |
 | `-demo-check` | A full accountability check under way on the company, part marked |
+| `-demo-squad-check` | One on 1st Squad only: the company sees it listed, beside Start |
 
 The failures can also be switched on and off from the account menu while it
 runs. `Demo/DemoServer*.swift` copies the behaviour of the `server.py` routes the app
 uses; when one of those changes, change it there too. Its quick add is a few rules, not
-an AI: it knows the demo's last names, "leave", "TDY" and the like.
+an AI: it knows the demo's last names, "leave", "TDY" and the like. Any photo reads as the same
+sign-in sheet.
 
 To check that a build to ship has none of it (prints 0):
 
@@ -227,7 +255,7 @@ in demo mode by itself when it hosts unit tests. CI runs none of these.
 1. Bump `CURRENT_PROJECT_VERSION` in `project.yml`. It must be **higher than
    every build already uploaded** for `com.platoonmanager.app`, whichever
    project made it: the Capacitor app reached **8**, native **9** was Phase 1 and
-   **10** Phase 2, **11** is Phase 3. **12** is the number in `project.yml` now.
+   **10** Phase 2, **11** Phase 3 and **12** full accountability. **13** is the number in `project.yml` now.
    Run `xcodegen` again.
 2. Run destination **Any iOS Device (arm64)** → **Product → Archive**.
 3. Organizer → **Distribute App → App Store Connect → Upload**, defaults.

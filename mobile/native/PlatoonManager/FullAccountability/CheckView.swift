@@ -11,6 +11,10 @@ struct CheckView: View {
     @State private var model: CheckModel
     let unitId: Int
     let open: (Route) -> Void
+    /// The unit's list and what to do with one started from here, when this is
+    /// the way in to full accountability and not a check picked from a list.
+    var checks: ChecksModel?
+    var started: ((Int) -> Void)?
     /// Closed here, by this leader. Nil: stay and show the report.
     var closed: ((Int) -> Void)?
     /// Deleted here. Nil: go back.
@@ -25,12 +29,17 @@ struct CheckView: View {
     /// Those the bulk mark is asking about.
     @State private var askedFormation: [Int]?
     @State private var showsReport = false
+    @State private var quickMark: QuickMarkModel?
+    @State private var asksToStart = false
 
     init(session: SessionModel, checkId: Int, unitId: Int, open: @escaping (Route) -> Void,
+         checks: ChecksModel? = nil, started: ((Int) -> Void)? = nil,
          closed: ((Int) -> Void)? = nil, deleted: (() -> Void)? = nil) {
         _model = State(initialValue: CheckModel(session: session, checkId: checkId))
         self.unitId = unitId
         self.open = open
+        self.checks = checks
+        self.started = started
         self.closed = closed
         self.deleted = deleted
     }
@@ -65,6 +74,10 @@ struct CheckView: View {
                     await model.mark(entry.personId, result, method: method, note: note, seen: seen, telling: false)
                 }
             }
+            .sheet(item: Binding(get: { quickMark }, set: { if $0 == nil { quickMark?.close() }; quickMark = $0 })) { QuickMarkView(model: $0) }
+            .modifier(OwnCheckStarter(asks: $asksToStart, checks: checks, unitName: unitName, started: { started?($0) }) { problem = $0.map {
+                Problem(title: "No check was started", message: $0)
+            } })
             .sheet(isPresented: $showsReport) { CheckReportSheet(check: model.check, report: model.detail.value?.report ?? "") }
             .alert(closeQuestion, isPresented: $confirmsClose) {
                 Button("Close & report") { close() }
@@ -145,12 +158,20 @@ struct CheckView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                         .accessibilityIdentifier("check-partial")
                 }
+                alsoOpen(d)
+                if session.offersQuickAdd, !d.check.counts.isComplete {
+                    Button { quickMark = QuickMarkModel(check: model) } label: {
+                        Label("Mark from a photo or list", systemImage: "text.viewfinder").frame(minHeight: 28)
+                    }
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("check-quick-mark")
+                }
                 if !formation.isEmpty {
-                    Button("Mark accounted: \(formation.count) present today") { askedFormation = formation }
-                        .buttonStyle(SecondaryButtonStyle())
-                        .disabled(model.busy)
-                        .accessibilityIdentifier("check-formation")
-                        .padding(.vertical, 4)
+                    Button { askedFormation = formation } label: {
+                        Label("Mark accounted: \(formation.count) present today", systemImage: "checkmark.circle").frame(minHeight: 28)
+                    }
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("check-formation")
                 }
                 // With somebody left it waits below them: closing can't be undone.
                 if d.check.canClose, d.check.counts.isComplete {
@@ -196,6 +217,33 @@ struct CheckView: View {
         .animation(reduceMotion ? nil : .default, value: shown)
         .searchable(text: $search, prompt: "Name, unit or note")
         .autocorrectionDisabled()
+    }
+
+    private var unitName: String { session.unitTree.unitById(unitId)?.name ?? "this unit" }
+
+    /// The other checks a mark here counts on, and the unit's own one: the way to
+    /// it, or to start it when this is one from above.
+    @ViewBuilder
+    private func alsoOpen(_ d: CheckDetail) -> some View {
+        let own = d.check.unitId == unitId ? nil : d.alsoOpen.first { $0.unitId == unitId }
+        if let text = checkAlsoOpenText(d.alsoOpen) {
+            Label(text, systemImage: "link")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("check-also-open")
+        }
+        if let own {
+            NavigationLink(value: Route.check(id: own.id, unitId: unitId)) {
+                Label("Open the \(unitName) check", systemImage: "checklist").foregroundStyle(Color.accentColor).frame(minHeight: 28)
+            }
+            .accessibilityIdentifier("check-own")
+        } else if let checks, checks.own == nil, checks.current?.id == d.check.id, d.check.unitId != unitId {
+            Button { asksToStart = true } label: {
+                Label(checks.starting ? "Starting…" : "Start a separate check for \(unitName)", systemImage: "plus.circle").frame(minHeight: 28)
+            }
+            .disabled(checks.starting)
+            .accessibilityIdentifier("check-start-own")
+        }
     }
 
     private var closeButton: some View {
@@ -312,6 +360,23 @@ struct CheckView: View {
             case .failed(let message), .changed(let message): problem = Problem(title: "The check was not deleted", message: message)
             case .unknown(let message): problem = Problem(title: "Not sure whether the check is deleted", message: message)
             }
+        }
+    }
+}
+
+/// Starting the unit's own check from one above it. Only with the unit's list.
+private struct OwnCheckStarter: ViewModifier {
+    @Binding var asks: Bool
+    let checks: ChecksModel?
+    let unitName: String
+    let started: (Int) -> Void
+    let problem: (String?) -> Void
+
+    func body(content: Content) -> some View {
+        if let checks {
+            content.startsCheck($asks, model: checks, unitName: unitName, started: started, problem: problem)
+        } else {
+            content
         }
     }
 }

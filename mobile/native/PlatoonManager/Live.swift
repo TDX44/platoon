@@ -103,6 +103,12 @@ extension View {
             .onChange(of: session.wakes) { Task { await reload() } }
             .onChange(of: session.savesSettled) { Task { if isBehind() { await reload() } } }
     }
+
+    /// For a text field several lines tall: on iOS 17 only a tap on its first
+    /// line opens the keyboard, and the empty lines below look dead.
+    func tapsAnywhere(_ focus: @escaping () -> Void) -> some View {
+        contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded(focus))
+    }
 }
 
 /// What a screen shows while it has nothing: loading, or why not and Try again.

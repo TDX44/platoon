@@ -65,8 +65,43 @@ final class FullAccountabilityTests: XCTestCase {
         XCTAssertEqual(e.unitId, 0)
         XCTAssertFalse(e.presentToday)
         let list = try decode(CheckList.self, #"{"open": []}"#)
-        XCTAssertNil(list.current)
+        XCTAssertNil(list.current(for: 1, in: UnitTree([])))
         XCTAssertEqual(list.history, [])
+    }
+
+    // Company 1, platoon 2, squads 3 and 4. This phone may know only its own part.
+    private func unit(_ id: Int, _ parent: Int?) -> OrgUnit { OrgUnit(id: id, parentId: parent, name: "U\(id)", slug: "u\(id)") }
+
+    func testTheCurrentCheckIsTheOwnOneElseTheNearestAboveNeverOneBelow() throws {
+        func list(_ checks: [(Int, Int, String?)]) -> CheckList {
+            CheckList(open: checks.map { CheckSummary(id: $0.0, unitId: $0.1, scope: $0.2) })
+        }
+        let tree = UnitTree([unit(1, nil), unit(2, 1), unit(3, 2), unit(4, 2)])
+        XCTAssertEqual(list([(11, 2, "own"), (12, 1, "above"), (13, 3, "below")]).current(for: 2, in: tree)?.id, 11)
+        XCTAssertEqual(list([(12, 2, "above"), (14, 1, "above")]).current(for: 3, in: tree)?.id, 12, "the nearest is listed first")
+        XCTAssertEqual(list([(13, 3, "below"), (12, 1, "above")]).current(for: 2, in: tree)?.id, 12, "whatever the order")
+        XCTAssertNil(list([(13, 3, "below"), (15, 4, "below")]).current(for: 2, in: tree))
+
+        // The server as it was, without `scope`.
+        XCTAssertEqual(list([(11, 2, nil)]).current(for: 2, in: tree)?.id, 11)
+        XCTAssertNil(list([(13, 3, nil)]).current(for: 2, in: tree), "below")
+        XCTAssertEqual(list([(12, 1, nil)]).current(for: 2, in: tree)?.id, 12)
+        // A squad leader's phone does not know the company at all.
+        XCTAssertEqual(list([(12, 1, nil)]).current(for: 3, in: UnitTree([unit(3, 2)]))?.id, 12)
+        XCTAssertEqual(list([(12, 1, "sideways")]).current(for: 3, in: UnitTree([unit(3, 2)]))?.id, 12, "an unknown word is no word")
+    }
+
+    func testAlsoOpenIsOptional() throws {
+        let old = try decode(CheckDetail.self, #"{"check": \#(summaryJSON), "entries": []}"#)
+        XCTAssertEqual(old.alsoOpen, [])
+        XCTAssertNil(old.check.scope)
+        XCTAssertNil(checkAlsoOpenText(old.alsoOpen))
+        let new = try decode(CheckDetail.self, #"{"check": \#(summaryJSON), "entries": [], "also_open": [{"id": 9, "unit_id": 1, "unit_name": "A Co", "title": ""}]}"#)
+        XCTAssertEqual(new.alsoOpen, [CheckLink(id: 9, unitId: 1, unitName: "A Co")])
+        XCTAssertEqual(checkAlsoOpenText(new.alsoOpen), "Also open: A Co. New marks count on both.")
+        let two = new.alsoOpen + [CheckLink(id: 10, unitId: 4, unitName: "2nd Squad", title: "Fire alarm")]
+        XCTAssertEqual(checkAlsoOpenText(two), "Also open: A Co, 2nd Squad (Fire alarm). New marks count on all of them.")
+        XCTAssertEqual(checkAlsoOpenText([CheckLink(id: 1, unitId: 0)]), "Also open: another unit. New marks count on both.")
     }
 
     func testAMarkIsWhatTheServerTakes() throws {
@@ -172,6 +207,39 @@ final class FullAccountabilityTests: XCTestCase {
         // A server without the report in its answer.
         let old = try JSONDecoder().decode(CheckMarksReply.self, from: Data(#"{"check": {"id": 1}, "entries": []}"#.utf8))
         XCTAssertNil(old.report)
+    }
+
+    /// An undo names the very mark it takes back; an ordinary mark says nothing of it.
+    func testAnUndoSaysWhoseMarkItTakesBack() throws {
+        func sent(_ m: CheckMark) throws -> [String: Any] {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(m)) as? [String: Any])
+        }
+        let ordinary = try sent(CheckMark(personId: 7, result: "accounted", seen: "pending"))
+        XCTAssertNil(ordinary["seen_marked_by"])
+        XCTAssertNil(ordinary["seen_marked_at"])
+
+        let before = CheckEntry(personId: 7, unitId: 1, result: "unreached", method: "phone", note: "Called twice", markedBy: "pltldr", markedAt: "2026-12-31 08:00:00")
+        let saved = CheckEntry(personId: 7, unitId: 1, result: "accounted", markedBy: "me", markedAt: "2026-12-31 08:10:00")
+        let undo = CheckMark(undoing: saved, to: before)
+        let body = try sent(undo)
+        XCTAssertEqual(body["result"] as? String, "unreached")
+        XCTAssertEqual(body["method"] as? String, "phone")
+        XCTAssertEqual(body["note"] as? String, "Called twice")
+        XCTAssertEqual(body["seen_result"] as? String, "accounted")
+        XCTAssertEqual(body["seen_marked_by"] as? String, "me")
+        XCTAssertEqual(body["seen_marked_at"] as? String, "2026-12-31 08:10:00")
+
+        XCTAssertFalse(undo.isBehind(saved))
+        var now = saved
+        now.markedAt = "2026-12-31 08:11:00"
+        XCTAssertTrue(undo.isBehind(now), "marked again, the same result")
+        now = saved
+        now.markedBy = "pltldr"
+        XCTAssertTrue(undo.isBehind(now))
+        XCTAssertFalse(CheckMark(personId: 7, result: "help", seen: "accounted").isBehind(now), "an ordinary mark compares the result only")
+        // A cleared mark has nobody on it, and that is compared too.
+        let cleared = CheckEntry(personId: 7, unitId: 1)
+        XCTAssertEqual(try sent(CheckMark(undoing: cleared, to: before))["seen_marked_by"] as? String, "")
     }
 
     /// A lost answer about a note says "saved" only when the note is there.

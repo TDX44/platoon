@@ -29,7 +29,9 @@ class DemoUITestCase: XCTestCase {
     }
 
     func bring(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 10), "\(element) is not on screen", file: file, line: line)
+        // A row below the fold of a small phone does not exist until it is near.
+        for _ in 0..<6 where !element.waitForExistence(timeout: 5) { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(element.exists, "\(element) is not on screen", file: file, line: line)
         for _ in 0..<12 {
             let y = element.frame.midY, screen = app.frame.height
             if y > 130, y < screen - 130 { break }

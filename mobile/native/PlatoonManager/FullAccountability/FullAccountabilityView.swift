@@ -1,12 +1,16 @@
 import PlatoonCore
 import SwiftUI
 
-/// Full accountability for a unit: the open check that covers it, or the way to
-/// start one and the checks closed before.
+/// Full accountability for a unit: the open check it works on (its own, or the
+/// nearest above), or the way to start one, those open on a part of it and the
+/// checks closed before.
 struct FullAccountabilityView: View {
     @Environment(SessionModel.self) private var session
     @Environment(\.scenePhase) private var scenePhase
     @State private var model: ChecksModel
+    /// The check on screen. It stays there while it is open: another leader
+    /// starting one for this unit must not take a half-typed note away.
+    @State private var viewing: Int?
     let open: (Route) -> Void
 
     init(session: SessionModel, unitId: Int, open: @escaping (Route) -> Void) {
@@ -17,8 +21,9 @@ struct FullAccountabilityView: View {
     var body: some View {
         Group {
             if let list = model.list.value {
-                if list.open.count == 1, let current = list.current {
+                if let current = list.open.first(where: { $0.id == viewing }) ?? model.current {
                     CheckView(session: session, checkId: current.id, unitId: model.unitId, open: open,
+                              checks: model, started: { viewing = $0 },
                               closed: { id in
                                   // The report on top; behind it, the way to start the next one.
                                   open(.check(id: id, unitId: model.unitId))
@@ -26,6 +31,7 @@ struct FullAccountabilityView: View {
                               },
                               deleted: { Task { await model.reload() } })
                         .id(current.id)
+                        .onAppear { viewing = current.id }
                 } else {
                     NoOpenCheckView(model: model, open: open)
                 }
@@ -50,14 +56,13 @@ struct FullAccountabilityView: View {
     }
 }
 
-/// Nothing open: what a check is, Start, and the ones before. With more than
-/// one open below this unit, those instead.
+/// Nothing open on the unit or above it: what a check is, Start, those open on a
+/// part of the unit, and the ones before.
 private struct NoOpenCheckView: View {
     @Environment(SessionModel.self) private var session
     let model: ChecksModel
     let open: (Route) -> Void
-    @State private var asksTitle = false
-    @State private var title = ""
+    @State private var asksToStart = false
     @State private var problem: String?
 
     var body: some View {
@@ -66,62 +71,89 @@ private struct NoOpenCheckView: View {
             if let error = model.list.error {
                 StaleSection(message: error, since: model.list.loadedAt) { await model.reload() }
             }
-            if list.open.isEmpty {
+            if !model.below.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Account for everyone").font(.title2.bold())
-                        Text("A full accountability check covers every soldier in \(unitName), wherever they are: on leave, on TDY or at home. Each leader reaches their own people and marks them. It never changes today's roster.")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.vertical, 4)
-                    if let problem {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
-                    }
-                    Button(model.starting ? "Starting…" : "Start full accountability") { title = ""; asksTitle = true }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(model.starting)
-                        .accessibilityIdentifier("check-start")
-                        .padding(.vertical, 4)
-                }
-            } else {
-                Section {
-                    ForEach(list.open) { check in
+                    ForEach(model.below) { check in
                         NavigationLink(value: Route.check(id: check.id, unitId: model.unitId)) { CheckSummaryRow(check: check) }
+                            .accessibilityIdentifier("check-open-\(check.id)")
                     }
                 } header: {
                     Text("In progress")
                 } footer: {
-                    Text("A new check can't start here while these are open: one check at a time covers each soldier.")
+                    Text(model.below.count == 1 ? "It covers only a part of \(unitName)." : "Each covers only a part of \(unitName).")
                 }
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(model.below.isEmpty ? "Account for everyone" : "Start one for \(unitName)").font(.title2.bold())
+                    Text(model.below.isEmpty ? "A full accountability check covers every soldier in \(unitName), wherever they are: on leave, on TDY or at home. Each leader reaches their own people and marks them. It never changes today's roster."
+                         : "\(unitName) gets its own count and report. Everyone starts as pending, and new marks also count on the \(model.below.count > 1 ? "checks" : "check") already in progress.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 4)
+                if let problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
+                }
+                Button(model.starting ? "Starting…" : "Start full accountability") { asksToStart = true }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(model.starting)
+                    .accessibilityIdentifier("check-start")
+                    .padding(.vertical, 4)
             }
             CheckHistorySection(history: list.history, unitId: model.unitId)
         }
         .listStyle(.insetGrouped)
         .noticeBar(session.notices)
         .refreshable { await model.reload() }
-        .alert("Start full accountability", isPresented: $asksTitle) {
-            TextField("Title (optional)", text: $title)
-                .accessibilityIdentifier("check-title")
-            Button("Start") { start() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("For example \u{201C}Holiday block leave\u{201D} or \u{201C}Severe weather\u{201D}.")
-        }
+        .startsCheck($asksToStart, model: model, unitName: unitName, started: { _ in }, problem: { problem = $0 })
     }
 
     private var unitName: String { session.unitTree.unitById(model.unitId)?.name ?? "this unit" }
+}
+
+extension View {
+    /// Asks for a title and starts a check on the model's unit. `problem` is told
+    /// nil when it begins, and why when none was started.
+    func startsCheck(_ asks: Binding<Bool>, model: ChecksModel, unitName: String, started: @escaping (Int) -> Void,
+                     problem: @escaping (String?) -> Void) -> some View {
+        modifier(StartsCheck(asks: asks, model: model, unitName: unitName, started: started, problem: problem))
+    }
+}
+
+private struct StartsCheck: ViewModifier {
+    @Binding var asks: Bool
+    let model: ChecksModel
+    let unitName: String
+    let started: (Int) -> Void
+    let problem: (String?) -> Void
+    @State private var title = ""
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: asks) { _, on in if on { title = "" } }
+            .alert("Start full accountability", isPresented: $asks) {
+                TextField("Title (optional)", text: $title)
+                    .accessibilityIdentifier("check-title")
+                Button("Start", action: start)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("It begins with everyone in \(unitName) pending. A title says what it is for, such as \u{201C}Holiday block leave\u{201D} or \u{201C}Severe weather\u{201D}.")
+            }
+    }
 
     private func start() {
-        problem = nil
+        problem(nil)
         Task {
             switch await model.start(title: title) {
-            case .started, .sessionEnded: break
+            case .started(let check): started(check.id)
+            case .sessionEnded: break
             case .alreadyOpen(let check):
-                session.notices.confirm(check.map { "\($0.name) was already open for \($0.unitName). Here it is." }
-                                        ?? "A check covering this unit was already open.")
-            case .failed(let message): problem = "The check was not started. \(message)"
-            case .unknown(let message): problem = message
+                model.session.notices.confirm(check.map { "\($0.name) was already open for \($0.unitName). Here it is." }
+                                              ?? "This unit already has a check open. Pull down to refresh.")
+                if let check { started(check.id) }
+            case .failed(let message): problem("The check was not started. \(message)")
+            case .unknown(let message): problem(message)
             }
         }
     }
@@ -166,6 +198,8 @@ struct CheckSummaryRow: View {
 /// and the way back in.
 struct CheckBanner: View {
     let check: CheckSummary
+    /// The unit on screen: a check from above says whose numbers these are.
+    let unitId: Int
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -182,7 +216,8 @@ struct CheckBanner: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Full accountability in progress").font(.subheadline.weight(.semibold))
-                    Text("\(check.name) · \(check.counts.accountedFor) of \(check.counts.total) accounted for")
+                    Text([check.name, check.unitId == unitId ? "" : check.unitName, "\(check.counts.accountedFor) of \(check.counts.total) accounted for"]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
                 }

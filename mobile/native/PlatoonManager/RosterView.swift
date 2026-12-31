@@ -36,7 +36,7 @@ struct RosterView: View {
                     StaleSection(message: error, since: store.loadedAt) { await store.refresh() }
                 }
                 if let check = checks?.current {
-                    Section { CheckBanner(check: check) { open(.fullAccountability(unitId: store.unitId)) } }
+                    Section { CheckBanner(check: check, unitId: store.unitId) { open(.fullAccountability(unitId: store.unitId)) } }
                 }
                 if !everyone.isEmpty {
                     if term.isEmpty { summary(everyone.count, unaccounted: all.unaccounted.count) }

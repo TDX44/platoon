@@ -28,7 +28,8 @@ struct FormationDoneView: View {
                 Section("Already on the books, not asked") {
                     ForEach(model.known) { p in
                         row(p, formationNow(p, today: model.day)?.replacingOccurrences(of: "Now: ", with: "") ?? "", isProblem: false) {
-                            Button("Actually here") { model.actuallyHere(p) }
+                            // The dots mean it asks first, as on the roster.
+                            Button(markPresentPlan(p, today: model.day) == .endsAbsence ? "Actually here…" : "Actually here") { model.actuallyHere(p) }
                                 .accessibilityLabel("\(personLabel(p)) is actually here")
                                 .disabled(model.isSaving(p.id))
                         }

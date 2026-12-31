@@ -22,12 +22,27 @@ struct DemoCheck {
 extension DemoServer {
     private func check(_ id: Int) -> Int? { checks.firstIndex { $0.id == id } }
 
-    /// A unit and everything above it.
-    private func lineage(_ unit: Int) -> Set<Int> {
-        var out: Set<Int> = [unit]
-        var id = unit
-        while let parent = units.first(where: { $0.id == id })?.parentId { out.insert(parent); id = parent }
+    /// A unit and everything above it, nearest first.
+    private func lineage(_ unit: Int) -> [Int] {
+        var out = [unit]
+        while let parent = units.first(where: { $0.id == out.last })?.parentId { out.append(parent) }
         return out
+    }
+
+    /// The open checks on a unit, above it (nearest first) and below it.
+    private func openChecks(around unit: Int) -> [(check: DemoCheck, scope: String)] {
+        let up = lineage(unit)
+        let below = UnitTree(units).unitSubtree(unit).dropFirst()
+        return (up + below).flatMap { u in
+            checks.filter { $0.isOpen && $0.unitId == u }.map { ($0, u == unit ? "own" : up.contains(u) ? "above" : "below") }
+        }
+    }
+
+    /// The other open checks that somebody on this one is on as well.
+    private func sharing(_ c: DemoCheck) -> [Int] {
+        guard checksPerUnit, c.isOpen else { return [] }
+        let ids = Set(c.entries.map(\.personId))
+        return checks.indices.filter { checks[$0].isOpen && checks[$0].id != c.id && checks[$0].entries.contains { ids.contains($0.personId) } }
     }
 
     private func stamp(_ offsetDays: Int = 0, at time: String? = nil) -> String {
@@ -65,10 +80,14 @@ extension DemoServer {
 
     func listChecks(_ unit: Int?) -> Reply {
         guard let unit, units.contains(where: { $0.id == unit }) else { return .error(403, "Forbidden") }
-        let near = lineage(unit).union(UnitTree(units).unitSubtree(unit))
+        let near = Set(lineage(unit) + UnitTree(units).unitSubtree(unit))
         let mine = checks.filter { near.contains($0.unitId) }
-        return .model(CheckList(open: mine.filter(\.isOpen).map(summary),
-                                history: mine.filter { !$0.isOpen }.sorted { $0.closedAt > $1.closedAt }.prefix(30).map(summary)))
+        let open = openChecks(around: unit).map { c, scope in
+            var s = summary(c)
+            if checksPerUnit { s.scope = scope }
+            return s
+        }
+        return .model(CheckList(open: open, history: mine.filter { !$0.isOpen }.sorted { $0.closedAt > $1.closedAt }.prefix(30).map(summary)))
     }
 
     func startCheck(_ req: Request) -> Reply {
@@ -76,8 +95,7 @@ extension DemoServer {
             return .error(400, "unit_id is required")
         }
         guard units.contains(where: { $0.id == body.unitId }) else { return .error(404, "Not found") }
-        let near = lineage(body.unitId).union(UnitTree(units).unitSubtree(body.unitId))
-        if let open = checks.first(where: { $0.isOpen && near.contains($0.unitId) }) {
+        if let open = openChecks(around: body.unitId).first(where: { !checksPerUnit || $0.scope == "own" })?.check {
             return Reply(status: 409, data: (try? JSONEncoder().encode(OpenConflict(check: summary(open)))) ?? Data(), type: "application/json")
         }
         let id = (checks.map(\.id).max() ?? 300) + 1
@@ -97,7 +115,10 @@ extension DemoServer {
         let c = checks[i]
         var entries = c.entries
         if !c.isOpen { for j in entries.indices { entries[j].presentToday = false } }
-        return .model(CheckDetail(check: summary(c), entries: entries, partial: false, report: report(c)))
+        let also = sharing(c).map { checks[$0] }.map { other in
+            CheckLink(id: other.id, unitId: other.unitId, unitName: summary(other).unitName, title: other.title)
+        }
+        return .model(CheckDetail(check: summary(c), entries: entries, partial: false, report: report(c), alsoOpen: also))
     }
 
     func markCheck(_ id: Int, _ req: Request) -> Reply {
@@ -114,23 +135,39 @@ extension DemoServer {
             guard m.method.isEmpty || CHECK_METHODS.contains(m.method) else { return .error(400, "Invalid method") }
             guard m.note.unicodeScalars.count <= CHECK_NOTE_MAX_LEN else { return .error(400, "The note is longer than \(CHECK_NOTE_MAX_LEN) characters.") }
         }
-        let moved = checks[i].entries.filter { e in body.marks.contains { $0.personId == e.personId && $0.seenResult != nil && $0.seenResult != e.result } }
+        let moved = checks[i].entries.filter { e in body.marks.contains { $0.personId == e.personId && $0.isBehind(e) } }
         if !moved.isEmpty {
             return Reply(status: 409, data: (try? JSONEncoder().encode(MarkChanged(report: report(checks[i]), entries: moved))) ?? Data(),
                          type: "application/json")
         }
+        let others = sharing(checks[i])
         var changed: [CheckEntry] = []
         for m in body.marks {
             let j = checks[i].entries.firstIndex { $0.personId == m.personId }!
-            let clear = m.result == "pending"
+            let clear = m.result == "pending", was = checks[i].entries[j]
             checks[i].entries[j].result = m.result
             checks[i].entries[j].method = clear ? "" : m.method
             checks[i].entries[j].note = clear ? "" : m.note.trimmingCharacters(in: .whitespacesAndNewlines)
             checks[i].entries[j].markedBy = clear ? "" : "demo"
             checks[i].entries[j].markedAt = clear ? "" : stamp()
             changed.append(checks[i].entries[j])
+            for o in others {
+                guard let k = checks[o].entries.firstIndex(where: { $0.personId == m.personId }) else { continue }
+                guard Self.carries(was, checks[o].entries[k], m.result) else { continue }
+                let now = checks[i].entries[j]
+                checks[o].entries[k].result = now.result; checks[o].entries[k].method = now.method; checks[o].entries[k].note = now.note
+                checks[o].entries[k].markedBy = now.markedBy; checks[o].entries[k].markedAt = now.markedAt
+            }
         }
         return .model(CheckMarksReply(check: summary(checks[i]), entries: changed, report: report(checks[i])))
+    }
+
+    /// `full_accountability.carries()`.
+    static func carries(_ before: CheckEntry, _ other: CheckEntry, _ result: String) -> Bool {
+        func mark(_ e: CheckEntry) -> [String] { [e.result, e.method, e.note, e.markedBy, e.markedAt] }
+        if mark(before) == mark(other) { return true }
+        return ["pending": ["accounted", "help", "unreached"], "unreached": ["accounted", "help"], "accounted": ["help"]][other.result]?
+            .contains(result) == true
     }
 
     private struct MarkChanged: Encodable {
@@ -140,12 +177,12 @@ extension DemoServer {
         let entries: [CheckEntry]
     }
 
-    /// Another leader marks somebody on the open check behind the app's back.
-    func markElsewhere(_ personId: Int, _ result: String, note: String = "") {
-        guard let i = checks.firstIndex(where: \.isOpen),
+    /// Another leader marks somebody on an open check behind the app's back.
+    func markElsewhere(_ personId: Int, _ result: String, method: String = "phone", note: String = "", on id: Int? = nil) {
+        guard let i = checks.firstIndex(where: { $0.isOpen && (id == nil || $0.id == id) }),
               let j = checks[i].entries.firstIndex(where: { $0.personId == personId }) else { return }
         checks[i].entries[j].result = result
-        checks[i].entries[j].method = "phone"
+        checks[i].entries[j].method = method
         checks[i].entries[j].note = note
         checks[i].entries[j].markedBy = "pltldr"
         checks[i].entries[j].markedAt = stamp()
@@ -232,6 +269,12 @@ extension DemoServer {
         c.closedBy = "demo"
         c.closedAt = stamp(-12, at: "20:40:00")
         checks[0] = c
+    }
+
+    /// `-demo-squad-check`: one under way on 1st Squad, nobody marked yet.
+    func seedSquadCheck() {
+        checks.append(DemoCheck(id: 303, unitId: 3, title: "Barracks fire alarm", startedBy: "demo", startedAt: stamp(at: "08:30:00")))
+        sync(checks.count - 1)
     }
 
     /// `-demo-check`: one under way on the company, part marked.

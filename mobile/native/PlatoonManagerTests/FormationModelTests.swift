@@ -496,6 +496,12 @@ final class FormationFailureTests: FormationTestCase {
         XCTAssertLessThanOrEqual(requests("PUT").count, FormationModel.requestsAtOnce, "yesterday's yes marks nobody today")
     }
 
+    /// The absence the finish screen is asking about ending.
+    private func ending() -> RosterStore.EndAbsencePrompt? {
+        if case .end(let prompt)? = model.question { return prompt }
+        return nil
+    }
+
     func testActuallyHereEndsTheAbsenceItNames() async throws {
         await model.everyonePresent(try XCTUnwrap(everyoneIds()))?.value
         await answered()
@@ -503,8 +509,23 @@ final class FormationFailureTests: FormationTestCase {
         let before = model.tally
         for last in ["Dunmore", "Hollowell"] {   // leave, and merely late
             let row = shown(last)
-            var under = row   // and then the next row, slid under the finger
-            doubleTap { model.actuallyHere(under); under = shown("Eastvale") }
+            if last == "Dunmore" {
+                // Days left on it: this ends it for good, so it asks.
+                let sent = requests("PUT").count
+                tap { model.actuallyHere(row) }
+                XCTAssertEqual(ending()?.person.last, last)
+                XCTAssertEqual(requests("PUT").count, sent)
+                XCTAssertFalse(model.isSaving(row.id))
+                model.question = nil   // Cancel
+                XCTAssertEqual(shown(last).status, "leave")
+                tap { model.actuallyHere(row) }
+                let prompt = try XCTUnwrap(ending())
+                model.question = nil
+                doubleTap { model.endAndMark(prompt) }
+            } else {
+                var under = row   // and then the next row, slid under the finger
+                doubleTap { model.actuallyHere(under); under = shown("Eastvale") }
+            }
             XCTAssertNil(model.question)
             XCTAssertFalse(model.isComplete)
             await answered()
@@ -518,8 +539,41 @@ final class FormationFailureTests: FormationTestCase {
         // And one that fails is not passed over.
         server.fault = .error500
         tap { model.actuallyHere(shown("Eastvale")) }
+        model.endAndMark(try XCTUnwrap(ending()))
         await answered()
         XCTAssertFalse(model.isComplete)
         XCTAssertEqual(model.unanswered.map(\.last), ["Eastvale"])
+    }
+
+    /// The rule is the roster's: nothing to ask when today is the last day of it,
+    /// or it is about today only.
+    func testActuallyHereAsksOnlyWithDaysLeft() async throws {
+        await model.everyonePresent(try XCTUnwrap(everyoneIds()))?.value
+        await answered()
+        tap {}
+        for p in model.known {
+            let asks = markPresentPlan(p, today: model.day) == .endsAbsence
+            tap { model.actuallyHere(p) }
+            XCTAssertEqual(ending() != nil, asks, p.last)
+            XCTAssertEqual(model.isSaving(p.id), !asks, p.last)
+            model.question = nil
+            await answered()
+        }
+        XCTAssertEqual(shown("Marlowe").status, "present", "a pass that ends today")
+        XCTAssertEqual(shown("Oakhurst").status, "other", "quarters until the day after tomorrow")
+    }
+
+    /// Another leader booked something else while the question was up.
+    func testActuallyHereNeverEndsAnAbsenceNobodyAskedAbout() async throws {
+        await model.everyonePresent(try XCTUnwrap(everyoneIds()))?.value
+        await answered()
+        tap {}
+        tap { model.actuallyHere(shown("Dunmore")) }
+        let prompt = try XCTUnwrap(ending())
+        server.book(id("Dunmore"), "tdy", from: server.day(0), to: server.day(5))
+        model.endAndMark(prompt)
+        await answered()
+        XCTAssertEqual(server.person(named: "Dunmore").status, "tdy")
+        XCTAssertNotNil(model.problems[id("Dunmore")])
     }
 }

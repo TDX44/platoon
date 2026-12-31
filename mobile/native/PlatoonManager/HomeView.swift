@@ -46,7 +46,7 @@ struct HomeView: View {
                 StaleSection(message: error, since: session.unitsLoadedAt) { await session.refreshUnits() }
             }
             if let check = checks?.current {
-                Section { CheckBanner(check: check) { open(.fullAccountability(unitId: topId)) } }
+                Section { CheckBanner(check: check, unitId: topId) { open(.fullAccountability(unitId: topId)) } }
             }
             Section {
                 StatusCard(day: session.dutyDay.label(for: session.today),
