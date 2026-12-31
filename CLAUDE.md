@@ -576,7 +576,9 @@ its unit **and to anyone below it** — a squad leader works the company's check
 but gets only their own entries (`partial`), with check-wide counts, and a
 report headed as their own unit ("part of the X check"). A mark may carry
 `seen_result`, what its sender was looking at: if another leader has changed it
-since, the whole batch is a 409 `mark_changed`. Entries
+since, the whole batch is a 409 `mark_changed`; an Undo also names the mark it
+takes back (`seen_marked_by` / `seen_marked_at`), since a newer note has the same
+result. Entries
 are a snapshot (`_sync_check()`: newcomers added, unmarked leavers dropped,
 rank/name/status refreshed) on every read while open, frozen at close.
 Backed up as `accountability_checks` with nested `entries`. Web page

@@ -168,7 +168,9 @@ its sender was looking at; if any of them differs from what is stored, nothing
 is written and the answer is 409 `{error: 'mark_changed', message, report,
 entries: [Entry]}` with the entries that changed, so a tap on a list seconds old cannot
 replace another leader's "needs help" unseen. Without it the mark is not
-checked. Every person must have an entry on this check
+checked. An Undo also carries `seen_marked_by` and `seen_marked_at`, the mark it
+takes back, checked the same way: another leader's newer mark with the same
+result (a better note) is not that mark, so it stays. Every person must have an entry on this check
 inside the caller's subtree, else the whole batch is refused (400 unknown
 person, 403 outside subtree). 409 `check_closed` on a closed check. Returns
 `{check: Summary, report: string, entries: [Entry]}` (the changed entries, and
