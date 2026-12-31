@@ -8375,12 +8375,16 @@ async function fullAccSendMarks(marks, done = '', onChanged = null) {
 async function fullAccUndo(id, before, saved) {
   if (!fullAcc.check || Number(fullAcc.check.check.id) !== Number(id)) return false;
   const undone = new Set();
-  for (let tries = 0; tries < 3; tries++) {
+  // Every refusal takes at least one mark off this list, so it ends; one that
+  // does not is no reason to ask again.
+  for (let left = Infinity; ;) {
     const back = before.filter(m => {
       const now = fullAccEntry(m.person_id), mine = saved.get(m.person_id);
       return !undone.has(m.person_id) && now && mine && now.result === mine.result && now.marked_at === mine.marked_at && now.marked_by === mine.marked_by;
     }).map(m => ({ ...m, seen_marked_by: saved.get(m.person_id).marked_by, seen_marked_at: saved.get(m.person_id).marked_at }));
     if (!back.length) break;
+    if (back.length >= left) { showToast('Not everything was undone. Try again.'); return false; }
+    left = back.length;
     let changed = false;
     const ok = await fullAccSendMarks(back, '', () => { changed = true; });
     if (!ok && !changed) return false;   // it has said why

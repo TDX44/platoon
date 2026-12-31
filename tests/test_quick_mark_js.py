@@ -101,10 +101,10 @@ const api = async (m, path, body) => {
   body.marks.forEach(x => Object.assign(at(x), { result: x.result, note: x.note, marked_by: x.result === 'pending' ? '' : 'me', marked_at: x.result === 'pending' ? '' : 't' + clock }));
   return { check: { id: 7 }, report: '', entries: body.marks.map(x => ({ ...at(x) })) };
 };
-const scene = async changed => {
-  server = [1, 2, 3].map(i => mark(i, 'pending', '', '', ''));
+const scene = async (changed, people = [1, 2, 3]) => {
+  server = people.map(i => mark(i, 'pending', '', '', ''));
   fullAcc.check = { check: { id: 7 }, entries: server.map(e => ({ ...e })) };
-  await fullAccSendMarks([1, 2, 3].map(person_id => ({ person_id, result: 'accounted', method: '', note: '' })));
+  await fullAccSendMarks(people.map(person_id => ({ person_id, result: 'accounted', method: '', note: '' })));
   const undo = fullAcc.undo;
   // Another leader adds a note; this page has not refreshed.
   changed.forEach(i => Object.assign(server[i - 1], { note: 'at the ER', marked_by: 'other', marked_at: 't9' }));
@@ -112,7 +112,8 @@ const scene = async changed => {
   const ok = await undo();
   return [ok, server.map(e => e.result + e.note), toasts, posts].map(x => JSON.parse(JSON.stringify(x)));
 };
-(async () => console.log(JSON.stringify({ none: await scene([]), one: await scene([3]), first: await scene([1]), all: await scene([1, 2, 3]) })))();
+(async () => console.log(JSON.stringify({ none: await scene([]), one: await scene([3]), first: await scene([1]), all: await scene([1, 2, 3]),
+  many: await scene([1, 3, 5, 7], [1, 2, 3, 4, 5, 6, 7, 8]) })))();
 '''
 
 
@@ -129,6 +130,9 @@ def check_undo(src, node):
         'one': [True, ['pending', 'pending', 'accountedat the ER'], [left], 2],
         'first': [True, ['accountedat the ER', 'pending', 'pending'], [left], 2],
         'all': [False, ['accountedat the ER'] * 3, ['Not undone: another leader has changed it since.'], 2],
+        # A refusal in every batch still ends with everyone else put back.
+        'many': [True, ['accountedat the ER', 'pending'] * 4,
+                 ['Undone. 4 changed since by another leader were left alone.'], 6],
     }
     for k, v in want.items():
         assert out[k] == v, (k, out[k], v)
